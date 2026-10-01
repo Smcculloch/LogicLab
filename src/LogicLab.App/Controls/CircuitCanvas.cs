@@ -1,0 +1,1280 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using LogicLab.App.Rendering;
+using LogicLab.Core.Components;
+using LogicLab.Core.Model;
+using LogicLab.Core.Serialization;
+
+namespace LogicLab.App.Controls;
+
+/// <summary>The workspace: renders the circuit and handles all editing gestures.</summary>
+public sealed class CircuitCanvas : Control
+{
+    public const double Snap = 10;
+    public const double GridSize = 20;
+    public const double MinZoom = 0.2;
+    public const double MaxZoom = 4;
+
+    private enum Mode { None, Pan, Move, RubberBand, Wire, Place, ScrollBar }
+
+    internal enum ScrollAxis { None, Horizontal, Vertical }
+
+    private static readonly Cursor ArrowCursor = new(StandardCursorType.Arrow);
+    private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
+    private static readonly Cursor MoveCursor = new(StandardCursorType.SizeAll);
+    private static readonly Cursor CrossCursor = new(StandardCursorType.Cross);
+
+    private static string? clipboard;
+
+    private readonly HashSet<Component> selection = [];
+    private Workspace workspace = new();
+    private Wire? selectedWire;
+
+    private double zoom = 1;
+    private Vector pan = new(60, 60);
+
+    private Mode mode;
+    private Point pressScreen, lastScreen;
+    private Point2 pressWorld;
+    private bool dragged, panWithRightButton, spaceDown;
+    private Component? pressedComponent, pressedInteractive;
+    private bool deferSelectOnly;
+    private Dictionary<Component, Point2> moveOrigins = [];
+    private Pin? wireStart, wireTarget;
+    private bool wirePickedUp;
+    private Point2 wireEnd, rubberEnd;
+    private Component? ghost;
+    private bool placementSticky, ghostVisible;
+
+    private ScrollAxis hoverBar, dragBar;
+    private Rect2 dragExtent;
+    private double dragGrab;
+    private Mode resumeMode;
+
+    private Pin? hoverPin;
+    private Component? hoverComponent;
+    private Wire? hoverWire;
+    private Point2 mouseWorld;
+    private bool mouseInside;
+
+    private (Size, double, Vector)? gridKey;
+    private StreamGeometry? gridDots, gridLines;
+    private static readonly IPen GridDotPen = new Pen(new SolidColorBrush(Paint.GridDot), 1.7, lineCap: PenLineCap.Round);
+    private static readonly IPen GridLinePen = new Pen(new SolidColorBrush(Paint.GridMajor), 1);
+
+    public CircuitCanvas()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+        AttachWorkspace(workspace);
+        PointerTouchPadGestureMagnify += OnTouchPadMagnify;
+    }
+
+    public Workspace Workspace
+    {
+        get => workspace;
+        set
+        {
+            if (value == workspace) return;
+            CancelGesture(); // finishes any edit in progress against the old workspace
+            workspace.Changed -= OnWorkspaceChanged;
+            workspace.CircuitReplaced -= OnCircuitReplaced;
+            workspace = value;
+            AttachWorkspace(value);
+            hoverPin = null;
+            hoverComponent = null;
+            hoverWire = null;
+            ClearSelection();
+            WorkspaceSwapped?.Invoke(this, EventArgs.Empty);
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Raised after <see cref="Workspace"/> is replaced (switching document tabs).</summary>
+    public event EventHandler? WorkspaceSwapped;
+
+    private Circuit Circuit => workspace.Circuit;
+
+    public RenderSettings Settings { get; set; } = new();
+    public WireStyle WireStyle { get; set; } = WireStyle.Curved;
+    public bool ShowGrid { get; set; } = true;
+    public double Zoom => zoom;
+
+    public IReadOnlyCollection<Component> Selection => selection;
+    public Wire? SelectedWire => selectedWire;
+    public bool HasSelection => selection.Count > 0 || selectedWire is not null;
+    public static bool CanPaste => clipboard is not null;
+
+    public event EventHandler? SelectionChanged;
+    public event EventHandler? ViewChanged;
+    public event EventHandler<Component>? ComponentActivated;
+    public event EventHandler? SignalsChanged;
+
+    /// <summary>Raised when palette placement finishes, whether placed or cancelled.</summary>
+    public event EventHandler? PlacementEnded;
+
+    private void AttachWorkspace(Workspace ws)
+    {
+        ws.Changed += OnWorkspaceChanged;
+        ws.CircuitReplaced += OnCircuitReplaced;
+    }
+
+    private void OnCircuitReplaced(object? sender, EventArgs e)
+    {
+        CancelGesture();
+        ClearSelection();
+    }
+
+    private void OnWorkspaceChanged(object? sender, EventArgs e)
+    {
+        int before = selection.Count;
+        selection.RemoveWhere(c => !Circuit.Components.Contains(c));
+        bool wireGone = selectedWire is not null && !Circuit.Wires.Contains(selectedWire);
+        if (wireGone) selectedWire = null;
+        if (before != selection.Count || wireGone) SelectionChanged?.Invoke(this, EventArgs.Empty);
+        hoverPin = null;
+        hoverWire = null;
+        hoverComponent = null;
+        InvalidateVisual();
+    }
+
+    // ---- Coordinates ----------------------------------------------------------------------------
+
+    public Point2 ScreenToWorld(Point p) => new((p.X - pan.X) / zoom, (p.Y - pan.Y) / zoom);
+
+    public Point WorldToScreen(Point2 p) => new(p.X * zoom + pan.X, p.Y * zoom + pan.Y);
+
+    private static double SnapValue(double v) => Math.Round(v / Snap) * Snap;
+
+    private static Point ToPoint(Point2 p) => new(p.X, p.Y);
+
+    public ViewDto GetView() => new() { PanX = pan.X, PanY = pan.Y, Zoom = zoom };
+
+    public void SetView(ViewDto? view)
+    {
+        if (view is null || view.Zoom <= 0)
+        {
+            FitToContent();
+            return;
+        }
+        zoom = Math.Clamp(view.Zoom, MinZoom, MaxZoom);
+        pan = new Vector(view.PanX, view.PanY);
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    public void ZoomBy(double factor, Point? screenAnchor = null)
+    {
+        var anchor = screenAnchor ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
+        var world = ScreenToWorld(anchor);
+        zoom = Math.Clamp(zoom * factor, MinZoom, MaxZoom);
+        pan = new Vector(anchor.X - world.X * zoom, anchor.Y - world.Y * zoom);
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    public void ResetZoom() => ZoomBy(1 / zoom);
+
+    /// <summary>Screen pixels scrolled per mouse-wheel notch (touchpads send fractions of a notch).</summary>
+    public const double WheelScrollStep = 50;
+
+    /// <summary>Scrolls the view: positive values reveal what is up / left, like a scroll wheel turned up.</summary>
+    public void ScrollBy(double dx, double dy)
+    {
+        if (dx == 0 && dy == 0) return;
+        pan += new Vector(dx, dy);
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    /// <summary>Arrow keys: nudge the selection, or scroll the view when nothing is selected.</summary>
+    public void ArrowKey(int dx, int dy, bool large)
+    {
+        if (selection.Count > 0) Nudge(dx * Snap * (large ? 5 : 1), dy * Snap * (large ? 5 : 1));
+        else ScrollBy(-dx * (large ? 240 : 60), -dy * (large ? 240 : 60));
+    }
+
+    public void FitToContent()
+    {
+        var content = ContentBounds();
+        if (content is not { } r || Bounds.Width < 10 || Bounds.Height < 10)
+        {
+            zoom = 1;
+            pan = new Vector(60, 60);
+        }
+        else
+        {
+            r = r.Inflate(40);
+            zoom = Math.Clamp(Math.Min(Bounds.Width / r.Width, Bounds.Height / r.Height), MinZoom, 1.6);
+            pan = new Vector(Bounds.Width / 2 - r.Center.X * zoom, Bounds.Height / 2 - r.Center.Y * zoom);
+        }
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    private Rect2? ContentBounds()
+    {
+        if (Circuit.Components.Count == 0) return null;
+        double l = double.MaxValue, t = double.MaxValue, r = double.MinValue, b = double.MinValue;
+        foreach (var c in Circuit.Components)
+        {
+            var bb = c.Bounds;
+            l = Math.Min(l, bb.X);
+            t = Math.Min(t, bb.Y - (string.IsNullOrEmpty(c.Label) ? 0 : 26));
+            r = Math.Max(r, bb.Right);
+            b = Math.Max(b, bb.Bottom);
+        }
+        return new Rect2(l, t, r - l, b - t);
+    }
+
+    // ---- Rendering ------------------------------------------------------------------------------
+
+    public override void Render(DrawingContext ctx)
+    {
+        var bounds = new Rect(Bounds.Size);
+        ctx.FillRectangle(Paint.BackgroundBrush, bounds);
+        if (ShowGrid) DrawGrid(ctx, bounds.Size);
+
+        var visible = Rect2.FromPoints(ScreenToWorld(bounds.TopLeft), ScreenToWorld(bounds.BottomRight)).Inflate(40);
+        using (ctx.PushTransform(Matrix.CreateScale(zoom, zoom) * Matrix.CreateTranslation(pan.X, pan.Y)))
+        {
+            DrawWires(ctx, visible, interactive: true);
+            foreach (var c in Circuit.Components)
+                if (c.Bounds.Inflate(24).Intersects(visible))
+                    ComponentRenderer.Draw(ctx, c, Settings);
+            DrawOverlays(ctx);
+        }
+
+        if (mode == Mode.RubberBand)
+        {
+            var a = WorldToScreen(pressWorld);
+            var b = WorldToScreen(rubberEnd);
+            var rect = new Rect(a, b).Normalize();
+            ctx.DrawRectangle(Paint.RubberBandFill, Paint.RubberBandPen, rect);
+        }
+
+        if (mode == Mode.None && hoverPin is not null) DrawPinTooltip(ctx, hoverPin);
+        DrawScrollBars(ctx);
+    }
+
+    private void DrawGrid(DrawingContext ctx, Size size)
+    {
+        var key = (size, zoom, pan);
+        if (gridKey != key)
+        {
+            gridKey = key;
+            gridDots = BuildGrid(size, GridSize, dots: true);
+            gridLines = BuildGrid(size, GridSize * 5, dots: false);
+        }
+        if (gridLines is not null) ctx.DrawGeometry(null, GridLinePen, gridLines);
+        if (gridDots is not null) ctx.DrawGeometry(null, GridDotPen, gridDots);
+    }
+
+    private StreamGeometry? BuildGrid(Size size, double spacing, bool dots)
+    {
+        double step = spacing * zoom;
+        if (step < (dots ? 9 : 24)) return null;
+        var geo = new StreamGeometry();
+        using var sc = geo.Open();
+        double x0 = pan.X % step, y0 = pan.Y % step;
+        if (dots)
+        {
+            for (double x = x0; x < size.Width; x += step)
+                for (double y = y0; y < size.Height; y += step)
+                {
+                    sc.BeginFigure(new Point(x, y), false);
+                    sc.LineTo(new Point(x + 0.01, y));
+                    sc.EndFigure(false);
+                }
+        }
+        else
+        {
+            for (double x = x0; x < size.Width; x += step)
+            {
+                sc.BeginFigure(new Point(Math.Round(x) + 0.5, 0), false);
+                sc.LineTo(new Point(Math.Round(x) + 0.5, size.Height));
+                sc.EndFigure(false);
+            }
+            for (double y = y0; y < size.Height; y += step)
+            {
+                sc.BeginFigure(new Point(0, Math.Round(y) + 0.5), false);
+                sc.LineTo(new Point(size.Width, Math.Round(y) + 0.5));
+                sc.EndFigure(false);
+            }
+        }
+        return geo;
+    }
+
+    private static WireEnd End(Pin pin) => new(ToPoint(pin.WorldPosition), pin.WorldSide.Outward(), pin.Owner.Bounds);
+
+    private WirePath RouteWire(Wire w) => WirePath.Route(End(w.From), End(w.To), WireStyle, lane: w.From.Index);
+
+    private void DrawWires(DrawingContext ctx, Rect2 visible, bool interactive)
+    {
+        var high = new List<StreamGeometry>();
+        foreach (var w in Circuit.Wires)
+        {
+            var path = RouteWire(w);
+            if (!path.Bounds.Inflate(20).Intersects(visible)) continue;
+            var geo = path.ToGeometry();
+            if (interactive && w == selectedWire)
+            {
+                ctx.DrawGeometry(null, Paint.WireSelectedGlowPen, geo);
+                ctx.DrawGeometry(null, Paint.WireSelectedPen, geo);
+                continue;
+            }
+            if (interactive && w == hoverWire) ctx.DrawGeometry(null, Paint.WireHoverPen, geo);
+            if (w.Value) high.Add(geo);
+            else ctx.DrawGeometry(null, Paint.WireLowPen, geo);
+        }
+        foreach (var geo in high) ctx.DrawGeometry(null, Paint.WireGlowPen, geo);
+        foreach (var geo in high) ctx.DrawGeometry(null, Paint.WireHighPen, geo);
+    }
+
+    private void DrawOverlays(DrawingContext ctx)
+    {
+        foreach (var c in selection)
+        {
+            var r = ToRect(c.Bounds.Inflate(6));
+            ctx.DrawRectangle(null, Paint.SelectionGlowPen, r, 7, 7);
+            ctx.DrawRectangle(null, Paint.SelectionPen, r, 7, 7);
+        }
+
+        if (mode == Mode.None && hoverComponent is not null && hoverPin is null && !selection.Contains(hoverComponent))
+            ctx.DrawRectangle(null, Paint.HoverPen, ToRect(hoverComponent.Bounds.Inflate(5)), 7, 7);
+
+        if (mode == Mode.Wire && wireStart is not null)
+        {
+            foreach (var c in Circuit.Components)
+                foreach (var p in c.Pins)
+                    if (p != wireStart && Circuit.CanConnect(wireStart, p))
+                        ctx.DrawEllipse(null, Paint.PinTargetPen, ToPoint(p.WorldPosition), 6.5, 6.5);
+
+            var start = End(wireStart);
+            WireEnd end;
+            if (wireTarget is not null)
+            {
+                end = End(wireTarget);
+                DrawPinRing(ctx, wireTarget, 9);
+            }
+            else
+            {
+                end = new WireEnd(ToPoint(wireEnd), start.Direction * -1);
+            }
+            var path = wireStart.Kind == PinKind.Output
+                ? WirePath.Route(start, end, WireStyle, wireStart.Index)
+                : WirePath.Route(end, start, WireStyle, wireTarget?.Index ?? 0);
+            ctx.DrawGeometry(null, Paint.WireDraftPen, path.ToGeometry());
+        }
+        else if (mode == Mode.None && hoverPin is not null)
+        {
+            DrawPinRing(ctx, hoverPin, 7.5);
+        }
+
+        if (mode == Mode.Place && ghost is not null && ghostVisible)
+        {
+            using (ctx.PushOpacity(0.65))
+                ComponentRenderer.Draw(ctx, ghost, Settings);
+            ctx.DrawRectangle(null, Paint.SelectionPen, ToRect(ghost.Bounds.Inflate(6)), 7, 7);
+        }
+    }
+
+    private static void DrawPinRing(DrawingContext ctx, Pin pin, double radius)
+    {
+        var p = ToPoint(pin.WorldPosition);
+        ctx.DrawEllipse(null, Paint.SelectionGlowPen, p, radius, radius);
+        ctx.DrawEllipse(null, new Pen(Paint.AccentBrush, 1.6), p, radius, radius);
+    }
+
+    private void DrawPinTooltip(DrawingContext ctx, Pin pin)
+    {
+        string kind = pin.Kind == PinKind.Input ? "in" : "out";
+        string name = pin.Name.StartsWith('~') ? "NOT " + pin.Name[1..] : pin.Name;
+        string text = $"{name}  ·  {kind}  ·  {(pin.Value ? "1" : "0")}";
+        var ft = TextCache.Get(text, 11.5, Paint.TextBrush, FontWeight.Medium);
+        var anchor = WorldToScreen(pin.WorldPosition);
+        var rect = new Rect(anchor.X + 12, anchor.Y - 30, ft.Width + 16, ft.Height + 8);
+        if (rect.Right > Bounds.Width) rect = rect.WithX(anchor.X - rect.Width - 12);
+        if (rect.Top < 0) rect = rect.WithY(anchor.Y + 12);
+        ctx.DrawRectangle(Paint.TooltipFill, Paint.TooltipPen, rect, 5, 5);
+        ctx.DrawText(ft, new Point(rect.X + 8, rect.Y + 4));
+    }
+
+    private static Rect ToRect(Rect2 r) => new(r.X, r.Y, r.Width, r.Height);
+
+    /// <summary>Renders the whole circuit to a bitmap (for image export).</summary>
+    public RenderTargetBitmap? RenderToBitmap(double scale = 2)
+    {
+        if (ContentBounds() is not { } content) return null;
+        var r = content.Inflate(30);
+        var size = new PixelSize((int)Math.Ceiling(r.Width * scale), (int)Math.Ceiling(r.Height * scale));
+        var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+        using (var ctx = bitmap.CreateDrawingContext())
+        {
+            ctx.FillRectangle(Paint.BackgroundBrush, new Rect(0, 0, size.Width, size.Height));
+            using (ctx.PushTransform(Matrix.CreateTranslation(-r.X, -r.Y) * Matrix.CreateScale(scale, scale)))
+            {
+                DrawWires(ctx, r, interactive: false);
+                foreach (var c in Circuit.Components) ComponentRenderer.Draw(ctx, c, Settings);
+            }
+        }
+        return bitmap;
+    }
+
+    // ---- Scroll bars ----------------------------------------------------------------------------
+
+    private const double ScrollBarThickness = 8;
+    private const double ScrollBarInset = 3;
+    private const double ScrollBarHitWidth = 16;
+    private const double MinThumbLength = 28;
+
+    private static readonly IBrush ScrollTrackFill = new SolidColorBrush(Colors.White, 0.05);
+    private static readonly IBrush ScrollThumbFill = new SolidColorBrush(Color.Parse("#9AA8BD"), 0.42);
+    private static readonly IBrush ScrollThumbHoverFill = new SolidColorBrush(Color.Parse("#C2CCDA"), 0.6);
+    private static readonly IBrush ScrollThumbDragFill = new SolidColorBrush(Paint.Accent, 0.6);
+
+    private Rect2 ViewportWorld =>
+        Rect2.FromPoints(ScreenToWorld(new Point(0, 0)), ScreenToWorld(new Point(Bounds.Width, Bounds.Height)));
+
+    /// <summary>
+    /// The scrollable area: the circuit plus a margin, always including what is on screen now so the
+    /// thumbs never jump when you scroll past the edge of the circuit.
+    /// </summary>
+    private Rect2 ScrollExtent()
+    {
+        var view = ViewportWorld;
+        if (ContentBounds() is not { } content) return view;
+        content = content.Inflate(Math.Max(view.Width, view.Height) * 0.25);
+        double l = Math.Min(content.X, view.X), t = Math.Min(content.Y, view.Y);
+        return new Rect2(l, t, Math.Max(content.Right, view.Right) - l, Math.Max(content.Bottom, view.Bottom) - t);
+    }
+
+    /// <summary>Track and thumb rectangles in screen space, or null when that axis has nothing to scroll.</summary>
+    private (Rect Track, Rect Thumb)? ScrollBarGeometry(ScrollAxis axis, Rect2 extent)
+    {
+        var view = ViewportWorld;
+        bool vertical = axis == ScrollAxis.Vertical;
+        double viewSize = vertical ? view.Height : view.Width;
+        double extentSize = vertical ? extent.Height : extent.Width;
+        if (viewSize >= extentSize - 0.5 || Bounds.Width < 60 || Bounds.Height < 60) return null;
+
+        // Leave the bottom-right corner free so the two bars never overlap.
+        double corner = ScrollBarThickness + 2 * ScrollBarInset;
+        var track = vertical
+            ? new Rect(Bounds.Width - ScrollBarThickness - ScrollBarInset, ScrollBarInset, ScrollBarThickness, Bounds.Height - ScrollBarInset - corner)
+            : new Rect(ScrollBarInset, Bounds.Height - ScrollBarThickness - ScrollBarInset, Bounds.Width - ScrollBarInset - corner, ScrollBarThickness);
+        double trackLength = vertical ? track.Height : track.Width;
+        double thumbLength = Math.Clamp(trackLength * viewSize / extentSize, MinThumbLength, trackLength);
+        double scrolled = vertical ? view.Y - extent.Y : view.X - extent.X;
+        double offset = Math.Clamp(scrolled / (extentSize - viewSize), 0, 1) * (trackLength - thumbLength);
+        var thumb = vertical
+            ? new Rect(track.X, track.Y + offset, track.Width, thumbLength)
+            : new Rect(track.X + offset, track.Y, thumbLength, track.Height);
+        return (track, thumb);
+    }
+
+    /// <summary>For tests: the thumb of one scroll bar in canvas coordinates, or null if hidden.</summary>
+    internal Rect? GetScrollThumb(ScrollAxis axis) => ScrollBarGeometry(axis, ScrollExtent())?.Thumb;
+
+    private ScrollAxis HitScrollBar(Point p)
+    {
+        var extent = ScrollExtent();
+        if (ScrollBarGeometry(ScrollAxis.Vertical, extent) is { } v
+            && p.X >= Bounds.Width - ScrollBarHitWidth && p.Y >= v.Track.Top && p.Y <= v.Track.Bottom)
+            return ScrollAxis.Vertical;
+        if (ScrollBarGeometry(ScrollAxis.Horizontal, extent) is { } h
+            && p.Y >= Bounds.Height - ScrollBarHitWidth && p.X >= h.Track.Left && p.X <= h.Track.Right)
+            return ScrollAxis.Horizontal;
+        return ScrollAxis.None;
+    }
+
+    private void BeginScrollBarDrag(ScrollAxis axis, Point p)
+    {
+        // Freeze the extent for the whole drag: it depends on the viewport, which the drag is moving.
+        dragExtent = ScrollExtent();
+        if (ScrollBarGeometry(axis, dragExtent) is not { } bar) return;
+        resumeMode = mode == Mode.Place ? Mode.Place : Mode.None;
+        mode = Mode.ScrollBar;
+        dragBar = axis;
+        bool vertical = axis == ScrollAxis.Vertical;
+        double along = vertical ? p.Y : p.X;
+        double thumbStart = vertical ? bar.Thumb.Top : bar.Thumb.Left;
+        double thumbLength = vertical ? bar.Thumb.Height : bar.Thumb.Width;
+        // Grabbing the thumb keeps it under the pointer; clicking the track jumps the thumb there.
+        dragGrab = along >= thumbStart && along <= thumbStart + thumbLength ? along - thumbStart : thumbLength / 2;
+        DragScrollBar(p);
+    }
+
+    private void DragScrollBar(Point p)
+    {
+        if (ScrollBarGeometry(dragBar, dragExtent) is not { } bar) return;
+        bool vertical = dragBar == ScrollAxis.Vertical;
+        var view = ViewportWorld;
+        double trackStart = vertical ? bar.Track.Top : bar.Track.Left;
+        double trackLength = vertical ? bar.Track.Height : bar.Track.Width;
+        double thumbLength = vertical ? bar.Thumb.Height : bar.Thumb.Width;
+        double fraction = Math.Clamp(((vertical ? p.Y : p.X) - dragGrab - trackStart) / Math.Max(1, trackLength - thumbLength), 0, 1);
+        if (vertical)
+        {
+            double top = dragExtent.Y + fraction * (dragExtent.Height - view.Height);
+            pan = new Vector(pan.X, -top * zoom);
+        }
+        else
+        {
+            double left = dragExtent.X + fraction * (dragExtent.Width - view.Width);
+            pan = new Vector(-left * zoom, pan.Y);
+        }
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    private static readonly ScrollAxis[] BothAxes = [ScrollAxis.Vertical, ScrollAxis.Horizontal];
+
+    private void DrawScrollBars(DrawingContext ctx)
+    {
+        var extent = mode == Mode.ScrollBar ? dragExtent : ScrollExtent();
+        foreach (var axis in BothAxes)
+        {
+            if (ScrollBarGeometry(axis, extent) is not { } bar) continue;
+            bool active = dragBar == axis;
+            bool hover = hoverBar == axis && mode == Mode.None;
+            if (active || hover) ctx.DrawRectangle(ScrollTrackFill, null, bar.Track, 4, 4);
+            ctx.DrawRectangle(active ? ScrollThumbDragFill : hover ? ScrollThumbHoverFill : ScrollThumbFill, null, bar.Thumb, 4, 4);
+        }
+    }
+
+    // ---- Hit testing ----------------------------------------------------------------------------
+
+    private Pin? HitPin(Point2 world, Func<Pin, bool>? filter = null)
+    {
+        double radius = Math.Min(12, Math.Max(6, 8 / zoom));
+        Pin? best = null;
+        double bestDistance = radius;
+        for (int i = Circuit.Components.Count - 1; i >= 0; i--)
+        {
+            var c = Circuit.Components[i];
+            if (!c.Bounds.Inflate(radius).Contains(world)) continue;
+            foreach (var p in c.Pins)
+            {
+                if (filter is not null && !filter(p)) continue;
+                double d = (p.WorldPosition - world).Length;
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = p;
+                }
+            }
+        }
+        return best;
+    }
+
+    private Component? HitComponent(Point2 world)
+    {
+        for (int i = Circuit.Components.Count - 1; i >= 0; i--)
+            if (Circuit.Components[i].Bounds.Inflate(2).Contains(world))
+                return Circuit.Components[i];
+        return null;
+    }
+
+    private Wire? HitWire(Point2 world)
+    {
+        double threshold = Math.Max(4, 6 / zoom);
+        var p = ToPoint(world);
+        Wire? best = null;
+        foreach (var w in Circuit.Wires)
+        {
+            var path = RouteWire(w);
+            if (!path.Bounds.Inflate(threshold).Contains(world)) continue;
+            double d = path.DistanceTo(p);
+            if (d < threshold)
+            {
+                threshold = d;
+                best = w;
+            }
+        }
+        return best;
+    }
+
+    // ---- Pointer input --------------------------------------------------------------------------
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        var point = e.GetCurrentPoint(this);
+        var props = point.Properties;
+        var world = ScreenToWorld(point.Position);
+        pressScreen = lastScreen = point.Position;
+        pressWorld = world;
+        dragged = false;
+        e.Handled = true;
+
+        if (props.IsLeftButtonPressed && HitScrollBar(point.Position) is var bar and not ScrollAxis.None)
+        {
+            BeginScrollBarDrag(bar, point.Position);
+            e.Pointer.Capture(this);
+            return;
+        }
+
+        if (mode == Mode.Place)
+        {
+            if (props.IsLeftButtonPressed) PlaceGhost(e.KeyModifiers.HasFlag(KeyModifiers.Shift) || placementSticky);
+            else CancelPlacement();
+            return;
+        }
+
+        if (props.IsMiddleButtonPressed || props.IsRightButtonPressed || (props.IsLeftButtonPressed && spaceDown))
+        {
+            mode = Mode.Pan;
+            panWithRightButton = props.IsRightButtonPressed;
+            e.Pointer.Capture(this);
+            return;
+        }
+        if (!props.IsLeftButtonPressed) return;
+
+        bool additive = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Meta)) != 0;
+        e.Pointer.Capture(this);
+
+        if (HitPin(world) is { } pin)
+        {
+            BeginWire(pin, world, pickUp: !additive);
+            return;
+        }
+
+        if (HitComponent(world) is { } component)
+        {
+            if (e.ClickCount == 2 && !component.IsInteractive)
+            {
+                ComponentActivated?.Invoke(this, component);
+                mode = Mode.None;
+                return;
+            }
+            PressComponent(component, world, additive);
+            return;
+        }
+
+        if (HitWire(world) is { } wire)
+        {
+            selection.Clear();
+            selectedWire = wire;
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+            mode = Mode.None;
+            InvalidateVisual();
+            return;
+        }
+
+        if (!additive) ClearSelection();
+        mode = Mode.RubberBand;
+        rubberEnd = world;
+        InvalidateVisual();
+    }
+
+    private void BeginWire(Pin pin, Point2 world, bool pickUp)
+    {
+        wirePickedUp = false;
+        if (pickUp && pin.Kind == PinKind.Input && pin.IsConnected)
+        {
+            // Grab the end of an existing wire so it can be re-routed or dropped.
+            var existing = pin.Wires[0];
+            workspace.BeginEdit();
+            Circuit.Disconnect(existing);
+            wireStart = existing.From;
+            wirePickedUp = true;
+        }
+        else
+        {
+            wireStart = pin;
+        }
+        wireEnd = world;
+        wireTarget = null;
+        mode = Mode.Wire;
+        InvalidateVisual();
+    }
+
+    private void PressComponent(Component component, Point2 world, bool additive)
+    {
+        selectedWire = null;
+        deferSelectOnly = false;
+        if (additive)
+        {
+            if (!selection.Remove(component)) selection.Add(component);
+        }
+        else if (!selection.Contains(component))
+        {
+            selection.Clear();
+            selection.Add(component);
+        }
+        else
+        {
+            deferSelectOnly = selection.Count > 1;
+        }
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+
+        pressedComponent = component;
+        pressedInteractive = null;
+        if (component.IsInteractive)
+        {
+            pressedInteractive = component;
+            if (component.Interact(InteractionKind.Press, component.WorldToLocal(world))) SignalChanged(component);
+        }
+
+        moveOrigins = selection.ToDictionary(c => c, c => new Point2(c.X, c.Y));
+        mode = Mode.Move;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        TrackPointer(e.GetPosition(this));
+    }
+
+    /// <summary>
+    /// Updates whatever follows the pointer (hover, drag, wire, ghost). Also called after the view scrolls or
+    /// zooms under a stationary pointer, since the world point beneath it has changed.
+    /// </summary>
+    private void TrackPointer(Point screen)
+    {
+        var world = ScreenToWorld(screen);
+        mouseWorld = world;
+        mouseInside = true;
+
+        if (!dragged && (screen - pressScreen) is var d && Math.Abs(d.X) + Math.Abs(d.Y) > 4)
+            dragged = mode != Mode.None;
+
+        switch (mode)
+        {
+            case Mode.Pan:
+                pan += screen - lastScreen;
+                gridKey = null;
+                ViewChanged?.Invoke(this, EventArgs.Empty);
+                InvalidateVisual();
+                break;
+
+            case Mode.Move when dragged:
+                if (pressedInteractive is not null)
+                {
+                    if (pressedInteractive.Interact(InteractionKind.Release, default)) SignalChanged(pressedInteractive);
+                    pressedInteractive = null;
+                }
+                workspace.BeginEdit();
+                double dx = world.X - pressWorld.X, dy = world.Y - pressWorld.Y;
+                foreach (var (c, origin) in moveOrigins)
+                {
+                    c.X = SnapValue(origin.X + dx);
+                    c.Y = SnapValue(origin.Y + dy);
+                }
+                InvalidateVisual();
+                break;
+
+            case Mode.Wire:
+                wireEnd = world;
+                wireTarget = HitPin(world, p => p != wireStart && wireStart is not null && Circuit.CanConnect(wireStart, p));
+                InvalidateVisual();
+                break;
+
+            case Mode.RubberBand:
+                rubberEnd = world;
+                InvalidateVisual();
+                break;
+
+            case Mode.Place:
+                MoveGhost(world);
+                break;
+
+            case Mode.ScrollBar:
+                DragScrollBar(screen);
+                break;
+
+            case Mode.None:
+                var bar = HitScrollBar(screen);
+                if (bar != hoverBar)
+                {
+                    hoverBar = bar;
+                    InvalidateVisual();
+                }
+                if (bar != ScrollAxis.None)
+                {
+                    hoverPin = null;
+                    hoverComponent = null;
+                    hoverWire = null;
+                    Cursor = ArrowCursor;
+                    break;
+                }
+                UpdateHover(world);
+                break;
+        }
+        lastScreen = screen;
+    }
+
+    private void UpdateHover(Point2 world)
+    {
+        var pin = HitPin(world);
+        var component = pin is null ? HitComponent(world) : pin.Owner;
+        var wire = pin is null && component is null ? HitWire(world) : null;
+        if (pin != hoverPin || component != hoverComponent || wire != hoverWire)
+        {
+            hoverPin = pin;
+            hoverComponent = component;
+            hoverWire = wire;
+            InvalidateVisual();
+        }
+        Cursor = spaceDown ? MoveCursor
+            : pin is not null ? CrossCursor
+            : component is { IsInteractive: true } ? HandCursor
+            : component is not null ? MoveCursor
+            : wire is not null ? HandCursor
+            : ArrowCursor;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        var world = ScreenToWorld(e.GetPosition(this));
+        var finished = mode;
+        mode = Mode.None;
+        e.Pointer.Capture(null);
+
+        switch (finished)
+        {
+            case Mode.Pan when panWithRightButton && !dragged:
+                ShowContextMenu(world);
+                break;
+
+            case Mode.ScrollBar:
+                dragBar = ScrollAxis.None;
+                mode = resumeMode; // e.g. keep placing a part after scrolling
+                break;
+
+            case Mode.Move:
+                if (dragged)
+                {
+                    bool moved = moveOrigins.Any(kv => kv.Key.X != kv.Value.X || kv.Key.Y != kv.Value.Y);
+                    if (moved) workspace.CommitEdit();
+                    else workspace.CancelEdit();
+                }
+                else
+                {
+                    if (pressedInteractive is not null)
+                    {
+                        var local = pressedInteractive.WorldToLocal(world);
+                        bool changed = pressedInteractive.Interact(InteractionKind.Release, local);
+                        changed |= pressedInteractive.Interact(InteractionKind.Click, local);
+                        if (changed) SignalChanged(pressedInteractive);
+                    }
+                    if (deferSelectOnly && pressedComponent is not null)
+                    {
+                        selection.Clear();
+                        selection.Add(pressedComponent);
+                        SelectionChanged?.Invoke(this, EventArgs.Empty);
+                    }
+                }
+                pressedInteractive = null;
+                pressedComponent = null;
+                break;
+
+            case Mode.Wire:
+                if (wireStart is not null && wireTarget is not null)
+                {
+                    workspace.BeginEdit();
+                    Circuit.Connect(wireStart, wireTarget);
+                    workspace.CommitEdit();
+                }
+                else if (wirePickedUp)
+                {
+                    workspace.CommitEdit(); // dropped in empty space: the wire is deleted
+                }
+                wireStart = wireTarget = null;
+                break;
+
+            case Mode.RubberBand:
+                var rect = Rect2.FromPoints(pressWorld, rubberEnd);
+                if (rect.Width > 2 || rect.Height > 2)
+                {
+                    foreach (var c in Circuit.Components)
+                        if (c.Bounds.Intersects(rect)) selection.Add(c);
+                    SelectionChanged?.Invoke(this, EventArgs.Empty);
+                }
+                break;
+        }
+        UpdateHover(world);
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (mode == Mode.ScrollBar)
+        {
+            dragBar = ScrollAxis.None;
+            mode = resumeMode;
+            InvalidateVisual();
+            return;
+        }
+        if (mode is Mode.Move or Mode.Wire or Mode.RubberBand or Mode.Pan)
+        {
+            if (mode == Mode.Move && dragged) workspace.CommitEdit();
+            if (mode == Mode.Wire && wirePickedUp) workspace.CommitEdit();
+            if (pressedInteractive?.Interact(InteractionKind.Release, default) == true) SignalChanged(pressedInteractive);
+            pressedInteractive = null;
+            mode = Mode.None;
+            InvalidateVisual();
+        }
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        mouseInside = false;
+        if (hoverBar != ScrollAxis.None && mode != Mode.ScrollBar)
+        {
+            hoverBar = ScrollAxis.None;
+            InvalidateVisual();
+        }
+        if (mode == Mode.Place)
+        {
+            ghostVisible = false;
+            InvalidateVisual();
+        }
+        if (mode == Mode.None && (hoverPin ?? (object?)hoverComponent ?? hoverWire) is not null)
+        {
+            hoverPin = null;
+            hoverComponent = null;
+            hoverWire = null;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>
+    /// Scroll wheel / two-finger swipe pans; Shift turns a vertical wheel into horizontal scrolling;
+    /// Ctrl (Cmd on macOS) zooms. Windows reports touchpad pinch as Ctrl+wheel, so pinch zooms too.
+    /// </summary>
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        var screen = e.GetPosition(this);
+        var delta = e.Delta;
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+        {
+            ZoomBy(Math.Pow(1.15, delta.Y), screen);
+        }
+        else
+        {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && delta.X == 0) delta = new Vector(delta.Y, 0);
+            ScrollBy(delta.X * WheelScrollStep, delta.Y * WheelScrollStep);
+        }
+        TrackPointer(screen);
+        e.Handled = true;
+    }
+
+    /// <summary>Native touchpad pinch (macOS): Delta.X is the relative change in magnification.</summary>
+    private void OnTouchPadMagnify(object? sender, PointerDeltaEventArgs e)
+    {
+        var screen = e.GetPosition(this);
+        ZoomBy(Math.Max(0.1, 1 + e.Delta.X), screen);
+        TrackPointer(screen);
+        e.Handled = true;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key == Key.Space && !spaceDown)
+        {
+            spaceDown = true;
+            Cursor = MoveCursor;
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.Key == Key.Space)
+        {
+            spaceDown = false;
+            Cursor = ArrowCursor;
+            e.Handled = true;
+        }
+    }
+
+    private void SignalChanged(Component component)
+    {
+        Circuit.MarkDirty(component);
+        workspace.Simulator.Propagate();
+        SignalsChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    /// <summary>Abandons any gesture in progress (Escape key).</summary>
+    public void CancelGesture()
+    {
+        if (mode == Mode.Wire && wirePickedUp) workspace.CommitEdit();
+        if (mode == Mode.Move && dragged)
+        {
+            foreach (var (c, origin) in moveOrigins)
+            {
+                c.X = origin.X;
+                c.Y = origin.Y;
+            }
+            workspace.CancelEdit();
+        }
+        if (mode == Mode.Place) ghost = null;
+        mode = Mode.None;
+        wireStart = wireTarget = null;
+        InvalidateVisual();
+    }
+
+    // ---- Placement (palette) --------------------------------------------------------------------
+
+    public bool IsPlacing => mode == Mode.Place;
+
+    /// <summary>Arms the canvas to place a new component; it follows the pointer until clicked.</summary>
+    public void BeginPlacement(string typeId, bool sticky = false)
+    {
+        CancelGesture();
+        ghost = ComponentRegistry.Create(typeId);
+        placementSticky = sticky;
+        ghostVisible = false;
+        mode = Mode.Place;
+        if (mouseInside) MoveGhost(mouseWorld);
+        Focus();
+    }
+
+    /// <summary>Drag from the palette: position the ghost from a point in canvas coordinates.</summary>
+    public void DragPlacement(Point screen)
+    {
+        if (mode != Mode.Place) return;
+        bool inside = new Rect(Bounds.Size).Contains(screen);
+        if (!inside)
+        {
+            if (ghostVisible)
+            {
+                ghostVisible = false;
+                InvalidateVisual();
+            }
+            return;
+        }
+        MoveGhost(ScreenToWorld(screen));
+    }
+
+    /// <summary>Drop from the palette. Returns true when the component was placed.</summary>
+    public bool DropPlacement(Point screen)
+    {
+        if (mode != Mode.Place) return false;
+        if (!new Rect(Bounds.Size).Contains(screen))
+        {
+            CancelPlacement();
+            return false;
+        }
+        MoveGhost(ScreenToWorld(screen));
+        PlaceGhost(keepPlacing: false);
+        return true;
+    }
+
+    public void CancelPlacement()
+    {
+        if (mode != Mode.Place) return;
+        ghost = null;
+        mode = Mode.None;
+        PlacementEnded?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    private void MoveGhost(Point2 world)
+    {
+        if (ghost is null) return;
+        ghost.X = SnapValue(world.X - ghost.BoundsWidth / 2);
+        ghost.Y = SnapValue(world.Y - ghost.BoundsHeight / 2);
+        ghostVisible = true;
+        InvalidateVisual();
+    }
+
+    private void PlaceGhost(bool keepPlacing)
+    {
+        if (ghost is null) return;
+        var placed = ghost;
+        workspace.Edit(() => Circuit.Add(placed));
+        selection.Clear();
+        selectedWire = null;
+        selection.Add(placed);
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+
+        if (keepPlacing)
+        {
+            ghost = ComponentRegistry.Create(placed.TypeId);
+            ghost.X = placed.X;
+            ghost.Y = placed.Y;
+        }
+        else
+        {
+            ghost = null;
+            mode = Mode.None;
+            PlacementEnded?.Invoke(this, EventArgs.Empty);
+        }
+        InvalidateVisual();
+    }
+
+    // ---- Editing commands -----------------------------------------------------------------------
+
+    public void ClearSelection()
+    {
+        if (selection.Count == 0 && selectedWire is null) return;
+        selection.Clear();
+        selectedWire = null;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    public void Select(IEnumerable<Component> components)
+    {
+        selection.Clear();
+        selectedWire = null;
+        selection.UnionWith(components);
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    public void SelectAll() => Select(Circuit.Components);
+
+    public void DeleteSelection()
+    {
+        if (!HasSelection) return;
+        var doomed = selection.ToList();
+        var wire = selectedWire;
+        workspace.Edit(() =>
+        {
+            foreach (var c in doomed) Circuit.Remove(c);
+            if (wire is not null) Circuit.Disconnect(wire);
+        });
+        selection.Clear();
+        selectedWire = null;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Rotates each selected component a quarter turn about its own centre.</summary>
+    public void RotateSelection(int quarterTurns)
+    {
+        if (selection.Count == 0) return;
+        workspace.Edit(() =>
+        {
+            foreach (var c in selection)
+            {
+                var center = c.Bounds.Center;
+                c.Rotation += quarterTurns;
+                c.X = SnapValue(center.X - c.BoundsWidth / 2);
+                c.Y = SnapValue(center.Y - c.BoundsHeight / 2);
+            }
+        });
+    }
+
+    public void Nudge(double dx, double dy)
+    {
+        if (selection.Count == 0) return;
+        workspace.Edit(() =>
+        {
+            foreach (var c in selection)
+            {
+                c.X += dx;
+                c.Y += dy;
+            }
+        });
+    }
+
+    public void BringSelectionToFront()
+    {
+        if (selection.Count == 0) return;
+        workspace.Edit(() =>
+        {
+            foreach (var c in Circuit.Components.Where(selection.Contains).ToList())
+                Circuit.BringToFront(c);
+        });
+    }
+
+    public void Copy()
+    {
+        if (selection.Count == 0) return;
+        clipboard = CircuitSerializer.ToJson(CircuitSerializer.ToDocument(Circuit, selection));
+    }
+
+    public void Cut()
+    {
+        Copy();
+        DeleteSelection();
+    }
+
+    /// <summary>Pastes at the pointer when it is over the canvas, otherwise offset from the originals.</summary>
+    public void Paste(bool atPointer = true)
+    {
+        if (clipboard is null) return;
+        var doc = CircuitSerializer.FromJson(clipboard);
+        if (doc.Components.Count == 0) return;
+        double left = doc.Components.Min(c => c.X), top = doc.Components.Min(c => c.Y);
+        var offset = atPointer && mouseInside
+            ? new Point2(SnapValue(mouseWorld.X - left), SnapValue(mouseWorld.Y - top))
+            : new Point2(2 * GridSize, 2 * GridSize);
+
+        LoadResult? result = null;
+        workspace.Edit(() => result = CircuitSerializer.Load(doc, Circuit, freshIds: true, offset: offset));
+        if (result is not null) Select(result.Added);
+    }
+
+    public void Duplicate()
+    {
+        if (selection.Count == 0) return;
+        var saved = clipboard;
+        Copy();
+        Paste(atPointer: false);
+        clipboard = saved;
+    }
+
+    // ---- Context menu ---------------------------------------------------------------------------
+
+    private void ShowContextMenu(Point2 world)
+    {
+        var items = new List<object>();
+        if (HitComponent(world) is { } component)
+        {
+            if (!selection.Contains(component)) Select([component]);
+            items.Add(Item("Rotate Clockwise", "R", () => RotateSelection(1)));
+            items.Add(Item("Rotate Counter-clockwise", "Shift+R", () => RotateSelection(-1)));
+            items.Add(Item("Duplicate", "Ctrl+D", Duplicate));
+            items.Add(Item("Copy", "Ctrl+C", Copy));
+            items.Add(Item("Cut", "Ctrl+X", Cut));
+            items.Add(Item("Bring to Front", null, BringSelectionToFront));
+            items.Add(new Separator());
+            items.Add(Item("Delete", "Del", DeleteSelection));
+        }
+        else if (HitWire(world) is { } wire)
+        {
+            selection.Clear();
+            selectedWire = wire;
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+            items.Add(Item("Delete Wire", "Del", DeleteSelection));
+        }
+        else
+        {
+            var paste = Item("Paste", "Ctrl+V", () => Paste());
+            paste.IsEnabled = CanPaste;
+            items.Add(paste);
+            items.Add(Item("Select All", "Ctrl+A", SelectAll));
+            items.Add(new Separator());
+            items.Add(Item("Fit to Circuit", "F", FitToContent));
+            items.Add(Item("Reset Zoom", "Ctrl+D0", ResetZoom));
+        }
+        InvalidateVisual();
+        var menu = new ContextMenu { ItemsSource = items };
+        menu.Open(this);
+    }
+
+    private static MenuItem Item(string header, string? gesture, Action action)
+    {
+        var item = new MenuItem { Header = header };
+        if (gesture is not null) item.InputGesture = KeyGesture.Parse(gesture.Replace("Del", "Delete"));
+        item.Click += (_, _) => action();
+        return item;
+    }
+}

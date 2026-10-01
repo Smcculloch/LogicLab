@@ -1,0 +1,89 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using LogicLab.App.Rendering;
+using LogicLab.Core.Components;
+using LogicLab.Core.Model;
+
+namespace LogicLab.App.Controls;
+
+/// <summary>Palette icon: gates and I/O are drawn for real, chips as a compact IC symbol.</summary>
+public sealed class ComponentPreview : Control
+{
+    private static readonly RenderSettings PreviewSettings = new(ShowGateNames: false, ShowPinLabels: false);
+
+    private Component? sample;
+    private ComponentInfo? info;
+
+    public string? TypeId
+    {
+        get => sample?.TypeId;
+        set
+        {
+            info = value is null ? null : ComponentRegistry.Find(value);
+            sample = info?.Create();
+            InvalidateVisual();
+        }
+    }
+
+    public override void Render(DrawingContext ctx)
+    {
+        if (sample is null) return;
+        var size = Bounds.Size;
+        if (sample is Chip chip)
+        {
+            DrawChipIcon(ctx, chip, size);
+            return;
+        }
+        if (sample is Note)
+        {
+            DrawNoteIcon(ctx, size);
+            return;
+        }
+        double scale = Math.Min(1.1, Math.Min((size.Width - 6) / sample.Width, (size.Height - 6) / sample.Height));
+        var transform = Matrix.CreateTranslation(-sample.Width / 2, -sample.Height / 2)
+                        * Matrix.CreateScale(scale, scale)
+                        * Matrix.CreateTranslation(size.Width / 2, size.Height / 2);
+        using (ctx.PushTransform(transform))
+            ComponentRenderer.Draw(ctx, sample, PreviewSettings);
+    }
+
+    private void DrawChipIcon(DrawingContext ctx, Chip chip, Size size)
+    {
+        var color = Paint.CategoryColor(info?.Category);
+        double w = Math.Min(70, size.Width - 20), h = Math.Min(46, size.Height - 6);
+        var body = new Rect((size.Width - w) / 2, (size.Height - h) / 2, w, h);
+
+        var legPen = new Pen(new SolidColorBrush(Color.Parse("#8C9DB8")), 1.6);
+        DrawLegs(ctx, legPen, body.Left, -7, body, Math.Min(chip.Inputs.Count, 5));
+        DrawLegs(ctx, legPen, body.Right, 7, body, Math.Min(chip.Outputs.Count, 5));
+
+        ctx.DrawRectangle(Paint.ChipFill, new Pen(new SolidColorBrush(Paint.Mix(color, Color.Parse("#6D7F9C"), 0.5)), 1.2), body, 5, 5, Paint.ComponentShadow);
+        using (ctx.PushClip(new RoundedRect(body, 5)))
+            ctx.DrawRectangle(new SolidColorBrush(color), null, new Rect(body.X, body.Y, body.Width, 3));
+
+        // Fit the title on one line (shrink long names).
+        double fontSize = 10;
+        var ft = TextCache.Get(chip.Title, fontSize, Paint.TextBrush, FontWeight.Bold);
+        if (ft.Width > w - 8) fontSize = Math.Max(7, fontSize * (w - 8) / ft.Width);
+        TextCache.Draw(ctx, chip.Title, new Point(body.Center.X, body.Center.Y + 1.5), fontSize, Paint.TextBrush, weight: FontWeight.Bold);
+    }
+
+    private static void DrawLegs(DrawingContext ctx, IPen pen, double x, double dx, Rect body, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            double y = body.Top + body.Height * (i + 1) / (count + 1);
+            ctx.DrawLine(pen, new Point(x, y), new Point(x + dx, y));
+        }
+    }
+
+    private static readonly IBrush NoteIconText = new SolidColorBrush(Color.Parse("#F3E2AE"));
+
+    private static void DrawNoteIcon(DrawingContext ctx, Size size)
+    {
+        var rect = new Rect(size.Width / 2 - 30, size.Height / 2 - 18, 60, 36);
+        ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#FFD166"), 0.1), new Pen(new SolidColorBrush(Color.Parse("#FFD166"), 0.5), 1, new DashStyle([4, 3], 0)), rect, 5, 5);
+        TextCache.Draw(ctx, "Aa", rect.Center, 16, NoteIconText, weight: FontWeight.SemiBold);
+    }
+}

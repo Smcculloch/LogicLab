@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LogicLab.App/LogicLab.App.csproj" />
+    <Project Path="src/LogicLab.Core/LogicLab.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LogicLab.App.Tests/LogicLab.App.Tests.csproj" />
+    <Project Path="tests/LogicLab.Core.Tests/LogicLab.Core.Tests.csproj" />
+  </Folder>
+</Solution>

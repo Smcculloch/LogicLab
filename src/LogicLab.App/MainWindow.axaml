@@ -1,0 +1,164 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:LogicLab.App.Controls"
+        x:Class="LogicLab.App.MainWindow"
+        Title="LogicLab"
+        Width="1440" Height="900" MinWidth="960" MinHeight="600"
+        WindowStartupLocation="CenterScreen">
+
+  <DockPanel>
+    <!-- Menu -->
+    <Menu DockPanel.Dock="Top" Classes="main">
+      <MenuItem Header="_File">
+        <MenuItem Header="_New" InputGesture="Ctrl+N" Click="OnNew" />
+        <MenuItem Header="_Open…" InputGesture="Ctrl+O" Click="OnOpen" />
+        <MenuItem Header="Open _Recent" x:Name="RecentMenu" />
+        <MenuItem Header="Open _Example" x:Name="ExamplesMenu" />
+        <MenuItem Header="_Close" InputGesture="Ctrl+W" Click="OnCloseTab" />
+        <Separator />
+        <MenuItem Header="_Save" InputGesture="Ctrl+S" Click="OnSave" />
+        <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Click="OnSaveAs" />
+        <MenuItem Header="Export _Image…" Click="OnExportImage" />
+        <Separator />
+        <MenuItem Header="E_xit" Click="OnExit" />
+      </MenuItem>
+      <MenuItem Header="_Edit">
+        <MenuItem Header="_Undo" InputGesture="Ctrl+Z" Click="OnUndo" x:Name="UndoMenu" />
+        <MenuItem Header="_Redo" InputGesture="Ctrl+Y" Click="OnRedo" x:Name="RedoMenu" />
+        <Separator />
+        <MenuItem Header="Cu_t" InputGesture="Ctrl+X" Click="OnCut" />
+        <MenuItem Header="_Copy" InputGesture="Ctrl+C" Click="OnCopy" />
+        <MenuItem Header="_Paste" InputGesture="Ctrl+V" Click="OnPaste" />
+        <MenuItem Header="_Duplicate" InputGesture="Ctrl+D" Click="OnDuplicate" />
+        <MenuItem Header="De_lete" InputGesture="Delete" Click="OnDelete" />
+        <Separator />
+        <MenuItem Header="Select _All" InputGesture="Ctrl+A" Click="OnSelectAll" />
+        <MenuItem Header="_Rotate Clockwise" InputGesture="R" Click="OnRotateCw" />
+        <MenuItem Header="Rotate Counter-clockwise" InputGesture="Shift+R" Click="OnRotateCcw" />
+      </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem Header="Zoom _In" InputGesture="Ctrl+OemPlus" Click="OnZoomIn" />
+        <MenuItem Header="Zoom _Out" InputGesture="Ctrl+OemMinus" Click="OnZoomOut" />
+        <MenuItem Header="_Actual Size" InputGesture="Ctrl+D0" Click="OnZoomReset" />
+        <MenuItem Header="_Fit to Circuit" InputGesture="F" Click="OnFit" />
+        <Separator />
+        <MenuItem Header="Show _Grid" ToggleType="CheckBox" IsChecked="True" Click="OnToggleGrid" x:Name="GridMenu" />
+        <MenuItem Header="Show Gate _Names" ToggleType="CheckBox" IsChecked="True" Click="OnToggleGateNames" x:Name="GateNamesMenu" />
+        <MenuItem Header="Show _Pin Labels" ToggleType="CheckBox" IsChecked="True" Click="OnTogglePinLabels" x:Name="PinLabelsMenu" />
+        <Separator />
+        <MenuItem Header="_Curved Wires" ToggleType="Radio" GroupName="wires" IsChecked="True" Click="OnCurvedWires" x:Name="CurvedMenu" />
+        <MenuItem Header="_Straight Wires" ToggleType="Radio" GroupName="wires" Click="OnStraightWires" x:Name="StraightMenu" />
+      </MenuItem>
+      <MenuItem Header="_Simulation">
+        <MenuItem Header="_Run / Pause Clock" InputGesture="F5" Click="OnRunPause" />
+        <MenuItem Header="_Step Clock" InputGesture="F10" Click="OnStep" />
+        <MenuItem Header="R_eset" InputGesture="Ctrl+R" Click="OnReset" />
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem Header="_Keyboard Shortcuts" InputGesture="F1" Click="OnShortcuts" />
+        <MenuItem Header="_About LogicLab" Click="OnAbout" />
+      </MenuItem>
+    </Menu>
+
+    <!-- Toolbar -->
+    <Border DockPanel.Dock="Top" Classes="toolbar">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" Spacing="2" DockPanel.Dock="Left" VerticalAlignment="Center">
+          <Button Classes="tool" ToolTip.Tip="New (Ctrl+N)" Click="OnNew"><PathIcon Data="{StaticResource IconNew}" /></Button>
+          <Button Classes="tool" ToolTip.Tip="Open (Ctrl+O)" Click="OnOpen"><PathIcon Data="{StaticResource IconOpen}" /></Button>
+          <Button Classes="tool" ToolTip.Tip="Save (Ctrl+S)" Click="OnSave"><PathIcon Data="{StaticResource IconSave}" /></Button>
+          <Rectangle Classes="divider" />
+          <Button Classes="tool" ToolTip.Tip="Undo (Ctrl+Z)" Click="OnUndo" x:Name="UndoButton"><PathIcon Data="{StaticResource IconUndo}" /></Button>
+          <Button Classes="tool" ToolTip.Tip="Redo (Ctrl+Y)" Click="OnRedo" x:Name="RedoButton"><PathIcon Data="{StaticResource IconRedo}" /></Button>
+          <Rectangle Classes="divider" />
+          <Button Classes="tool" ToolTip.Tip="Rotate (R)" Click="OnRotateCw"><PathIcon Data="{StaticResource IconRotate}" /></Button>
+          <Button Classes="tool" ToolTip.Tip="Delete (Del)" Click="OnDelete"><PathIcon Data="{StaticResource IconDelete}" /></Button>
+          <Rectangle Classes="divider" />
+          <Button Classes="tool run" x:Name="RunButton" ToolTip.Tip="Run / pause the clock (F5)" Click="OnRunPause">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon x:Name="RunIcon" Data="{StaticResource IconPause}" />
+              <TextBlock x:Name="RunText" Text="Running" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="tool" ToolTip.Tip="Step one clock pulse (F10)" Click="OnStep"><PathIcon Data="{StaticResource IconStep}" /></Button>
+          <Button Classes="tool" ToolTip.Tip="Reset memory and clocks (Ctrl+R)" Click="OnReset"><PathIcon Data="{StaticResource IconReset}" /></Button>
+          <TextBlock Text="Speed" Classes="dim" FontSize="12" VerticalAlignment="Center" Margin="10,0,6,0" />
+          <ComboBox x:Name="SpeedBox" Width="86" SelectedIndex="2" VerticalAlignment="Center" FontSize="12" ToolTip.Tip="Simulation speed multiplier for all clocks">
+            <ComboBoxItem Content="0.25×" />
+            <ComboBoxItem Content="0.5×" />
+            <ComboBoxItem Content="1×" />
+            <ComboBoxItem Content="2×" />
+            <ComboBoxItem Content="5×" />
+            <ComboBoxItem Content="10×" />
+          </ComboBox>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="2" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button Classes="tool" ToolTip.Tip="Zoom out" Click="OnZoomOut"><PathIcon Data="{StaticResource IconZoomOut}" /></Button>
+          <Button Classes="tool" ToolTip.Tip="Actual size" Click="OnZoomReset" Width="54">
+            <TextBlock x:Name="ZoomText" Text="100%" FontSize="12" />
+          </Button>
+          <Button Classes="tool" ToolTip.Tip="Zoom in" Click="OnZoomIn"><PathIcon Data="{StaticResource IconZoomIn}" /></Button>
+          <Button Classes="tool" ToolTip.Tip="Fit to circuit (F)" Click="OnFit"><PathIcon Data="{StaticResource IconFit}" /></Button>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Status bar -->
+    <Border DockPanel.Dock="Bottom" Classes="status">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Border Classes="pill" x:Name="SimPill" Background="#16301F">
+            <TextBlock x:Name="SimText" Text="RUNNING" Foreground="#2EE58E" />
+          </Border>
+          <TextBlock x:Name="TimeText" Classes="dim" Text="t = 0.0 s" />
+        </StackPanel>
+        <TextBlock Grid.Column="1" x:Name="HintText" Classes="dim" Margin="18,0" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="2" x:Name="CountText" Classes="dim" />
+      </Grid>
+    </Border>
+
+    <!-- Main area -->
+    <Grid ColumnDefinitions="264,1,*,1,290">
+      <Border Classes="side">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="16,14,12,2">
+            <Border Width="30" Height="30" CornerRadius="8">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                  <GradientStop Color="#2EE58E" Offset="0" />
+                  <GradientStop Color="#1C8FFF" Offset="1" />
+                </LinearGradientBrush>
+              </Border.Background>
+              <PathIcon Data="{StaticResource IconLogo}" Width="16" Height="16" Foreground="#0B0F16" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="LogicLab" FontSize="16" FontWeight="Bold" />
+              <TextBlock Text="Digital logic sandbox" FontSize="10.5" Classes="dim" />
+            </StackPanel>
+          </StackPanel>
+          <c:PaletteView x:Name="Palette" />
+        </DockPanel>
+      </Border>
+      <Border Grid.Column="1" Background="{StaticResource PanelBorderBrush}" />
+      <DockPanel Grid.Column="2">
+      <c:DocumentTabStrip x:Name="Tabs" DockPanel.Dock="Top" IsVisible="False" />
+      <Panel>
+        <c:CircuitCanvas x:Name="Canvas" />
+        <Border x:Name="EmptyHint" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Background="#C0111722" CornerRadius="14" Padding="28,22" BorderBrush="#26324A" BorderThickness="1">
+          <StackPanel Spacing="8" HorizontalAlignment="Center">
+            <TextBlock Text="Start building" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="Drag gates and chips from the left panel onto this workspace," Classes="dim" HorizontalAlignment="Center" />
+            <TextBlock Text="then drag between pins to wire them together." Classes="dim" HorizontalAlignment="Center" />
+            <TextBlock Text="Or open File ▸ Open Example to explore." Classes="dim" HorizontalAlignment="Center" Margin="0,6,0,0" />
+          </StackPanel>
+        </Border>
+      </Panel>
+      </DockPanel>
+      <Border Grid.Column="3" Background="{StaticResource PanelBorderBrush}" />
+      <Border Grid.Column="4" Classes="side">
+        <c:PropertiesPanel x:Name="Properties" />
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

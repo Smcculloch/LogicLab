@@ -1,0 +1,650 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using LogicLab.App.Controls;
+using LogicLab.App.Rendering;
+using LogicLab.Core.Examples;
+using LogicLab.Core.Serialization;
+
+namespace LogicLab.App;
+
+public partial class MainWindow : Window
+{
+    private static readonly double[] Speeds = [0.25, 0.5, 1, 2, 5, 10];
+
+    private static readonly FilePickerFileType CircuitFileType = new("LogicLab circuit")
+    {
+        Patterns = ["*" + CircuitSerializer.FileExtension],
+        MimeTypes = ["application/json"],
+    };
+
+    private static readonly FilePickerFileType PngFileType = new("PNG image") { Patterns = ["*.png"], MimeTypes = ["image/png"] };
+
+    private readonly List<Document> documents = [];
+    private readonly RecentFiles recentFiles;
+    private readonly DispatcherTimer timer;
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+    private Document active = null!;
+    private double lastTick, lastStatus;
+    private long lastGeneration = -1;
+    private bool running = true;
+    private bool closeConfirmed;
+    private string? pendingOpenPath;
+
+    public MainWindow() : this(null) { }
+
+    /// <param name="openPath">File to open on startup (command line).</param>
+    /// <param name="recentFiles">Recent-files store; defaults to the user's settings folder.</param>
+    public MainWindow(string? openPath, RecentFiles? recentFiles = null)
+    {
+        InitializeComponent();
+        Icon = CreateIcon();
+        pendingOpenPath = openPath;
+        this.recentFiles = recentFiles ?? new RecentFiles(RecentFiles.DefaultStorePath);
+        this.recentFiles.Changed += (_, _) => BuildRecentMenu();
+
+        Palette.Canvas = Canvas;
+        Palette.Hint += (_, text) => HintText.Text = text;
+        Properties.Attach(Canvas);
+
+        Canvas.SelectionChanged += (_, _) => UpdateCommands();
+        Canvas.ViewChanged += (_, _) => ZoomText.Text = $"{Canvas.Zoom * 100:0}%";
+        Canvas.ComponentActivated += (_, _) => Properties.FocusFirstEditor();
+        Canvas.PlacementEnded += (_, _) => HintText.Text = "";
+        Tabs.TabSelected += (_, doc) => Activate(doc);
+        Tabs.TabCloseRequested += async (_, doc) => await CloseDocumentAsync(doc);
+
+        Activate(AddDocument(new Workspace()));
+        BuildExamplesMenu();
+        BuildRecentMenu();
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Bubble);
+        AddHandler(KeyDownEvent, OnTabSwitchKeyDown, RoutingStrategies.Tunnel);
+        Closing += OnWindowClosing;
+        Opened += OnOpened;
+
+        timer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, OnTick);
+        timer.Start();
+        UpdateRunButton();
+    }
+
+    /// <summary>The workspace of the tab being shown. Only this one simulates; background tabs are paused.</summary>
+    private Workspace Current => active.Workspace;
+
+    internal IReadOnlyList<Document> Documents => documents;
+    internal Document ActiveDocument => active;
+
+    /// <summary>Draws the app logo (gradient tile with an AND gate) so every platform gets a window icon.</summary>
+    private static WindowIcon CreateIcon()
+    {
+        var bitmap = new RenderTargetBitmap(new PixelSize(128, 128), new Vector(96, 96));
+        using (var ctx = bitmap.CreateDrawingContext())
+        {
+            var tile = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Color.Parse("#2EE58E"), 0), new GradientStop(Color.Parse("#1C8FFF"), 1) },
+            };
+            ctx.DrawRectangle(tile, null, new Rect(4, 4, 120, 120), 28, 28);
+            var ink = new SolidColorBrush(Color.Parse("#0B0F16"));
+            ctx.DrawGeometry(ink, null, StreamGeometry.Parse("M34,34 H62 C82,34 96,47 96,64 C96,81 82,94 62,94 H34 Z"));
+            var pen = new Pen(ink, 7, lineCap: PenLineCap.Round);
+            ctx.DrawLine(pen, new Point(16, 50), new Point(34, 50));
+            ctx.DrawLine(pen, new Point(16, 78), new Point(34, 78));
+            ctx.DrawLine(pen, new Point(96, 64), new Point(112, 64));
+        }
+        return new WindowIcon(bitmap);
+    }
+
+    private void OnOpened(object? sender, EventArgs e)
+    {
+        Canvas.Focus();
+        if (pendingOpenPath is { } path)
+        {
+            pendingOpenPath = null;
+            OpenFile(path);
+        }
+    }
+
+    // ---- Simulation loop ------------------------------------------------------------------------
+
+    private void OnTick(object? sender, EventArgs e)
+    {
+        double now = clock.Elapsed.TotalSeconds;
+        double dt = Math.Min(now - lastTick, 0.1);
+        lastTick = now;
+
+        var sim = Current.Simulator;
+        if (running) sim.Run(dt * Speeds[Math.Clamp(SpeedBox.SelectedIndex, 0, Speeds.Length - 1)]);
+        else if (Current.Circuit.HasPendingChanges) sim.Propagate();
+
+        if (sim.Generation != lastGeneration)
+        {
+            lastGeneration = sim.Generation;
+            Canvas.InvalidateVisual();
+        }
+
+        if (now - lastStatus > 0.1)
+        {
+            lastStatus = now;
+            UpdateSimStatus();
+            Properties.RefreshLiveValues();
+        }
+    }
+
+    private void UpdateSimStatus()
+    {
+        var sim = Current.Simulator;
+        string state;
+        string color, background;
+        if (sim.IsUnstable)
+        {
+            (state, color, background) = ("UNSTABLE", "#FF5C7A", "#3A1A24");
+            ToolTip.SetTip(SimPill, "A feedback loop never settles (it oscillates). Check for loops with an odd number of inverters.");
+        }
+        else if (running)
+        {
+            (state, color, background) = ("RUNNING", "#2EE58E", "#16301F");
+            ToolTip.SetTip(SimPill, "Clocks are running.");
+        }
+        else
+        {
+            (state, color, background) = ("PAUSED", "#FFB547", "#33291A");
+            ToolTip.SetTip(SimPill, "Clocks are paused. Press F10 to step, F5 to resume.");
+        }
+        if (SimText.Text != state)
+        {
+            SimText.Text = state;
+            SimText.Foreground = new SolidColorBrush(Color.Parse(color));
+            SimPill.Background = new SolidColorBrush(Color.Parse(background));
+        }
+        TimeText.Text = $"t = {sim.Time:0.0} s";
+    }
+
+    private void UpdateRunButton()
+    {
+        RunIcon.Data = (Geometry)this.FindResource(running ? "IconPause" : "IconPlay")!;
+        RunText.Text = running ? "Running" : "Paused";
+        RunButton.Classes.Set("paused", !running);
+        UpdateSimStatus();
+    }
+
+    // ---- State & chrome -------------------------------------------------------------------------
+
+    private void OnWorkspaceChanged(Document doc)
+    {
+        UpdateTabs();
+        if (doc != active) return;
+        Title = $"{Current.DisplayName}{(Current.IsDirty ? " •" : "")} — LogicLab";
+        EmptyHint.IsVisible = Current.Circuit.Components.Count == 0;
+        CountText.Text = $"{Current.Circuit.Components.Count} parts · {Current.Circuit.Wires.Count} wires";
+        UpdateCommands();
+    }
+
+    private void UpdateCommands()
+    {
+        UndoButton.IsEnabled = UndoMenu.IsEnabled = Current.History.CanUndo;
+        RedoButton.IsEnabled = RedoMenu.IsEnabled = Current.History.CanRedo;
+    }
+
+    // ---- Documents (tabs) -----------------------------------------------------------------------
+
+    private Document AddDocument(Workspace workspace, int? index = null)
+    {
+        var doc = new Document(workspace);
+        workspace.Changed += (_, _) => OnWorkspaceChanged(doc);
+        documents.Insert(index ?? documents.Count, doc);
+        return doc;
+    }
+
+    /// <summary>
+    /// Shows a newly created or loaded workspace in its own tab. An untouched, empty "Untitled" tab is
+    /// replaced rather than kept, so opening your first file doesn't leave a useless blank tab behind.
+    /// </summary>
+    private void ShowInTab(Workspace workspace, ViewDto? view)
+    {
+        var replaced = active.IsPristine ? active : null;
+        var doc = AddDocument(workspace, replaced is null ? null : documents.IndexOf(replaced));
+        if (replaced is not null) documents.Remove(replaced);
+        doc.View = view;
+        Activate(doc);
+    }
+
+    private void Activate(Document doc)
+    {
+        if (doc == active) return;
+        if (active is not null && documents.Contains(active)) active.View = Canvas.GetView();
+        active = doc;
+        Canvas.Workspace = doc.Workspace;
+        Canvas.SetView(doc.View); // null fits the circuit to the window
+        lastGeneration = -1;
+        HintText.Text = "";
+        OnWorkspaceChanged(doc);
+    }
+
+    /// <summary>Closes a tab, asking to save first if needed. Returns false if the user cancelled.</summary>
+    internal async Task<bool> CloseDocumentAsync(Document doc)
+    {
+        if (doc.Workspace.IsDirty)
+        {
+            Activate(doc);
+            if (!await ConfirmDiscard()) return false;
+        }
+        int index = documents.IndexOf(doc);
+        if (index < 0) return true;
+        documents.Remove(doc);
+        if (documents.Count == 0) AddDocument(new Workspace());
+        if (doc == active) Activate(documents[Math.Min(index, documents.Count - 1)]);
+        else UpdateTabs();
+        return true;
+    }
+
+    private void UpdateTabs()
+    {
+        Tabs.IsVisible = documents.Count > 1;
+        if (Tabs.IsVisible) Tabs.Show(documents, active);
+    }
+
+    private string NextUntitledName()
+    {
+        for (int n = 1; ; n++)
+        {
+            string name = n == 1 ? "Untitled" : $"Untitled {n}";
+            if (!documents.Any(d => d.Workspace.FilePath is null && d.Workspace.DisplayName == name)) return name;
+        }
+    }
+
+    private void OnTabSwitchKeyDown(object? sender, KeyEventArgs e)
+    {
+        // Tunnelling handler: Ctrl+Tab must be caught before keyboard focus navigation consumes Tab.
+        if (e.Key != Key.Tab || !e.KeyModifiers.HasFlag(KeyModifiers.Control) || documents.Count < 2) return;
+        int step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1;
+        Activate(documents[(documents.IndexOf(active) + step + documents.Count) % documents.Count]);
+        e.Handled = true;
+    }
+
+    // ---- Menus ----------------------------------------------------------------------------------
+
+    private void BuildExamplesMenu()
+    {
+        var categories = new List<MenuItem>();
+        foreach (var group in ExampleCircuits.All.GroupBy(e => e.Category))
+        {
+            var items = new List<MenuItem>();
+            foreach (var example in group)
+            {
+                var item = new MenuItem { Header = example.Name };
+                ToolTip.SetTip(item, example.Description);
+                item.Click += (_, _) => OpenExample(example);
+                items.Add(item);
+            }
+            categories.Add(new MenuItem { Header = group.Key, ItemsSource = items });
+        }
+        ExamplesMenu.ItemsSource = categories;
+    }
+
+    internal void OpenExample(Example example)
+    {
+        var workspace = new Workspace();
+        workspace.Load(example.Build(), example.Name);
+        ShowInTab(workspace, view: null);
+        HintText.Text = example.Description;
+    }
+
+    private void BuildRecentMenu()
+    {
+        var items = new List<object>();
+        var paths = recentFiles.Paths;
+        for (int i = 0; i < paths.Count; i++)
+        {
+            string path = paths[i];
+            var item = new MenuItem { Header = RecentHeader(i, path) };
+            ToolTip.SetTip(item, path);
+            item.Click += (_, _) => OpenFile(path);
+            items.Add(item);
+        }
+        if (items.Count == 0)
+        {
+            items.Add(new MenuItem { Header = "No recent files", IsEnabled = false });
+        }
+        else
+        {
+            var clear = new MenuItem { Header = "_Clear Recent Files" };
+            clear.Click += (_, _) => recentFiles.Clear();
+            items.Add(new Separator());
+            items.Add(clear);
+        }
+        RecentMenu.ItemsSource = items;
+    }
+
+    /// <summary>"1  name.logic   folder" with an access key for the first nine entries.</summary>
+    private static string RecentHeader(int index, string path)
+    {
+        static string Escape(string s) => s.Replace("_", "__"); // underscores are access-key markers in headers
+        string folder = Path.GetDirectoryName(path) ?? "";
+        if (folder.Length > 48) folder = "…" + folder[^47..];
+        string number = index < 9 ? $"_{index + 1}" : $"{index + 1}";
+        return $"{number}   {Escape(Path.GetFileName(path))}     {Escape(folder)}";
+    }
+
+    // ---- Keyboard -------------------------------------------------------------------------------
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        bool ctrl = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+
+        // Available everywhere, even while typing in a field.
+        Action? global = (e.Key, ctrl, shift) switch
+        {
+            (Key.F5, _, _) => () => OnRunPause(null, e),
+            (Key.F10, _, _) => () => OnStep(null, e),
+            (Key.F1, _, _) => () => OnShortcuts(null, e),
+            (Key.S, true, false) => () => OnSave(null, e),
+            (Key.S, true, true) => () => OnSaveAs(null, e),
+            (Key.O, true, _) => () => OnOpen(null, e),
+            (Key.N, true, _) => () => OnNew(null, e),
+            (Key.W, true, _) => () => OnCloseTab(null, e),
+            _ => null,
+        };
+        if (global is not null)
+        {
+            global();
+            e.Handled = true;
+            return;
+        }
+
+        if (FocusManager?.GetFocusedElement() is TextBox) return;
+
+        Action? edit = (e.Key, ctrl, shift) switch
+        {
+            (Key.Z, true, false) => () => OnUndo(null, e),
+            (Key.Z, true, true) or (Key.Y, true, _) => () => OnRedo(null, e),
+            (Key.C, true, _) => Canvas.Copy,
+            (Key.X, true, _) => Canvas.Cut,
+            (Key.V, true, _) => () => Canvas.Paste(),
+            (Key.D, true, _) => Canvas.Duplicate,
+            (Key.A, true, _) => Canvas.SelectAll,
+            (Key.R, true, _) => () => OnReset(null, e),
+            (Key.OemPlus or Key.Add, true, _) => () => Canvas.ZoomBy(1.25),
+            (Key.OemMinus or Key.Subtract, true, _) => () => Canvas.ZoomBy(0.8),
+            (Key.D0 or Key.NumPad0, true, _) => Canvas.ResetZoom,
+            (Key.Delete or Key.Back, false, _) => Canvas.DeleteSelection,
+            (Key.R, false, false) => () => Canvas.RotateSelection(1),
+            (Key.R, false, true) => () => Canvas.RotateSelection(-1),
+            (Key.F, false, _) => Canvas.FitToContent,
+            (Key.Left, false, _) => () => Canvas.ArrowKey(-1, 0, shift),
+            (Key.Right, false, _) => () => Canvas.ArrowKey(1, 0, shift),
+            (Key.Up, false, _) => () => Canvas.ArrowKey(0, -1, shift),
+            (Key.Down, false, _) => () => Canvas.ArrowKey(0, 1, shift),
+            (Key.Escape, _, _) => OnEscape,
+            _ => null,
+        };
+        if (edit is not null)
+        {
+            edit();
+            e.Handled = true;
+        }
+    }
+
+    private void OnEscape()
+    {
+        if (Canvas.IsPlacing) Canvas.CancelPlacement();
+        else Canvas.CancelGesture();
+        Canvas.ClearSelection();
+        HintText.Text = "";
+    }
+
+    // ---- File -----------------------------------------------------------------------------------
+
+    /// <summary>Asks whether to save the active tab's unsaved changes. Returns false if the user cancelled.</summary>
+    private async Task<bool> ConfirmDiscard()
+    {
+        if (!Current.IsDirty) return true;
+        var answer = await Dialogs.Ask(this, "Save changes?",
+            $"Do you want to save the changes to {Current.DisplayName}?", "Save", "Don't Save", "Cancel");
+        return answer switch
+        {
+            "Save" => await SaveAsync(forceDialog: false),
+            "Don't Save" => true,
+            _ => false,
+        };
+    }
+
+    private void OnNew(object? sender, RoutedEventArgs e) => ShowInTab(new Workspace(NextUntitledName()), view: null);
+
+    private async void OnOpen(object? sender, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Open circuit",
+            AllowMultiple = true,
+            FileTypeFilter = [CircuitFileType, FilePickerFileTypes.All],
+        });
+        foreach (var file in files)
+            if (file.TryGetLocalPath() is { } path) OpenFile(path);
+    }
+
+    /// <summary>Opens a circuit in a new tab, or switches to its tab if it is already open.</summary>
+    public void OpenFile(string path)
+    {
+        if (documents.FirstOrDefault(d => d.Workspace.FilePath is { } p && RecentFiles.SamePath(p, path)) is { } open)
+        {
+            Activate(open);
+            recentFiles.Add(path);
+            return;
+        }
+        try
+        {
+            var workspace = new Workspace();
+            var result = workspace.Open(path);
+            ShowInTab(workspace, result.View);
+            recentFiles.Add(path);
+            HintText.Text = $"Opened {Path.GetFileName(path)}";
+            if (result.Warnings.Count > 0)
+                _ = Dialogs.Info(this, "Opened with warnings", string.Join(Environment.NewLine, result.Warnings.Distinct()));
+        }
+        catch (Exception ex)
+        {
+            if (!File.Exists(path)) recentFiles.Remove(path);
+            _ = Dialogs.Info(this, "Could not open file", $"{Path.GetFileName(path)}\n\n{ex.Message}");
+        }
+    }
+
+    private async void OnCloseTab(object? sender, RoutedEventArgs e) => await CloseDocumentAsync(active);
+
+    private async void OnSave(object? sender, RoutedEventArgs e) => await SaveAsync(forceDialog: false);
+
+    private async void OnSaveAs(object? sender, RoutedEventArgs e) => await SaveAsync(forceDialog: true);
+
+    private async Task<bool> SaveAsync(bool forceDialog)
+    {
+        string? path = forceDialog ? null : Current.FilePath;
+        if (path is null)
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save circuit",
+                SuggestedFileName = Path.GetFileNameWithoutExtension(Current.DisplayName),
+                DefaultExtension = CircuitSerializer.FileExtension.TrimStart('.'),
+                FileTypeChoices = [CircuitFileType],
+                ShowOverwritePrompt = true,
+            });
+            if (file is null) return false;
+            path = file.TryGetLocalPath();
+            if (path is null)
+            {
+                await Dialogs.Info(this, "Cannot save here", "Please choose a folder on this computer.");
+                return false;
+            }
+        }
+        try
+        {
+            Current.Save(path, Canvas.GetView());
+            recentFiles.Add(path);
+            HintText.Text = $"Saved {Path.GetFileName(path)}";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.Info(this, "Could not save", ex.Message);
+            return false;
+        }
+    }
+
+    private async void OnExportImage(object? sender, RoutedEventArgs e)
+    {
+        using var bitmap = Canvas.RenderToBitmap();
+        if (bitmap is null)
+        {
+            await Dialogs.Info(this, "Nothing to export", "The workspace is empty.");
+            return;
+        }
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export image",
+            SuggestedFileName = Path.GetFileNameWithoutExtension(Current.DisplayName),
+            DefaultExtension = "png",
+            FileTypeChoices = [PngFileType],
+            ShowOverwritePrompt = true,
+        });
+        if (file is null) return;
+        await using var stream = await file.OpenWriteAsync();
+        bitmap.Save(stream, PngBitmapEncoderOptions.Default);
+        HintText.Text = $"Exported {file.Name}";
+    }
+
+    private void OnExit(object? sender, RoutedEventArgs e) => Close();
+
+    private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (closeConfirmed || !documents.Any(d => d.Workspace.IsDirty)) return;
+        e.Cancel = true;
+        foreach (var doc in documents.Where(d => d.Workspace.IsDirty).ToList())
+        {
+            Activate(doc);
+            if (!await ConfirmDiscard()) return;
+        }
+        closeConfirmed = true;
+        Close();
+    }
+
+    // ---- Edit -----------------------------------------------------------------------------------
+
+    private void OnUndo(object? sender, RoutedEventArgs e)
+    {
+        if (Current.Undo()) HintText.Text = "Undo";
+    }
+
+    private void OnRedo(object? sender, RoutedEventArgs e)
+    {
+        if (Current.Redo()) HintText.Text = "Redo";
+    }
+
+    private void OnCut(object? sender, RoutedEventArgs e) => Canvas.Cut();
+    private void OnCopy(object? sender, RoutedEventArgs e) => Canvas.Copy();
+    private void OnPaste(object? sender, RoutedEventArgs e) => Canvas.Paste(atPointer: false);
+    private void OnDuplicate(object? sender, RoutedEventArgs e) => Canvas.Duplicate();
+    private void OnDelete(object? sender, RoutedEventArgs e) => Canvas.DeleteSelection();
+    private void OnSelectAll(object? sender, RoutedEventArgs e) => Canvas.SelectAll();
+    private void OnRotateCw(object? sender, RoutedEventArgs e) => Canvas.RotateSelection(1);
+    private void OnRotateCcw(object? sender, RoutedEventArgs e) => Canvas.RotateSelection(-1);
+
+    // ---- View -----------------------------------------------------------------------------------
+
+    private void OnZoomIn(object? sender, RoutedEventArgs e) => Canvas.ZoomBy(1.25);
+    private void OnZoomOut(object? sender, RoutedEventArgs e) => Canvas.ZoomBy(0.8);
+    private void OnZoomReset(object? sender, RoutedEventArgs e) => Canvas.ResetZoom();
+    private void OnFit(object? sender, RoutedEventArgs e) => Canvas.FitToContent();
+
+    private void OnToggleGrid(object? sender, RoutedEventArgs e)
+    {
+        Canvas.ShowGrid = GridMenu.IsChecked;
+        Canvas.InvalidateVisual();
+    }
+
+    private void OnToggleGateNames(object? sender, RoutedEventArgs e)
+    {
+        Canvas.Settings = Canvas.Settings with { ShowGateNames = GateNamesMenu.IsChecked };
+        Canvas.InvalidateVisual();
+    }
+
+    private void OnTogglePinLabels(object? sender, RoutedEventArgs e)
+    {
+        Canvas.Settings = Canvas.Settings with { ShowPinLabels = PinLabelsMenu.IsChecked };
+        Canvas.InvalidateVisual();
+    }
+
+    private void OnCurvedWires(object? sender, RoutedEventArgs e)
+    {
+        Canvas.WireStyle = WireStyle.Curved;
+        Canvas.InvalidateVisual();
+    }
+
+    private void OnStraightWires(object? sender, RoutedEventArgs e)
+    {
+        Canvas.WireStyle = WireStyle.Orthogonal;
+        Canvas.InvalidateVisual();
+    }
+
+    // ---- Simulation -----------------------------------------------------------------------------
+
+    private void OnRunPause(object? sender, RoutedEventArgs e)
+    {
+        running = !running;
+        UpdateRunButton();
+    }
+
+    private void OnStep(object? sender, RoutedEventArgs e)
+    {
+        if (running)
+        {
+            running = false;
+            UpdateRunButton();
+        }
+        Current.Simulator.StepClock();
+        Canvas.InvalidateVisual();
+        HintText.Text = "Stepped one clock pulse.";
+    }
+
+    private void OnReset(object? sender, RoutedEventArgs e)
+    {
+        Current.Simulator.Reset();
+        Canvas.InvalidateVisual();
+        HintText.Text = "Reset all memory and clocks.";
+    }
+
+    // ---- Help -----------------------------------------------------------------------------------
+
+    private void OnShortcuts(object? sender, RoutedEventArgs e) => _ = Dialogs.Info(this, "Keyboard & mouse",
+        """
+        Place a part: drag it from the left panel, or click it then click the workspace (Shift+click places several).
+        Wire: drag from one pin to another. Drag the input end of a wire away to remove it.
+        Operate: click switches, DIP switches and buttons.
+        Select: click, Ctrl+click, or drag a box on empty space.
+        Scroll: mouse wheel or two-finger swipe (Shift+wheel scrolls sideways), or right-drag, middle-drag, Space+drag.
+        Zoom: Ctrl+wheel or pinch.  Arrow keys scroll when nothing is selected.
+
+        Del  delete          R / Shift+R  rotate
+        Ctrl+C / X / V  copy, cut, paste        Ctrl+D  duplicate
+        Ctrl+Z / Ctrl+Y  undo, redo             Ctrl+A  select all
+        Arrows  nudge selection (Shift: bigger steps)     F  fit to circuit
+        F5  run / pause clock     F10  step one pulse     Ctrl+R  reset
+        Ctrl+N / O / S  new, open, save     Ctrl+W  close tab     Ctrl+Tab  next tab
+        """);
+
+    private void OnAbout(object? sender, RoutedEventArgs e) => _ = Dialogs.Info(this, "About LogicLab",
+        $"""
+        LogicLab — a digital logic sandbox.
+        Build circuits from gates and chips and watch signals flow.
+
+        Circuits are saved as readable JSON ({CircuitSerializer.FileExtension} files).
+        Runs on Windows, Linux and macOS (.NET {Environment.Version.Major} + Avalonia).
+        """);
+}
