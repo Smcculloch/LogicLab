@@ -641,7 +641,7 @@ public partial class MainWindow : Window
 
     private void OnAbout(object? sender, RoutedEventArgs e) => _ = Dialogs.Info(this, "About LogicLab",
         $"""
-        LogicLab — a digital logic sandbox.
+        LogicLab {typeof(App).Assembly.GetName().Version?.ToString(3)} — a digital logic sandbox.
         Build circuits from gates and chips and watch signals flow.
 
         Circuits are saved as readable JSON ({CircuitSerializer.FileExtension} files).

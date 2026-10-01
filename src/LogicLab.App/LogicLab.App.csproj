@@ -11,6 +11,15 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- No ICU dependency: runs on minimal Linux installs; number formatting is culture-neutral. -->
     <InvariantGlobalization>true</InvariantGlobalization>
+    <ApplicationIcon>Assets\LogicLab.ico</ApplicationIcon>
+
+    <!-- Release builds override Version from the git tag (v1.2.3 -> 1.2.3). -->
+    <Version>1.0.0</Version>
+    <Product>LogicLab</Product>
+    <Company>Stephen McCulloch</Company>
+    <Authors>Stephen McCulloch</Authors>
+    <Description>Drag-and-drop digital logic sandbox</Description>
+    <Copyright>Copyright (c) Stephen McCulloch</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

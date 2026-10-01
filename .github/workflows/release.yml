@@ -1,0 +1,156 @@
+name: Release
+
+# Push a tag like v1.2.0 to build, test and publish a GitHub Release with:
+#   - LogicLab-<version>-win-x64-setup.exe   Windows installer (used by winget)
+#   - LogicLab-<version>-win-x64-portable.zip
+#   - LogicLab-<version>-linux-x64.tar.gz
+#   - SHA256SUMS.txt
+#
+# "Run workflow" (manual) builds the same files as downloadable artifacts without publishing a release.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build (dry run, no release is published)
+        default: 0.0.0-test
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve version
+        shell: pwsh
+        run: |
+          $version = "$env:VERSION".TrimStart('v')
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+          # Assembly versions must be numeric: 1.2.0-beta -> 1.2.0
+          "FILE_VERSION=$(($version -split '-')[0])" >> $env:GITHUB_ENV
+
+      - name: Test
+        run: dotnet test LogicLab.slnx -c Release
+
+      - name: Publish (self-contained, win-x64)
+        run: >
+          dotnet publish src/LogicLab.App -c Release -r win-x64 --self-contained
+          -p:PublishReadyToRun=true
+          -p:Version=${{ env.FILE_VERSION }} -p:InformationalVersion=${{ env.APP_VERSION }}
+          -o publish/win-x64
+
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          Remove-Item publish/win-x64/*.pdb -ErrorAction SilentlyContinue
+          Compress-Archive -Path publish/win-x64/* -DestinationPath "publish/LogicLab-$env:APP_VERSION-win-x64-portable.zip"
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$env:APP_VERSION" "/DFileVersion=$env:FILE_VERSION" installer\LogicLab.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke-test installer (silent install, check exe, uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-Item "publish/LogicLab-$env:APP_VERSION-win-x64-setup.exe"
+          Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER', '/NORESTART' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\LogicLab\LogicLab.exe"
+          if (-not (Test-Path $exe)) { throw "LogicLab.exe was not installed" }
+          $assoc = (Get-ItemProperty 'HKCU:\Software\Classes\LogicLab.Circuit\shell\open\command').'(default)'
+          Write-Host "Installed $exe; .logic opens with: $assoc"
+          Start-Process "$env:LOCALAPPDATA\Programs\LogicLab\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path $exe) { throw "Uninstall left LogicLab.exe behind" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            publish/*-setup.exe
+            publish/*-portable.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish (self-contained single file, linux-x64)
+        run: |
+          version="${VERSION#v}"
+          dotnet publish src/LogicLab.App -c Release -r linux-x64 --self-contained \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:Version="${version%%-*}" -p:InformationalVersion="$version" -o publish/linux-x64
+          rm -f publish/linux-x64/*.pdb
+          chmod +x publish/linux-x64/LogicLab
+          tar -czf "publish/LogicLab-$version-linux-x64.tar.gz" -C publish/linux-x64 .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: publish/*.tar.gz
+
+  release:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'push'
+        with:
+          name: release-files
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$VERSION" dist/*
+          --repo "$GITHUB_REPOSITORY" --title "LogicLab ${VERSION#v}" --generate-notes
+          $([[ "$VERSION" == *-* ]] && echo --prerelease)
+
+  winget:
+    # Keeps the winget package current after the first manual submission (see RELEASING.md).
+    # Skipped unless a WINGET_TOKEN secret exists and this is a final (non-prerelease) tag.
+    needs: release
+    if: github.event_name == 'push' && !contains(github.ref_name, '-')
+    runs-on: windows-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - name: Submit winget update
+        if: env.WINGET_TOKEN != ''
+        shell: pwsh
+        run: |
+          $version = "$env:VERSION".TrimStart('v')
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:VERSION/LogicLab-$version-win-x64-setup.exe"
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe update StephenMcCulloch.LogicLab --version $version --urls $url --submit --token $env:WINGET_TOKEN

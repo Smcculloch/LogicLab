@@ -34,6 +34,17 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   - *Memory & Counting*: SR latch, 3-bit ripple counter
   - *Using Chips*: 4-bit adder, counter, ALU playground, accumulator (a tiny CPU datapath)
 
+## Install
+
+Download the latest installer (or a portable build for Windows or Linux) from the
+[Releases page](https://github.com/Smcculloch/LogicLab/releases). Once the package is in winget:
+
+```powershell
+winget install StephenMcCulloch.LogicLab
+```
+
+See [RELEASING.md](RELEASING.md) for how releases and the winget package are published.
+
 ## Build and run
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
