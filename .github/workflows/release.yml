@@ -22,7 +22,9 @@ permissions:
   contents: write
 
 env:
-  VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+  # Not "VERSION": MSBuild reads environment variables as properties, so VERSION=v1.0.0 would
+  # become an invalid project Version and break the build.
+  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
 
 jobs:
   windows:
@@ -37,7 +39,7 @@ jobs:
       - name: Resolve version
         shell: pwsh
         run: |
-          $version = "$env:VERSION".TrimStart('v')
+          $version = "$env:RELEASE_TAG".TrimStart('v')
           "APP_VERSION=$version" >> $env:GITHUB_ENV
           # Assembly versions must be numeric: 1.2.0-beta -> 1.2.0
           "FILE_VERSION=$(($version -split '-')[0])" >> $env:GITHUB_ENV
@@ -96,7 +98,7 @@ jobs:
 
       - name: Publish (self-contained single file, linux-x64)
         run: |
-          version="${VERSION#v}"
+          version="${RELEASE_TAG#v}"
           dotnet publish src/LogicLab.App -c Release -r linux-x64 --self-contained \
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
             -p:Version="${version%%-*}" -p:InformationalVersion="$version" -o publish/linux-x64
@@ -133,9 +135,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$VERSION" dist/*
-          --repo "$GITHUB_REPOSITORY" --title "LogicLab ${VERSION#v}" --generate-notes
-          $([[ "$VERSION" == *-* ]] && echo --prerelease)
+          gh release create "$RELEASE_TAG" dist/*
+          --repo "$GITHUB_REPOSITORY" --title "LogicLab ${RELEASE_TAG#v}" --generate-notes
+          $([[ "$RELEASE_TAG" == *-* ]] && echo --prerelease)
 
   winget:
     # Keeps the winget package current after the first manual submission (see RELEASING.md).
@@ -150,7 +152,7 @@ jobs:
         if: env.WINGET_TOKEN != ''
         shell: pwsh
         run: |
-          $version = "$env:VERSION".TrimStart('v')
-          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:VERSION/LogicLab-$version-win-x64-setup.exe"
+          $version = "$env:RELEASE_TAG".TrimStart('v')
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG/LogicLab-$version-win-x64-setup.exe"
           Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
           .\wingetcreate.exe update StephenMcCulloch.LogicLab --version $version --urls $url --submit --token $env:WINGET_TOKEN
