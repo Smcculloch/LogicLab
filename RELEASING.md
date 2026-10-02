@@ -43,7 +43,7 @@ wingetcreate new https://github.com/Smcculloch/LogicLab/releases/download/v1.0.0
 ```
 
 Answer the prompts (use package identifier `StephenMcCulloch.LogicLab`, publisher `Stephen McCulloch`,
-license `MIT` or whichever you choose), then let it submit. It forks winget-pkgs under your GitHub account
+license `MIT`), then let it submit. It forks winget-pkgs under your GitHub account
 and opens a pull request. Microsoft's automated validation runs on it and a moderator merges it,
 usually within a few days. After that anyone can install with:
 

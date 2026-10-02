@@ -41,6 +41,7 @@ ChangesAssociations=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=LogicLab-{#AppVersion}-win-x64-setup
 SetupIconFile=..\src\LogicLab.App\Assets\LogicLab.ico
+LicenseFile=..\LICENSE
 UninstallDisplayIcon={app}\LogicLab.exe
 UninstallDisplayName=LogicLab
 VersionInfoVersion={#FileVersion}
@@ -58,6 +59,7 @@ Name: "fileassoc"; Description: "Open .logic circuit files with LogicLab"; Group
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
 
 [Icons]
 Name: "{autoprograms}\LogicLab"; Filename: "{app}\LogicLab.exe"

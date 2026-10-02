@@ -106,3 +106,7 @@ screenshots of the window.
 Subclass `Chip` (or `SequentialChip` for memory) in `src/LogicLab.Core/Components`, implement
 `Evaluate()` using `In`/`InBits` and `Out`/`OutBits`, and register it in `ComponentRegistry`.
 It then appears in the Chips menu, renders automatically and saves/loads with no further work.
+
+## License
+
+[MIT](LICENSE) © Stephen McCulloch
