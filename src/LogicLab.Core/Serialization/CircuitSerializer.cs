@@ -14,6 +14,10 @@ public sealed class CircuitDocument
     public int Version { get; set; } = CurrentVersion;
     public List<ComponentDto> Components { get; set; } = [];
     public List<WireDto> Wires { get; set; } = [];
+
+    /// <summary>Wires between breadboard terminals. Absent (null) when the circuit has none.</summary>
+    public List<LinkDto>? Links { get; set; }
+
     public ViewDto? View { get; set; }
 }
 
@@ -37,6 +41,15 @@ public sealed class WireDto
     public int FromPin { get; set; }
     public Guid To { get; set; }
     public int ToPin { get; set; }
+}
+
+/// <summary>A wire between two electrical terminals, identified by component id and terminal index.</summary>
+public sealed class LinkDto
+{
+    public Guid A { get; set; }
+    public int APin { get; set; }
+    public Guid B { get; set; }
+    public int BPin { get; set; }
 }
 
 public sealed class ViewDto
@@ -87,6 +100,11 @@ public static class CircuitSerializer
         foreach (var w in circuit.Wires)
         {
             if (!included.Contains(w.From.Owner) || !included.Contains(w.To.Owner)) continue;
+            if (w.IsElectrical)
+            {
+                (doc.Links ??= []).Add(new LinkDto { A = w.From.Owner.Id, APin = w.From.Index, B = w.To.Owner.Id, BPin = w.To.Index });
+                continue;
+            }
             doc.Wires.Add(new WireDto { From = w.From.Owner.Id, FromPin = w.From.Index, To = w.To.Owner.Id, ToPin = w.To.Index });
         }
         return doc;
@@ -140,6 +158,18 @@ public static class CircuitSerializer
                 continue;
             }
             circuit.Connect(from.Outputs[w.FromPin], to.Inputs[w.ToPin]);
+        }
+
+        foreach (var l in doc.Links ?? [])
+        {
+            if (!map.TryGetValue(l.A, out var a) || !map.TryGetValue(l.B, out var b)) continue;
+            if (l.APin < 0 || l.APin >= a.Terminals.Count || l.BPin < 0 || l.BPin >= b.Terminals.Count)
+            {
+                warnings.Add("Skipped a wire attached to a terminal that no longer exists.");
+                continue;
+            }
+            if (Circuit.CanConnect(a.Terminals[l.APin], b.Terminals[l.BPin]))
+                circuit.Connect(a.Terminals[l.APin], b.Terminals[l.BPin]);
         }
 
         return new LoadResult(circuit, doc.View, warnings, added);

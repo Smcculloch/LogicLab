@@ -6,12 +6,13 @@ namespace LogicLab.Core.Examples;
 public sealed record Example(string Name, string Category, string Description, Func<Circuit> Build);
 
 /// <summary>Ready-made circuits available from File > Examples, grouped by category.</summary>
-public static class ExampleCircuits
+public static partial class ExampleCircuits
 {
     public const string BasicGates = "Basic Gates";
     public const string Combinational = "Combinational Circuits";
     public const string Sequential = "Memory & Counting";
     public const string UsingChips = "Using Chips";
+    public const string Breadboard = "Breadboard Electronics";
 
     public static IReadOnlyList<Example> All { get; } =
     [
@@ -34,6 +35,12 @@ public static class ExampleCircuits
         new("Counter", UsingChips, "A clock drives a 4-bit counter and hex display.", CounterDemo),
         new("ALU Playground", UsingChips, "Pick two numbers and an operation for the 4-bit ALU.", AluDemo),
         new("Accumulator", UsingChips, "A register and adder in a loop: each press adds the input to the total, like a tiny CPU.", Accumulator),
+
+        new("LED and Resistor", Breadboard, "A battery lights two LEDs; the resistor sets how much current (and light) each gets.", LedAndResistor),
+        new("Transistor Switch", Breadboard, "A small base current through a push button switches a bigger LED current.", TransistorSwitch),
+        new("Capacitor Fade-Out", Breadboard, "A capacitor keeps a transistor on for a few seconds after the switch opens, so the LED fades.", CapacitorFade),
+        new("Two-Transistor Flasher", Breadboard, "The classic astable multivibrator: two transistors and two capacitors take turns lighting the LEDs.", Flasher),
+        new("HT46R47 Light Chaser", Breadboard, "A programmed microcontroller runs eight LEDs; a select resistor on AN0 picks the pattern, like on a kit.", LightChaser),
     ];
 
     private sealed class Builder

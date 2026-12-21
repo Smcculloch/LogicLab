@@ -244,6 +244,15 @@
       <Setter Property="CornerRadius" Value="7" />
       <Setter Property="Padding" Value="8,6" />
     </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#2B4A80" />
+      <Setter Property="Foreground" Value="#EAF1FF" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3560A6" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
 
     <!-- Status bar -->
     <Style Selector="Border.status">

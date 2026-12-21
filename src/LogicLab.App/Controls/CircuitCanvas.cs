@@ -239,13 +239,14 @@ public sealed class CircuitCanvas : Control
         if (ShowGrid) DrawGrid(ctx, bounds.Size);
 
         var visible = Rect2.FromPoints(ScreenToWorld(bounds.TopLeft), ScreenToWorld(bounds.BottomRight)).Inflate(40);
+        var settings = FrameSettings();
         using (ctx.PushTransform(Matrix.CreateScale(zoom, zoom) * Matrix.CreateTranslation(pan.X, pan.Y)))
         {
             DrawWires(ctx, visible, interactive: true);
             foreach (var c in Circuit.Components)
                 if (c.Bounds.Inflate(24).Intersects(visible))
-                    ComponentRenderer.Draw(ctx, c, Settings);
-            DrawOverlays(ctx);
+                    ComponentRenderer.Draw(ctx, c, settings);
+            DrawOverlays(ctx, settings);
         }
 
         if (mode == Mode.RubberBand)
@@ -259,6 +260,9 @@ public sealed class CircuitCanvas : Control
         if (mode == Mode.None && hoverPin is not null) DrawPinTooltip(ctx, hoverPin);
         DrawScrollBars(ctx);
     }
+
+    /// <summary>The render settings for this frame, with the breadboard supply voltage that scales wire colours.</summary>
+    private RenderSettings FrameSettings() => Settings with { SupplyVoltage = workspace.Simulator.Electrical.SupplyVoltage };
 
     private void DrawGrid(DrawingContext ctx, Size size)
     {
@@ -315,6 +319,7 @@ public sealed class CircuitCanvas : Control
     private void DrawWires(DrawingContext ctx, Rect2 visible, bool interactive)
     {
         var high = new List<StreamGeometry>();
+        double supply = workspace.Simulator.Electrical.SupplyVoltage;
         foreach (var w in Circuit.Wires)
         {
             var path = RouteWire(w);
@@ -327,14 +332,15 @@ public sealed class CircuitCanvas : Control
                 continue;
             }
             if (interactive && w == hoverWire) ctx.DrawGeometry(null, Paint.WireHoverPen, geo);
-            if (w.Value) high.Add(geo);
+            if (w.IsElectrical) ctx.DrawGeometry(null, Paint.VoltageWirePen(w.From.Voltage, supply), geo);
+            else if (w.Value) high.Add(geo);
             else ctx.DrawGeometry(null, Paint.WireLowPen, geo);
         }
         foreach (var geo in high) ctx.DrawGeometry(null, Paint.WireGlowPen, geo);
         foreach (var geo in high) ctx.DrawGeometry(null, Paint.WireHighPen, geo);
     }
 
-    private void DrawOverlays(DrawingContext ctx)
+    private void DrawOverlays(DrawingContext ctx, RenderSettings settings)
     {
         foreach (var c in selection)
         {
@@ -364,7 +370,8 @@ public sealed class CircuitCanvas : Control
             {
                 end = new WireEnd(ToPoint(wireEnd), start.Direction * -1);
             }
-            var path = wireStart.Kind == PinKind.Output
+            // Logic wires are routed from the output; terminal wires have no direction, so from where the drag began.
+            var path = wireStart.Kind != PinKind.Input
                 ? WirePath.Route(start, end, WireStyle, wireStart.Index)
                 : WirePath.Route(end, start, WireStyle, wireTarget?.Index ?? 0);
             ctx.DrawGeometry(null, Paint.WireDraftPen, path.ToGeometry());
@@ -377,7 +384,7 @@ public sealed class CircuitCanvas : Control
         if (mode == Mode.Place && ghost is not null && ghostVisible)
         {
             using (ctx.PushOpacity(0.65))
-                ComponentRenderer.Draw(ctx, ghost, Settings);
+                ComponentRenderer.Draw(ctx, ghost, settings);
             ctx.DrawRectangle(null, Paint.SelectionPen, ToRect(ghost.Bounds.Inflate(6)), 7, 7);
         }
     }
@@ -391,9 +398,10 @@ public sealed class CircuitCanvas : Control
 
     private void DrawPinTooltip(DrawingContext ctx, Pin pin)
     {
-        string kind = pin.Kind == PinKind.Input ? "in" : "out";
         string name = pin.Name.StartsWith('~') ? "NOT " + pin.Name[1..] : pin.Name;
-        string text = $"{name}  ·  {kind}  ·  {(pin.Value ? "1" : "0")}";
+        string text = pin.IsTerminal
+            ? $"{name}  ·  {LogicLab.Core.Electronics.Units.Format(pin.Voltage, "V")}"
+            : $"{name}  ·  {(pin.Kind == PinKind.Input ? "in" : "out")}  ·  {(pin.Value ? "1" : "0")}";
         var ft = TextCache.Get(text, 11.5, Paint.TextBrush, FontWeight.Medium);
         var anchor = WorldToScreen(pin.WorldPosition);
         var rect = new Rect(anchor.X + 12, anchor.Y - 30, ft.Width + 16, ft.Height + 8);
@@ -418,7 +426,8 @@ public sealed class CircuitCanvas : Control
             using (ctx.PushTransform(Matrix.CreateTranslation(-r.X, -r.Y) * Matrix.CreateScale(scale, scale)))
             {
                 DrawWires(ctx, r, interactive: false);
-                foreach (var c in Circuit.Components) ComponentRenderer.Draw(ctx, c, Settings);
+                var settings = FrameSettings();
+                foreach (var c in Circuit.Components) ComponentRenderer.Draw(ctx, c, settings);
             }
         }
         return bitmap;

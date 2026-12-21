@@ -11,13 +11,13 @@ using LogicLab.Core.Components;
 namespace LogicLab.App.Controls;
 
 /// <summary>
-/// Left sidebar with the Gates and Chips menus. Click a tile to arm placement, or drag it onto the workspace.
+/// Left sidebar with the Gates, Chips and Breadboard menus. Click a tile to arm placement, or drag it onto the workspace.
 /// </summary>
 public sealed class PaletteView : UserControl
 {
     private readonly StackPanel sections = new() { Spacing = 16, Margin = new Thickness(10, 6, 10, 18) };
     private readonly TextBox search;
-    private readonly ToggleButton gatesTab, chipsTab;
+    private readonly ToggleButton gatesTab, chipsTab, breadboardTab;
     private PaletteGroup group = PaletteGroup.Gates;
 
     private string? pressedType;
@@ -28,10 +28,13 @@ public sealed class PaletteView : UserControl
     {
         gatesTab = Tab("Gates", PaletteGroup.Gates);
         chipsTab = Tab("Chips", PaletteGroup.Chips);
-        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
+        breadboardTab = Tab("Breadboard", PaletteGroup.Breadboard);
+        var tabs = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,1.6*") };
         tabs.Children.Add(gatesTab);
         Grid.SetColumn(chipsTab, 1);
         tabs.Children.Add(chipsTab);
+        Grid.SetColumn(breadboardTab, 2);
+        tabs.Children.Add(breadboardTab);
 
         search = new TextBox
         {
@@ -83,14 +86,18 @@ public sealed class PaletteView : UserControl
     private ToggleButton Tab(string text, PaletteGroup target)
     {
         var tab = new ToggleButton { Content = text, Classes = { "segment" } };
-        tab.Click += (_, _) =>
-        {
-            group = target;
-            gatesTab.IsChecked = target == PaletteGroup.Gates;
-            chipsTab.IsChecked = target == PaletteGroup.Chips;
-            Rebuild();
-        };
+        tab.Click += (_, _) => SelectGroup(target);
         return tab;
+    }
+
+    /// <summary>Shows one of the sidebar menus.</summary>
+    public void SelectGroup(PaletteGroup target)
+    {
+        group = target;
+        gatesTab.IsChecked = target == PaletteGroup.Gates;
+        chipsTab.IsChecked = target == PaletteGroup.Chips;
+        breadboardTab.IsChecked = target == PaletteGroup.Breadboard;
+        Rebuild();
     }
 
     private void Rebuild()

@@ -2,11 +2,13 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using LogicLab.Core.Components;
+using LogicLab.Core.Electronics;
 using LogicLab.Core.Model;
 
 namespace LogicLab.App.Rendering;
 
-public sealed record RenderSettings(bool ShowGateNames = true, bool ShowPinLabels = true);
+/// <param name="SupplyVoltage">The voltage drawn in full green on breadboard wires and terminals.</param>
+public sealed record RenderSettings(bool ShowGateNames = true, bool ShowPinLabels = true, double SupplyVoltage = 5);
 
 /// <summary>Draws components in their local frame. Shared by the workspace canvas and palette previews.</summary>
 public static class ComponentRenderer
@@ -59,14 +61,20 @@ public static class ComponentRenderer
                 case SevenSegmentDisplay s: DrawSevenSegment(ctx, s, settings); break;
                 case Note n: DrawNote(ctx, n, flip); break;
                 case Chip chip: DrawChip(ctx, chip, settings, flip); break;
+                case ElectricalPart part: PartRenderer.Draw(ctx, part, settings, flip); break;
             }
             DrawPins(ctx, c);
+            if (c.Terminals.Count > 0) PartRenderer.DrawTerminals(ctx, c, settings);
         }
 
         if (!string.IsNullOrWhiteSpace(c.Label) && c is not Note)
         {
             var b = c.Bounds;
-            TextCache.Draw(ctx, c.Label, new Point(b.Center.X, b.Y - 16), 11.5, Paint.TextBrush, weight: FontWeight.SemiBold);
+            // A breadboard part with a lead coming out of its top gets its label at the side, clear of the wire.
+            if (c is ElectricalPart && c.Terminals.Any(t => t.WorldSide == PinSide.Top))
+                TextCache.Draw(ctx, c.Label, new Point(b.Right + 6, b.Center.Y), 11.5, Paint.TextBrush, TextAlign.Left, FontWeight.SemiBold);
+            else
+                TextCache.Draw(ctx, c.Label, new Point(b.Center.X, b.Y - 16), 11.5, Paint.TextBrush, weight: FontWeight.SemiBold);
         }
     }
 
@@ -76,6 +84,7 @@ public static class ComponentRenderer
     {
         foreach (var pin in c.Pins)
         {
+            if (pin.IsTerminal) continue;
             var p = new Point(pin.LocalX, pin.LocalY);
             double stub = StubLength(c, pin);
             if (stub > 0)

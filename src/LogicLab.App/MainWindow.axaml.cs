@@ -9,6 +9,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using LogicLab.App.Controls;
 using LogicLab.App.Rendering;
+using LogicLab.Core.Electronics;
 using LogicLab.Core.Examples;
 using LogicLab.Core.Serialization;
 
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
     private static readonly FilePickerFileType PngFileType = new("PNG image") { Patterns = ["*.png"], MimeTypes = ["image/png"] };
 
     private readonly List<Document> documents = [];
+    private readonly Dictionary<(Workspace, Guid), ProgramEditorWindow> programEditors = [];
     private readonly RecentFiles recentFiles;
     private readonly DispatcherTimer timer;
     private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -55,7 +57,12 @@ public partial class MainWindow : Window
 
         Canvas.SelectionChanged += (_, _) => UpdateCommands();
         Canvas.ViewChanged += (_, _) => ZoomText.Text = $"{Canvas.Zoom * 100:0}%";
-        Canvas.ComponentActivated += (_, _) => Properties.FocusFirstEditor();
+        Canvas.ComponentActivated += (_, component) =>
+        {
+            if (component is Ht46r47 chip) OpenProgramEditor(chip);
+            else Properties.FocusFirstEditor();
+        };
+        Properties.EditProgramRequested += (_, chip) => OpenProgramEditor(chip);
         Canvas.PlacementEnded += (_, _) => HintText.Text = "";
         Tabs.TabSelected += (_, doc) => Activate(doc);
         Tabs.TabCloseRequested += async (_, doc) => await CloseDocumentAsync(doc);
@@ -147,6 +154,11 @@ public partial class MainWindow : Window
         {
             (state, color, background) = ("UNSTABLE", "#FF5C7A", "#3A1A24");
             ToolTip.SetTip(SimPill, "A feedback loop never settles (it oscillates). Check for loops with an odd number of inverters.");
+        }
+        else if (Current.Circuit.Components.OfType<ElectricalPart>().FirstOrDefault(p => p.Warning is not null) is { } warned)
+        {
+            (state, color, background) = ("CHECK PARTS", "#FFB547", "#33291A");
+            ToolTip.SetTip(SimPill, warned.Warning);
         }
         else if (running)
         {
@@ -524,15 +536,46 @@ public partial class MainWindow : Window
 
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (closeConfirmed || !documents.Any(d => d.Workspace.IsDirty)) return;
+        if (closeConfirmed) return;
+        var editors = programEditors.Values.ToList();
+        if (!editors.Any(w => w.HasUnprogrammedChanges) && !documents.Any(d => d.Workspace.IsDirty))
+        {
+            foreach (var editor in editors) editor.CloseWithoutAsking();
+            return;
+        }
         e.Cancel = true;
+        foreach (var editor in editors)
+            if (!await editor.ConfirmCloseAsync()) return;
         foreach (var doc in documents.Where(d => d.Workspace.IsDirty).ToList())
         {
             Activate(doc);
             if (!await ConfirmDiscard()) return;
         }
         closeConfirmed = true;
+        foreach (var editor in editors) editor.CloseWithoutAsking();
         Close();
+    }
+
+    // ---- Chip programs --------------------------------------------------------------------------
+
+    /// <summary>Opens (or brings forward) the program editor for a microcontroller on the current workspace.</summary>
+    internal ProgramEditorWindow OpenProgramEditor(Ht46r47 chip)
+    {
+        var key = (Current, chip.Id);
+        if (programEditors.TryGetValue(key, out var existing))
+        {
+            existing.Activate();
+            return existing;
+        }
+        var editor = new ProgramEditorWindow(Current, chip);
+        programEditors[key] = editor;
+        editor.Closed += (_, _) =>
+        {
+            programEditors.Remove(key);
+            Canvas.Focus();
+        };
+        editor.Show(this);
+        return editor;
     }
 
     // ---- Edit -----------------------------------------------------------------------------------
@@ -626,7 +669,8 @@ public partial class MainWindow : Window
         """
         Place a part: drag it from the left panel, or click it then click the workspace (Shift+click places several).
         Wire: drag from one pin to another. Drag the input end of a wire away to remove it.
-        Operate: click switches, DIP switches and buttons.
+        Operate: click switches, DIP switches and buttons. Click either half of a potentiometer to turn it.
+        Program: select an HT46R47 to see its program; double-click it to edit. Ctrl+S in the editor programs the chip.
         Select: click, Ctrl+click, or drag a box on empty space.
         Scroll: mouse wheel or two-finger swipe (Shift+wheel scrolls sideways), or right-drag, middle-drag, Space+drag.
         Zoom: Ctrl+wheel or pinch.  Arrow keys scroll when nothing is selected.
@@ -641,8 +685,8 @@ public partial class MainWindow : Window
 
     private void OnAbout(object? sender, RoutedEventArgs e) => _ = Dialogs.Info(this, "About LogicLab",
         $"""
-        LogicLab {typeof(App).Assembly.GetName().Version?.ToString(3)} — a digital logic sandbox.
-        Build circuits from gates and chips and watch signals flow.
+        LogicLab {typeof(App).Assembly.GetName().Version?.ToString(3)} — a logic and electronics sandbox.
+        Build circuits from gates and chips and watch signals flow, or build breadboard circuits and watch the voltages.
 
         Circuits are saved as readable JSON ({CircuitSerializer.FileExtension} files).
         Runs on Windows, Linux and macOS (.NET {Environment.Version.Major} + Avalonia).

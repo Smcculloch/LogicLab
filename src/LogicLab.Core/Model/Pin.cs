@@ -1,8 +1,13 @@
 namespace LogicLab.Core.Model;
 
-public enum PinKind { Input, Output }
+/// <summary>
+/// <see cref="Input"/> and <see cref="Output"/> pins carry one logic bit, driven from output to input.
+/// <see cref="Terminal"/> pins belong to breadboard parts: they have no direction, any number of wires may meet at
+/// one, and they carry a voltage worked out by the electrical solver rather than a bit.
+/// </summary>
+public enum PinKind { Input, Output, Terminal }
 
-/// <summary>A single-bit connection point on a component.</summary>
+/// <summary>A connection point on a component: a single-bit logic pin or an electrical terminal.</summary>
 public sealed class Pin
 {
     internal readonly List<Wire> wires = [];
@@ -30,6 +35,11 @@ public sealed class Pin
 
     /// <summary>Current logic level. For inputs this mirrors the driving output.</summary>
     public bool Value { get; internal set; }
+
+    /// <summary>Voltage relative to ground (or the battery's negative terminal), for <see cref="PinKind.Terminal"/> pins.</summary>
+    public double Voltage { get; internal set; }
+
+    public bool IsTerminal => Kind == PinKind.Terminal;
 
     /// <summary>Output value computed by the last evaluation, committed by the simulator.</summary>
     internal bool Next { get; set; }

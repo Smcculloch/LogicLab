@@ -1,4 +1,5 @@
 using LogicLab.Core.Components;
+using LogicLab.Core.Electronics;
 using LogicLab.Core.Model;
 
 namespace LogicLab.Core.Simulation;
@@ -18,11 +19,14 @@ public interface IClockSource
 /// <summary>
 /// Event-driven, unit-delay simulator. Each wave evaluates every dirty component against the current signal
 /// values, then commits all output changes together, so feedback loops (latches, oscillators) behave like
-/// real hardware with gate delay.
+/// real hardware with gate delay. Breadboard parts are solved separately by <see cref="Electrical"/>.
 /// </summary>
 public sealed class Simulator(Circuit circuit)
 {
     public Circuit Circuit { get; } = circuit;
+
+    /// <summary>The analogue side: voltages and currents of the breadboard parts.</summary>
+    public ElectricalNetwork Electrical { get; } = new(circuit);
 
     /// <summary>Waves allowed per <see cref="Propagate"/> before the circuit is declared unstable.</summary>
     public int MaxWaves { get; set; } = 1000;
@@ -38,8 +42,22 @@ public sealed class Simulator(Circuit circuit)
 
     public double Time { get; private set; }
 
-    /// <summary>Evaluates dirty components until the circuit settles. Returns false if it failed to settle.</summary>
+    /// <summary>
+    /// Evaluates dirty components until the circuit settles, and re-solves the breadboard parts if anything about
+    /// them changed (with time standing still). Returns false if the logic failed to settle.
+    /// </summary>
     public bool Propagate()
+    {
+        bool settled = PropagateLogic();
+        if (Circuit.TakeElectricalDirty())
+        {
+            Electrical.SolveStatic();
+            Generation++;
+        }
+        return settled;
+    }
+
+    private bool PropagateLogic()
     {
         var current = Circuit.TakeDirty();
         var next = new List<Component>();
@@ -101,9 +119,16 @@ public sealed class Simulator(Circuit circuit)
     public void Run(double seconds)
     {
         var clocks = Circuit.Components.OfType<IClockSource>().ToList();
-        if (clocks.Count == 0 || seconds <= 0)
+        if (seconds <= 0)
         {
             Propagate();
+            return;
+        }
+        if (clocks.Count == 0)
+        {
+            Propagate();
+            Time += seconds;
+            AdvanceElectrical(seconds);
             return;
         }
 
@@ -117,6 +142,24 @@ public sealed class Simulator(Circuit circuit)
                 if (clock.Advance(dt))
                     Circuit.MarkDirty((Component)clock);
             Propagate();
+        }
+        AdvanceElectrical(seconds);
+    }
+
+    /// <summary>Lets time pass for capacitors, LEDs' persistence and microcontrollers.</summary>
+    private void AdvanceElectrical(double seconds)
+    {
+        if (!Electrical.HasParts) return;
+        if (Electrical.IsDynamic)
+        {
+            Circuit.TakeElectricalDirty();
+            Electrical.Advance(seconds);
+            Generation++;
+        }
+        else if (Circuit.TakeElectricalDirty())
+        {
+            Electrical.SolveStatic();
+            Generation++;
         }
     }
 
@@ -159,6 +202,7 @@ public sealed class Simulator(Circuit circuit)
     {
         Time = 0;
         foreach (var c in Circuit.Components) c.Reset();
+        Electrical.Reset();
         Settle();
     }
 }

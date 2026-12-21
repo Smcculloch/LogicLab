@@ -1,9 +1,10 @@
+using LogicLab.Core.Electronics;
 using LogicLab.Core.Model;
 
 namespace LogicLab.Core.Components;
 
-/// <summary>The two sidebar menus.</summary>
-public enum PaletteGroup { Gates, Chips }
+/// <summary>The sidebar menus.</summary>
+public enum PaletteGroup { Gates, Chips, Breadboard }
 
 public sealed record ComponentInfo(
     string TypeId,
@@ -23,6 +24,12 @@ public static class ComponentRegistry
     public const string CategoryArithmetic = "Arithmetic";
     public const string CategoryRouting = "Selectors & Decoders";
     public const string CategoryMemory = "Memory & Sequential";
+    public const string CategoryPower = "Power";
+    public const string CategoryPassive = "Resistors & Capacitors";
+    public const string CategorySemiconductors = "LEDs, Diodes & Transistors";
+    public const string CategorySwitches = "Switches";
+    public const string CategoryMicrocontrollers = "Microcontrollers";
+    public const string CategoryMeters = "Meters";
 
     private static readonly List<ComponentInfo> all = Build();
     private static readonly Dictionary<string, ComponentInfo> byType = all.ToDictionary(i => i.TypeId);
@@ -98,6 +105,22 @@ public static class ComponentRegistry
         Add(CategoryMemory, c, "Counter", "4-bit counter: counts when EN = 1, loads D when LD = 1. CO on 15.", () => new Counter4());
         Add(CategoryMemory, c, "Shift Register", "4-bit shift register: shifts SIN into Q0 on each clock edge.", () => new ShiftRegister4());
         Add(CategoryMemory, c, "RAM 16x4", "16 words of 4 bits. Writes D to address A on the clock edge when WE = 1.", () => new Ram16x4());
+
+        var bb = PaletteGroup.Breadboard;
+        Add(CategoryPower, bb, "Battery", "DC supply: + at the top, − at the bottom. Set the voltage (3 × AA = 4.5 V).", () => new Battery());
+        Add(CategoryPower, bb, "+V Rail", "Supply rail symbol. All +V rails are connected together: wire one to the battery's + and use the others to power parts.", () => new SupplyRail());
+        Add(CategoryPower, bb, "Ground", "The 0 V reference. Every terminal wired to a ground symbol is connected together.", () => new Ground());
+        Add(CategoryPassive, bb, "Resistor", "Limits current: V = I × R. Type values like 220, 4.7k or 10k; the colour bands follow.", () => new Resistor());
+        Add(CategoryPassive, bb, "Potentiometer", "Variable resistor with a wiper (W) between A and B. Click its left or right half to turn it.", () => new Potentiometer());
+        Add(CategoryPassive, bb, "Capacitor", "Stores charge. With a resistor it makes a delay (time ≈ R × C). Electrolytics (1 µF and up) have a + lead.", () => new Capacitor());
+        Add(CategorySemiconductors, bb, "LED", "Light-emitting diode. Current flows from A (+, long leg) to K (−, flat side). Always use a series resistor.", () => new LightEmittingDiode());
+        Add(CategorySemiconductors, bb, "Diode", "Lets current flow one way only, from A to K (the banded end). Drops about 0.65 V.", () => new Diode());
+        Add(CategorySemiconductors, bb, "NPN Transistor", "S8050. A small current into B switches on a bigger current from C to E. On the real part, flat side facing you, the legs are E B C.", () => new Transistor(pnp: false));
+        Add(CategorySemiconductors, bb, "PNP Transistor", "S8550. Pulling B below E switches on a current from E to C. On the real part, flat side facing you, the legs are E B C.", () => new Transistor(pnp: true));
+        Add(CategorySwitches, bb, "Push Button", "Tactile button: connects its two terminals only while held down.", () => new TactileButton());
+        Add(CategorySwitches, bb, "Slide Switch", "On/off switch. Click to flip it.", () => new SlideSwitch());
+        Add(CategoryMicrocontrollers, bb, "HT46R47", "Holtek 8-bit microcontroller (18-pin DIP). Click it to see its program; double-click to reprogram it. Needs 2.2-5.5 V on VDD (pin 12) and VSS (pin 9).", () => new Ht46r47());
+        Add(CategoryMeters, bb, "Voltmeter", "Shows the voltage of its + probe relative to COM.", () => new Voltmeter());
 
         return list;
     }

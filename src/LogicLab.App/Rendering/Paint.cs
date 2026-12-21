@@ -67,6 +67,12 @@ public static class Paint
         ComponentRegistry.CategoryInputs => Color.Parse("#2EE58E"),
         ComponentRegistry.CategoryOutputs => Color.Parse("#FF5C7A"),
         ComponentRegistry.CategoryAnnotations => Color.Parse("#FFD166"),
+        ComponentRegistry.CategoryPower => Color.Parse("#FF6B5C"),
+        ComponentRegistry.CategoryPassive => Color.Parse("#D9B77E"),
+        ComponentRegistry.CategorySemiconductors => Color.Parse("#2EE6FF"),
+        ComponentRegistry.CategorySwitches => Color.Parse("#2EE58E"),
+        ComponentRegistry.CategoryMicrocontrollers => Color.Parse("#4C8DFF"),
+        ComponentRegistry.CategoryMeters => Color.Parse("#FFB547"),
         _ => Color.Parse("#90A6C4"),
     };
 
@@ -80,6 +86,95 @@ public static class Paint
         "Purple" => Color.Parse("#C063FF"),
         "Cyan" => Color.Parse("#2EE6FF"),
         _ => Color.Parse("#FF3B4E"),
+    };
+
+    // ---- Breadboard -------------------------------------------------------------------------
+
+    /// <summary>Wires and terminals at 0 V.</summary>
+    public static readonly Color ZeroVolts = Color.Parse("#50607A");
+
+    /// <summary>Wires below 0 V (only possible with a ground symbol on a battery's +).</summary>
+    public static readonly Color NegativeVolts = Color.Parse("#FF5C7A");
+
+    public static readonly Color Warning = Color.Parse("#FFB547");
+    public static readonly ImmutableSolidColorBrush WarningBrush = new(Warning);
+    public static readonly ImmutableSolidColorBrush WarningTextBrush = new(Color.Parse("#1A1206"));
+    public static readonly IBrush ResistorBody = Vertical("#E3CFA4", "#B79B6B");
+    public static readonly IBrush PotBody = Vertical("#2F4A7A", "#1C2E50");
+    public static readonly IBrush BatteryBody = Vertical("#2B2F38", "#14171D");
+    public static readonly IBrush BatteryCap = Vertical("#D3A84A", "#8E6A22");
+    public static readonly IBrush IcBody = Vertical("#25282F", "#15171C");
+    public static readonly IBrush IcLeg = Vertical("#D9DEE6", "#8D96A5");
+    public static readonly IBrush MeterFace = Vertical("#2A2F27", "#161A14");
+    public static readonly ImmutableSolidColorBrush MeterText = new(Color.Parse("#C8F59A"));
+    public static readonly ImmutableSolidColorBrush ProbePlus = new(Color.Parse("#E8434F"));
+    public static readonly ImmutableSolidColorBrush ProbeCommon = new(Color.Parse("#1A1D22"));
+    public static readonly IPen LeadPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#AEB8C7")), 2, lineCap: PenLineCap.Round);
+    public static readonly IPen SymbolPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#C9D4E4")), 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+    public static readonly IPen ActiveSymbolPen = new ImmutablePen(HighBrush, 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+
+    private const int VoltageLevels = 24;
+    private static readonly Dictionary<int, IPen> VoltageWirePens = [];
+    private static readonly Dictionary<int, IBrush> VoltageBrushes = [];
+
+    /// <summary>Colour for a voltage: grey at 0 V, green at the supply voltage, red below 0 V.</summary>
+    public static Color VoltageColor(double volts, double supply) => VoltageColor(VoltageLevel(volts, supply));
+
+    private static int VoltageLevel(double volts, double supply)
+    {
+        double t = supply > 0.01 ? Math.Clamp(volts / supply, -1, 1) : 0;
+        return (int)Math.Round(t * VoltageLevels);
+    }
+
+    private static Color VoltageColor(int level) => level >= 0
+        ? Mix(ZeroVolts, High, Math.Sqrt(level / (double)VoltageLevels))
+        : Mix(ZeroVolts, NegativeVolts, Math.Sqrt(-level / (double)VoltageLevels));
+
+    public static IPen VoltageWirePen(double volts, double supply)
+    {
+        int level = VoltageLevel(volts, supply);
+        if (!VoltageWirePens.TryGetValue(level, out var pen))
+            VoltageWirePens[level] = pen = new ImmutablePen(new ImmutableSolidColorBrush(VoltageColor(level)), 2.6,
+                lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        return pen;
+    }
+
+    public static IBrush VoltageBrush(double volts, double supply)
+    {
+        int level = VoltageLevel(volts, supply);
+        if (!VoltageBrushes.TryGetValue(level, out var brush))
+            VoltageBrushes[level] = brush = new ImmutableSolidColorBrush(VoltageColor(level));
+        return brush;
+    }
+
+    // ---- Program listings -------------------------------------------------------------------
+
+    public static readonly ImmutableSolidColorBrush CodeBackground = new(Color.Parse("#0B0F16"));
+    public static readonly ImmutableSolidColorBrush CodeKeyword = new(Color.Parse("#7FB2FF"));
+    public static readonly ImmutableSolidColorBrush CodeNumber = new(Color.Parse("#FFB86B"));
+    public static readonly ImmutableSolidColorBrush CodeComment = new(Color.Parse("#6A7E68"));
+    public static readonly ImmutableSolidColorBrush CodePin = new(Color.Parse("#2EE6C0"));
+    public static readonly ImmutableSolidColorBrush CodeGutter = new(Color.Parse("#4A5870"));
+    public static readonly ImmutableSolidColorBrush CodeCurrentLine = new(Color.FromArgb(48, 46, 229, 142));
+    public static readonly ImmutableSolidColorBrush CodeErrorLine = new(Color.FromArgb(48, 255, 92, 122));
+    public static readonly ImmutableSolidColorBrush ErrorBrush = new(NegativeVolts);
+
+    /// <summary>Resistor colour-code band colours.</summary>
+    public static Color BandColor(string name) => name switch
+    {
+        "Black" => Color.Parse("#1B1B1B"),
+        "Brown" => Color.Parse("#7A4521"),
+        "Red" => Color.Parse("#D3302F"),
+        "Orange" => Color.Parse("#F07F1A"),
+        "Yellow" => Color.Parse("#F3D23A"),
+        "Green" => Color.Parse("#2F9E44"),
+        "Blue" => Color.Parse("#2F64D3"),
+        "Violet" => Color.Parse("#8A4FCF"),
+        "Grey" => Color.Parse("#8C8C8C"),
+        "White" => Color.Parse("#F4F4F4"),
+        "Gold" => Color.Parse("#C9A23C"),
+        "Silver" => Color.Parse("#BFC4CC"),
+        _ => Color.Parse("#B79B6B"),
     };
 
     public static Color WithAlpha(Color c, double alpha) => Color.FromArgb((byte)(alpha * 255), c.R, c.G, c.B);

@@ -97,7 +97,7 @@ internal static class Ui
         (m.HasFlag(KeyModifiers.Alt) ? RawInputModifiers.Alt : 0);
 
     /// <summary>Saves a frame when LOGICLAB_SCREENSHOTS names a folder (for visual review).</summary>
-    public static void Snapshot(this MainWindow w, string name)
+    public static void Snapshot(this Window w, string name)
     {
         var dir = Environment.GetEnvironmentVariable("LOGICLAB_SCREENSHOTS");
         if (string.IsNullOrEmpty(dir)) return;

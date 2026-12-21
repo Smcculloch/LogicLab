@@ -1,0 +1,288 @@
+using System.Globalization;
+using LogicLab.Core.Model;
+
+namespace LogicLab.Core.Electronics;
+
+/// <summary>
+/// A PN junction following the Shockley equation I = Is·(e^(V/nVt) − 1). Terminal 0 is the anode (+),
+/// terminal 1 the cathode (−, the end with the band or the flat side). Current flows anode → cathode only.
+/// </summary>
+public abstract class DiodeBase : ElectricalPart
+{
+    private double lastVd;
+
+    protected DiodeBase(string typeId) : base(typeId) { }
+
+    public Pin Anode => Terminals[0];
+    public Pin Cathode => Terminals[1];
+
+    /// <summary>Forward current, anode to cathode.</summary>
+    public double Current { get; private set; }
+
+    protected abstract double Saturation { get; }
+
+    /// <summary>n·Vt: how many volts the voltage must rise for the current to grow e-fold.</summary>
+    protected abstract double Slope { get; }
+
+    internal override void Stamp(Stamper s)
+    {
+        double vd = s.V(Anode) - s.V(Cathode);
+        bool limited = false;
+        vd = Junctions.Limit(vd, lastVd, Slope, Junctions.Critical(Saturation, Slope), ref limited);
+        s.Limited |= limited;
+        lastVd = vd;
+        double e = Junctions.Exp(vd / Slope);
+        s.Junction(Anode, Cathode, vd, Saturation * (e - 1), Saturation * e / Slope);
+    }
+
+    internal override void Accept(double dt) =>
+        Current = Saturation * (Junctions.Exp(Across(Anode, Cathode) / Slope) - 1);
+
+    public override void Reset()
+    {
+        base.Reset();
+        lastVd = 0;
+    }
+
+    public override IEnumerable<Reading> Readings =>
+    [
+        new("Forward voltage", Units.Format(Across(Anode, Cathode), "V")),
+        new("Current", Units.Format(Math.Max(0, Current), "A")),
+    ];
+}
+
+/// <summary>Small signal silicon diode (1N4148): about 0.65 V forward drop.</summary>
+public sealed class Diode : DiodeBase
+{
+    public Diode() : base("DIODE")
+    {
+        Width = 60;
+        Height = 20;
+        AddTerminal("A", 0, 10, PinSide.Left);
+        AddTerminal("K", 60, 10, PinSide.Right);
+    }
+
+    protected override double Saturation => 2.52e-9;
+    protected override double Slope => 1.752 * Junctions.ThermalVoltage;
+}
+
+/// <summary>
+/// 5 mm LED. Its forward voltage depends on the colour (red ≈ 2 V, blue/white ≈ 3.1 V at 20 mA). Brightness follows
+/// the current and is smoothed over ~15 ms like the eye's persistence, so a fast-blinking or PWM-dimmed LED looks dim
+/// rather than flickering.
+/// </summary>
+public sealed class LightEmittingDiode : DiodeBase
+{
+    public const double FullBrightnessCurrent = 0.015;
+    public const double MaxCurrent = 0.030;
+
+    private const double SlopeVolts = 0.08;
+
+    private static readonly PropertyDescriptor ColorProperty =
+        new("Color", "Colour", PropertyKind.Choice) { Choices = LedColors.Names };
+
+    public LightEmittingDiode() : base("BB_LED")
+    {
+        Width = 60;
+        Height = 40;
+        AddTerminal("A", 0, 20, PinSide.Left);
+        AddTerminal("K", 60, 20, PinSide.Right);
+    }
+
+    public string Color { get; set; } = "Red";
+
+    /// <summary>0 (dark) to 1 (full), smoothed over time.</summary>
+    public double Brightness { get; private set; }
+
+    public bool IsLit => Brightness > 0.04;
+
+    /// <summary>Typical forward voltage at 20 mA for each colour.</summary>
+    public static double ForwardVoltage(string color) => color switch
+    {
+        "Orange" => 2.05,
+        "Yellow" => 2.1,
+        "Green" => 2.2,
+        "Blue" or "White" or "Cyan" => 3.1,
+        "Purple" => 3.2,
+        _ => 2.0,
+    };
+
+    protected override double Saturation => 0.020 / Math.Exp(ForwardVoltage(Color) / SlopeVolts);
+    protected override double Slope => SlopeVolts;
+
+    internal override bool IsDynamic => true;
+
+    internal override void Accept(double dt)
+    {
+        base.Accept(dt);
+        double target = Current <= 0 ? 0 : Math.Pow(Math.Min(1, Current / FullBrightnessCurrent), 0.6);
+        Brightness = dt > 0 ? Brightness + (target - Brightness) * (1 - Math.Exp(-dt / 0.015)) : target;
+
+        double reverse = -Across(Anode, Cathode);
+        Warning = Current > MaxCurrent
+            ? $"Too much current: {Units.Format(Current, "A")}. A real LED takes about 20 mA at most and would burn out. Add a series resistor (220 Ω to 1 kΩ)."
+            : reverse > 5
+                ? $"{Units.Format(reverse, "V")} backwards across the LED. LEDs only survive about 5 V in reverse."
+                : null;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Brightness = 0;
+    }
+
+    public override IEnumerable<Reading> Readings => base.Readings.Append(new("Brightness", $"{Brightness * 100:0} %"));
+
+    public override IEnumerable<PropertyDescriptor> GetProperties()
+    {
+        foreach (var p in base.GetProperties()) yield return p;
+        yield return ColorProperty;
+    }
+
+    public override string GetProperty(string name) =>
+        name == ColorProperty.Name ? Color : base.GetProperty(name);
+
+    public override void SetProperty(string name, string value)
+    {
+        if (name == ColorProperty.Name) Color = LedColors.Names.Contains(value) ? value : Color;
+        else base.SetProperty(name, value);
+    }
+}
+
+/// <summary>
+/// Bipolar junction transistor (Ebers-Moll transport model). Terminals: collector, base, emitter. A small base current
+/// lets a current about <see cref="Gain"/> times larger flow from collector to emitter (NPN) or emitter to collector (PNP).
+/// </summary>
+public sealed class Transistor : ElectricalPart
+{
+    private const double SaturationCurrent = 1e-14;
+    private const double ReverseGain = 2;
+    private const double MaxCollectorCurrent = 0.5;
+
+    private static readonly PropertyDescriptor GainProperty =
+        new("Gain", "Current gain (hFE)", PropertyKind.Integer) { Min = 10, Max = 1000, Hint = "Collector current ÷ base current. S8050/S8550: 120-400." };
+
+    private double lastVbe, lastVbc;
+
+    public Transistor(bool pnp) : base(pnp ? "PNP" : "NPN")
+    {
+        IsPnp = pnp;
+        Width = 60;
+        Height = 60;
+        AddTerminal("C", 40, 0, PinSide.Top);
+        AddTerminal("B", 0, 30, PinSide.Left);
+        AddTerminal("E", 40, 60, PinSide.Bottom);
+    }
+
+    public bool IsPnp { get; }
+    public string Model => IsPnp ? "S8550" : "S8050";
+    public int Gain { get; set; } = 200;
+
+    public Pin Collector => Terminals[0];
+    public Pin Base => Terminals[1];
+    public Pin Emitter => Terminals[2];
+
+    /// <summary>Current into the collector (negative for a conducting PNP).</summary>
+    public double CollectorCurrent { get; private set; }
+
+    public double BaseCurrent { get; private set; }
+
+    public bool IsConducting => Math.Abs(CollectorCurrent) > 1e-4;
+
+    private static double Vt => Junctions.ThermalVoltage;
+
+    internal override void Stamp(Stamper s)
+    {
+        double p = IsPnp ? -1 : 1;
+        double vb = s.V(Base);
+        double vbe = p * (vb - s.V(Emitter)), vbc = p * (vb - s.V(Collector));
+        bool limited = false;
+        double critical = Junctions.Critical(SaturationCurrent, Vt);
+        vbe = Junctions.Limit(vbe, lastVbe, Vt, critical, ref limited);
+        vbc = Junctions.Limit(vbc, lastVbc, Vt, critical, ref limited);
+        s.Limited |= limited;
+        (lastVbe, lastVbc) = (vbe, vbc);
+
+        var (ic, ib, gf, gr) = Currents(vbe, vbc);
+        // Derivatives of the NPN-frame currents with respect to the two junction voltages.
+        double dIcBe = gf, dIcBc = -gr * (1 + 1 / ReverseGain);
+        double dIbBe = gf / Gain, dIbBc = gr / ReverseGain;
+        StampTerminal(s, Collector, ic, dIcBe, dIcBc, vbe, vbc, p);
+        StampTerminal(s, Base, ib, dIbBe, dIbBc, vbe, vbc, p);
+        StampTerminal(s, Emitter, -(ic + ib), -(dIcBe + dIbBe), -(dIcBc + dIbBc), vbe, vbc, p);
+    }
+
+    /// <summary>NPN-frame collector and base currents (into the device) and the junction slopes.</summary>
+    private (double Ic, double Ib, double Gf, double Gr) Currents(double vbe, double vbc)
+    {
+        double ef = Junctions.Exp(vbe / Vt), er = Junctions.Exp(vbc / Vt);
+        double forward = SaturationCurrent * (ef - 1), reverse = SaturationCurrent * (er - 1);
+        return (forward - reverse * (1 + 1 / ReverseGain), forward / Gain + reverse / ReverseGain,
+            SaturationCurrent * ef / Vt, SaturationCurrent * er / Vt);
+    }
+
+    /// <summary>
+    /// The current into the device at one terminal is p·f(vbe', vbc') with vbe' = p(vb − ve), vbc' = p(vb − vc).
+    /// Linearised: (dBe + dBc)·vb − dBe·ve − dBc·vc + p·(f − dBe·vbe' − dBc·vbc').
+    /// </summary>
+    private void StampTerminal(Stamper s, Pin row, double f, double dBe, double dBc, double vbe, double vbc, double p)
+    {
+        s.Add(row, Base, dBe + dBc);
+        s.Add(row, Emitter, -dBe);
+        s.Add(row, Collector, -dBc);
+        s.Leaving(row, p * (f - dBe * vbe - dBc * vbc));
+    }
+
+    internal override void Accept(double dt)
+    {
+        double p = IsPnp ? -1 : 1;
+        var (ic, ib, _, _) = Currents(p * Across(Base, Emitter), p * Across(Base, Collector));
+        CollectorCurrent = p * ic;
+        BaseCurrent = p * ib;
+        Warning = Math.Abs(CollectorCurrent) > MaxCollectorCurrent
+            ? $"{Units.Format(Math.Abs(CollectorCurrent), "A")} through the collector, more than the ~0.5 A this small transistor can handle. Add a resistor in the collector circuit."
+            : null;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        lastVbe = lastVbc = 0;
+    }
+
+    /// <summary>"Off", "Saturated" (fully on, like a closed switch) or "Active" (amplifying).</summary>
+    public string Region
+    {
+        get
+        {
+            if (!IsConducting) return "Off";
+            double vce = (IsPnp ? -1 : 1) * Across(Collector, Emitter);
+            return vce < 0.3 ? "Saturated (fully on)" : "Active (amplifying)";
+        }
+    }
+
+    public override IEnumerable<Reading> Readings =>
+    [
+        new("State", Region),
+        new("Base current", Units.Format(Math.Abs(BaseCurrent), "A")),
+        new("Collector current", Units.Format(Math.Abs(CollectorCurrent), "A")),
+        new(IsPnp ? "V emitter-base" : "V base-emitter", Units.Format(Math.Abs(Across(Base, Emitter)), "V")),
+        new(IsPnp ? "V emitter-collector" : "V collector-emitter", Units.Format(Math.Abs(Across(Collector, Emitter)), "V")),
+    ];
+
+    public override IEnumerable<PropertyDescriptor> GetProperties()
+    {
+        foreach (var p in base.GetProperties()) yield return p;
+        yield return GainProperty;
+    }
+
+    public override string GetProperty(string name) =>
+        name == GainProperty.Name ? Gain.ToString(CultureInfo.InvariantCulture) : base.GetProperty(name);
+
+    public override void SetProperty(string name, string value)
+    {
+        if (name == GainProperty.Name) Gain = ParseInt(value, Gain, 10, 1000);
+        else base.SetProperty(name, value);
+    }
+}

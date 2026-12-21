@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LogicLab.App.Rendering;
 using LogicLab.Core.Components;
+using LogicLab.Core.Electronics;
 using LogicLab.Core.Model;
 
 namespace LogicLab.App.Controls;
@@ -20,6 +21,7 @@ public sealed class PropertiesPanel : UserControl
 {
     private readonly StackPanel stack = new() { Spacing = 14, Margin = new Thickness(14, 14, 14, 20) };
     private readonly List<(Pin Pin, Ellipse Dot)> livePins = [];
+    private readonly List<Action> liveUpdates = [];
     private CircuitCanvas? canvas;
     private Workspace watched = null!;
     private Control? firstEditor;
@@ -47,6 +49,9 @@ public sealed class PropertiesPanel : UserControl
     }
 
     private void OnWorkspaceChanged(object? sender, EventArgs e) => QueueRebuild();
+
+    /// <summary>Raised by the chip's "Edit program…" button.</summary>
+    public event EventHandler<Ht46r47>? EditProgramRequested;
 
     /// <summary>Moves keyboard focus to the first editor (double-click on a component).</summary>
     public void FocusFirstEditor()
@@ -79,6 +84,7 @@ public sealed class PropertiesPanel : UserControl
     {
         stack.Children.Clear();
         livePins.Clear();
+        liveUpdates.Clear();
         firstEditor = null;
         if (canvas is null) return;
 
@@ -106,9 +112,13 @@ public sealed class PropertiesPanel : UserControl
             },
         });
 
+        if (c is ElectricalPart part) stack.Children.Add(WarningCard(part));
+        if (c is Ht46r47 chip) ShowProgram(chip);
+
         var editors = new StackPanel { Spacing = 12 };
         foreach (var property in c.GetProperties())
         {
+            if (property.Kind == PropertyKind.Code) continue; // edited in the program editor
             var editor = CreateEditor(c, property);
             firstEditor ??= editor;
             editors.Children.Add(Field(property.DisplayName, editor, property.Hint));
@@ -132,8 +142,20 @@ public sealed class PropertiesPanel : UserControl
         };
         stack.Children.Add(Card("LAYOUT", layout));
 
-        if (c.Pins.Any())
+        if (c is Ht46r47 mcu)
+        {
+            stack.Children.Add(Card("PINS", ChipPinTable(mcu)));
+            stack.Children.Add(Card("MEASUREMENTS", ReadingList(mcu)));
+        }
+        else if (c is ElectricalPart electrical)
+        {
+            stack.Children.Add(Card("MEASUREMENTS", ReadingList(electrical)));
+            stack.Children.Add(Card("TERMINALS", TerminalList(electrical)));
+        }
+        else if (c.Pins.Any())
+        {
             stack.Children.Add(Card("PINS", PinList(c)));
+        }
 
         var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*") };
         var dup = ActionButton("Duplicate", () => canvas!.Duplicate());
@@ -178,7 +200,7 @@ public sealed class PropertiesPanel : UserControl
         return panel;
     }
 
-    /// <summary>Updates the pin indicators to the current signal levels (called periodically).</summary>
+    /// <summary>Updates the pin indicators, measurements and chip state to the current values (called periodically).</summary>
     public void RefreshLiveValues()
     {
         foreach (var (pin, dot) in livePins)
@@ -186,6 +208,220 @@ public sealed class PropertiesPanel : UserControl
             var brush = pin.Value ? Paint.HighBrush : Paint.LowBrush;
             if (!ReferenceEquals(dot.Fill, brush)) dot.Fill = brush;
         }
+        foreach (var update in liveUpdates) update();
+    }
+
+    // ---- Breadboard parts ---------------------------------------------------------------------
+
+    private double Supply => Workspace.Simulator.Electrical.SupplyVoltage;
+
+    /// <summary>Shown only while the part reports a problem (too much current, reversed supply…).</summary>
+    private Control WarningCard(ElectricalPart part)
+    {
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = Paint.WarningBrush };
+        var card = new Border
+        {
+            Classes = { "card" },
+            BorderBrush = Paint.WarningBrush,
+            BorderThickness = new Thickness(1),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children = { new TextBlock { Text = "⚠ WARNING", Classes = { "section" }, Foreground = Paint.WarningBrush }, text },
+            },
+        };
+        void Update()
+        {
+            card.IsVisible = part.Warning is not null;
+            if (text.Text != part.Warning) text.Text = part.Warning;
+        }
+        Update();
+        liveUpdates.Add(Update);
+        return card;
+    }
+
+    private Control ReadingList(ElectricalPart part)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var values = new List<TextBlock>();
+        foreach (var reading in part.Readings)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            int row = grid.RowDefinitions.Count - 1;
+            var name = new TextBlock { Text = reading.Name, FontSize = 12, Classes = { "dim" }, Margin = new Thickness(0, 2) };
+            var value = new TextBlock { Text = reading.Value, FontSize = 12, FontFamily = TextCache.MonoFont, Margin = new Thickness(10, 2, 0, 2), HorizontalAlignment = HorizontalAlignment.Right };
+            Grid.SetRow(name, row);
+            Grid.SetRow(value, row);
+            Grid.SetColumn(value, 1);
+            grid.Children.Add(name);
+            grid.Children.Add(value);
+            values.Add(value);
+        }
+        liveUpdates.Add(() =>
+        {
+            int i = 0;
+            foreach (var reading in part.Readings)
+            {
+                if (i >= values.Count) break;
+                if (values[i].Text != reading.Value) values[i].Text = reading.Value;
+                i++;
+            }
+        });
+        return grid;
+    }
+
+    private Control TerminalList(ElectricalPart part)
+    {
+        var panel = new StackPanel { Spacing = 3 };
+        foreach (var pin in part.Terminals)
+        {
+            var dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
+            var volts = new TextBlock { FontSize = 12, FontFamily = TextCache.MonoFont, HorizontalAlignment = HorizontalAlignment.Right };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("14,*,Auto") };
+            row.Children.Add(dot);
+            row.Children.Add(WithColumn(new TextBlock { Text = pin.Name, FontSize = 12, FontFamily = TextCache.MonoFont }, 1));
+            row.Children.Add(WithColumn(volts, 2));
+            panel.Children.Add(row);
+            void Update()
+            {
+                dot.Fill = Paint.VoltageBrush(pin.Voltage, Supply);
+                volts.Text = pin.IsConnected ? Units.Format(pin.Voltage, "V") : "not connected";
+            }
+            Update();
+            liveUpdates.Add(Update);
+        }
+        return panel;
+    }
+
+    /// <summary>The chip's program: what it is doing, the source with the running line, and the editor button.</summary>
+    private void ShowProgram(Ht46r47 chip)
+    {
+        var status = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.Medium };
+        var listing = new ProgramListing { Source = chip.Program, ErrorLines = chip.Compiled.Errors.Select(e => e.Line) };
+        var scroller = new ScrollViewer
+        {
+            Content = listing,
+            MaxHeight = 300,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(status);
+        body.Children.Add(new Border
+        {
+            Child = scroller,
+            CornerRadius = new CornerRadius(6),
+            ClipToBounds = true,
+            BorderBrush = Paint.TooltipPen.Brush,
+            BorderThickness = new Thickness(1),
+        });
+
+        if (!chip.Compiled.IsValid)
+        {
+            var errors = new StackPanel { Spacing = 3 };
+            foreach (var error in chip.Compiled.Errors.Take(4))
+                errors.Children.Add(new TextBlock { Text = $"Line {error.Line}: {error.Message}", FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Foreground = Paint.ErrorBrush });
+            if (chip.Compiled.Errors.Count > 4)
+                errors.Children.Add(new TextBlock { Text = $"…and {chip.Compiled.Errors.Count - 4} more.", FontSize = 11.5, Classes = { "dim" } });
+            body.Children.Add(errors);
+        }
+        else
+        {
+            body.Children.Add(new TextBlock
+            {
+                Text = $"{chip.Compiled.Code.Count} instructions · {chip.Compiled.Variables.Count(v => !v.StartsWith('('))} variables",
+                FontSize = 11, Classes = { "dim" },
+            });
+        }
+
+        var buttons = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto") };
+        var edit = ActionButton("Edit program…", () => EditProgramRequested?.Invoke(this, chip));
+        edit.Classes.Add("primary");
+        var restart = ActionButton("Restart", () =>
+        {
+            chip.Restart();
+            Workspace.Circuit.MarkDirty(chip);
+            canvas!.InvalidateVisual();
+        });
+        ToolTip.SetTip(restart, "Start the program again from the top, like pulling RES low.");
+        buttons.Children.Add(edit);
+        buttons.Children.Add(WithColumn(restart, 2));
+        body.Children.Add(buttons);
+        firstEditor ??= edit;
+
+        void Update()
+        {
+            string text = chip.StatusText;
+            if (status.Text != text) status.Text = text;
+            status.Foreground = chip.Status switch
+            {
+                ChipStatus.Running or ChipStatus.Waiting => Paint.HighBrush,
+                ChipStatus.Error or ChipStatus.ProgramError => Paint.ErrorBrush,
+                ChipStatus.Reset => Paint.WarningBrush,
+                _ => Paint.TextDimBrush,
+            };
+            listing.CurrentLine = chip.IsExecuting ? chip.Cpu.CurrentLine : 0;
+        }
+        Update();
+        liveUpdates.Add(Update);
+        stack.Children.Add(Card("PROGRAM", body));
+
+        var variables = new TextBlock { FontSize = 12, FontFamily = TextCache.MonoFont, TextWrapping = TextWrapping.Wrap };
+        var variablesCard = Card("VARIABLES", variables);
+        void UpdateVariables()
+        {
+            var list = chip.Cpu.Variables.ToList();
+            variablesCard.IsVisible = list.Count > 0;
+            int width = list.Count == 0 ? 0 : list.Max(v => v.Name.Length);
+            string text = string.Join("\n", list.Select(v => $"{v.Name.PadRight(width)} = {v.Value}"));
+            if (variables.Text != text) variables.Text = text;
+        }
+        UpdateVariables();
+        liveUpdates.Add(UpdateVariables);
+        stack.Children.Add(variablesCard);
+    }
+
+    private Control ChipPinTable(Ht46r47 chip)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("20,58,*,Auto") };
+        var rows = new List<(Ellipse Dot, TextBlock Function, TextBlock Volts)>();
+        foreach (var state in chip.PinStates)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            int row = grid.RowDefinitions.Count - 1;
+            var number = new TextBlock { Text = state.Number.ToString(), FontSize = 11, Classes = { "dim" }, FontFamily = TextCache.MonoFont, Margin = new Thickness(0, 1.5) };
+            var dot = new Ellipse { Width = 6, Height = 6, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+            var name = new TextBlock { Text = state.Name, FontSize = 11, FontFamily = TextCache.MonoFont, Margin = new Thickness(10, 1.5, 4, 1.5) };
+            var function = new TextBlock { FontSize = 11, Classes = { "dim" }, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1.5) };
+            var volts = new TextBlock { FontSize = 11, FontFamily = TextCache.MonoFont, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(6, 1.5, 0, 1.5) };
+            var nameCell = new Panel { Children = { dot, name } };
+            foreach (var (cell, column) in new (Control, int)[] { (number, 0), (nameCell, 1), (function, 2), (volts, 3) })
+            {
+                Grid.SetRow(cell, row);
+                Grid.SetColumn(cell, column);
+                grid.Children.Add(cell);
+            }
+            rows.Add((dot, function, volts));
+        }
+        void Update()
+        {
+            int i = 0;
+            foreach (var state in chip.PinStates)
+            {
+                var (dot, function, volts) = rows[i++];
+                dot.Fill = Paint.VoltageBrush(state.Voltage, Supply);
+                if (function.Text != state.Function)
+                {
+                    function.Text = state.Function;
+                    ToolTip.SetTip(function, state.Function);
+                }
+                string v = $"{state.Voltage:0.00} V";
+                if (volts.Text != v) volts.Text = v;
+            }
+        }
+        Update();
+        liveUpdates.Add(Update);
+        return grid;
     }
 
     private void ShowMultiple(int count)
@@ -215,7 +451,9 @@ public sealed class PropertiesPanel : UserControl
             {
                 Paragraph($"From  {Describe(wire.From)}"),
                 Paragraph($"To      {Describe(wire.To)}"),
-                Paragraph($"Signal  {(wire.Value ? "1 (high)" : "0 (low)")}"),
+                Paragraph(wire.IsElectrical
+                    ? $"Voltage  {Units.Format(wire.From.Voltage, "V")}"
+                    : $"Signal  {(wire.Value ? "1 (high)" : "0 (low)")}"),
             },
         };
         stack.Children.Add(Card("CONNECTION", details));
@@ -251,7 +489,8 @@ public sealed class PropertiesPanel : UserControl
                 Bullet("Drag from any pin to another pin to connect a wire. Wires carry 1 (green) or 0."),
                 Bullet("Drag the input end of a wire away to disconnect it."),
                 Bullet("Click switches, buttons and DIP switches to operate them."),
-                Bullet("Double-click a part to edit its label and settings."),
+                Bullet("Double-click a part to edit its label and settings. Double-click an HT46R47 to edit its program."),
+                Bullet("The Breadboard tab has real electronics: batteries, resistors, LEDs, transistors and a programmable HT46R47 microcontroller. Wires there are coloured by voltage."),
                 Bullet("Try File ▸ Examples for ready-made circuits."),
             },
         }));

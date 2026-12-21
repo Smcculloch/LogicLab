@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using LogicLab.App.Rendering;
 using LogicLab.Core.Components;
+using LogicLab.Core.Electronics;
 using LogicLab.Core.Model;
 
 namespace LogicLab.App.Controls;
@@ -32,7 +33,12 @@ public sealed class ComponentPreview : Control
         var size = Bounds.Size;
         if (sample is Chip chip)
         {
-            DrawChipIcon(ctx, chip, size);
+            DrawChipIcon(ctx, chip.Title, chip.Inputs.Count, chip.Outputs.Count, size);
+            return;
+        }
+        if (sample is Microcontroller mcu)
+        {
+            DrawChipIcon(ctx, info!.DisplayName, (mcu.Terminals.Count + 1) / 2, mcu.Terminals.Count / 2, size);
             return;
         }
         if (sample is Note)
@@ -48,15 +54,15 @@ public sealed class ComponentPreview : Control
             ComponentRenderer.Draw(ctx, sample, PreviewSettings);
     }
 
-    private void DrawChipIcon(DrawingContext ctx, Chip chip, Size size)
+    private void DrawChipIcon(DrawingContext ctx, string title, int leftPins, int rightPins, Size size)
     {
         var color = Paint.CategoryColor(info?.Category);
         double w = Math.Min(70, size.Width - 20), h = Math.Min(46, size.Height - 6);
         var body = new Rect((size.Width - w) / 2, (size.Height - h) / 2, w, h);
 
         var legPen = new Pen(new SolidColorBrush(Color.Parse("#8C9DB8")), 1.6);
-        DrawLegs(ctx, legPen, body.Left, -7, body, Math.Min(chip.Inputs.Count, 5));
-        DrawLegs(ctx, legPen, body.Right, 7, body, Math.Min(chip.Outputs.Count, 5));
+        DrawLegs(ctx, legPen, body.Left, -7, body, Math.Min(leftPins, 5));
+        DrawLegs(ctx, legPen, body.Right, 7, body, Math.Min(rightPins, 5));
 
         ctx.DrawRectangle(Paint.ChipFill, new Pen(new SolidColorBrush(Paint.Mix(color, Color.Parse("#6D7F9C"), 0.5)), 1.2), body, 5, 5, Paint.ComponentShadow);
         using (ctx.PushClip(new RoundedRect(body, 5)))
@@ -64,9 +70,9 @@ public sealed class ComponentPreview : Control
 
         // Fit the title on one line (shrink long names).
         double fontSize = 10;
-        var ft = TextCache.Get(chip.Title, fontSize, Paint.TextBrush, FontWeight.Bold);
+        var ft = TextCache.Get(title, fontSize, Paint.TextBrush, FontWeight.Bold);
         if (ft.Width > w - 8) fontSize = Math.Max(7, fontSize * (w - 8) / ft.Width);
-        TextCache.Draw(ctx, chip.Title, new Point(body.Center.X, body.Center.Y + 1.5), fontSize, Paint.TextBrush, weight: FontWeight.Bold);
+        TextCache.Draw(ctx, title, new Point(body.Center.X, body.Center.Y + 1.5), fontSize, Paint.TextBrush, weight: FontWeight.Bold);
     }
 
     private static void DrawLegs(DrawingContext ctx, IPen pen, double x, double dx, Rect body, int count)

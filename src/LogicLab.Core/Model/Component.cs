@@ -15,6 +15,7 @@ public abstract class Component
 
     private readonly List<Pin> inputs = [];
     private readonly List<Pin> outputs = [];
+    private readonly List<Pin> terminals = [];
     private int rotation;
 
     protected Component(string typeId) => TypeId = typeId;
@@ -40,7 +41,11 @@ public abstract class Component
 
     public IReadOnlyList<Pin> Inputs => inputs;
     public IReadOnlyList<Pin> Outputs => outputs;
-    public IEnumerable<Pin> Pins => inputs.Concat(outputs);
+
+    /// <summary>Electrical terminals of breadboard parts (see <see cref="PinKind.Terminal"/>).</summary>
+    public IReadOnlyList<Pin> Terminals => terminals;
+
+    public IEnumerable<Pin> Pins => inputs.Concat(outputs).Concat(terminals);
 
     /// <summary>True for components the user operates directly (switches, buttons).</summary>
     public virtual bool IsInteractive => false;
@@ -97,6 +102,13 @@ public abstract class Component
         return pin;
     }
 
+    protected Pin AddTerminal(string name, double x, double y, PinSide side)
+    {
+        var pin = new Pin(this, PinKind.Terminal, terminals.Count, name, x, y, side, false);
+        terminals.Add(pin);
+        return pin;
+    }
+
     /// <summary>Removes all pins so a layout can be rebuilt. Only valid while no wires are attached.</summary>
     protected void ClearPins()
     {
@@ -104,6 +116,7 @@ public abstract class Component
             throw new InvalidOperationException("Disconnect wires before rebuilding pins.");
         inputs.Clear();
         outputs.Clear();
+        terminals.Clear();
     }
 
     // ---- Properties & state -----------------------------------------------------------------

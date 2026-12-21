@@ -1,17 +1,33 @@
 # LogicLab
 
-A drag-and-drop digital logic sandbox. Build circuits from logic gates and chips (adders, ALU,
+A drag-and-drop logic and electronics sandbox. Build circuits from logic gates and chips (adders, ALU,
 multiplexers, flip-flops, registers, counters, RAM), wire them up, and watch signals flow in real time.
+Or build breadboard circuits from batteries, resistors, LEDs, transistors and a programmable HT46R47
+microcontroller, and watch the voltages.
 
 Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs on Windows, Linux and macOS.
 
 ## Features
 
-- **Two parts menus** on the left: **Gates** (AND, OR, NOT, NAND, NOR, XOR, XNOR, Buffer, switches,
+- **Three parts menus** on the left: **Gates** (AND, OR, NOT, NAND, NOR, XOR, XNOR, Buffer, switches,
   buttons, clock, DIP switches, LEDs, hex digit, number display, 7-segment display, text notes) and **Chips**
   (half/full adder, 4-bit adder, adder/subtractor, comparator, multiplier, ALU, multiplexers,
   demultiplexer, decoders, priority encoder, 7-segment decoder, SR/D latches, D/JK/T flip-flops,
-  register, counter, shift register, 16x4 RAM). Search box filters both.
+  register, counter, shift register, 16x4 RAM) and **Breadboard** (below). The search box filters them all.
+- **Breadboard electronics**: battery, +V rail and ground symbols, resistor (with colour bands; type
+  values like `4.7k`), potentiometer, capacitor, LED, diode, NPN/PNP transistors (S8050/S8550), push
+  button, slide switch and voltmeter. These are real analogue parts, solved like SPICE (modified nodal
+  analysis with Newton-Raphson). Wires are coloured by voltage, terminals show their voltage on hover,
+  capacitors charge over time, and parts warn about mistakes such as an LED with no resistor, a short
+  circuit or a reversed supply. Select a part to see its voltages, currents and power.
+- **HT46R47 microcontroller**: the Holtek 8-bit OTP chip in an 18-pin DIP, modelled on its datasheet:
+  13 I/O pins with Schmitt-trigger inputs and pull-ups, a 4-channel A/D converter on PB0-PB3, PWM on PD0,
+  RES pin, a six-level call stack and a 2.2-5.5 V supply. Unlike the real one-time-programmable chip, it
+  can be reprogrammed as often as you like, in a small BASIC (`high PA0`, `wait 500`, `adc(0)`, `pwm`,
+  `if`/`for`/`while`, subroutines, tables). Select the chip to see its program on the right, with the line
+  it is running highlighted, its pins and its variables. Double-click it (or press *Edit program…*) to open
+  the program editor, which checks your program as you type and includes example programs and a language
+  reference. *Program chip* writes the program into the chip, and can be undone.
 - **Workspace**: drag parts in (or click a part, then click the workspace), drag between pins to wire,
   live green/grey signal colouring, curved or straight wires, feedback wires that route around parts,
   zoom, scrolling with scroll bars, box selection, copy/paste/duplicate, rotate, unlimited undo/redo.
@@ -33,6 +49,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     2-to-1 multiplexer, 2-to-4 decoder
   - *Memory & Counting*: SR latch, 3-bit ripple counter
   - *Using Chips*: 4-bit adder, counter, ALU playground, accumulator (a tiny CPU datapath)
+  - *Breadboard Electronics*: LED and resistor, transistor switch, capacitor fade-out, two-transistor
+    flasher, HT46R47 light chaser (a select resistor on AN0 picks the pattern, as on a kit)
 
 ## Install
 
@@ -79,9 +97,10 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | Action | How |
 | --- | --- |
 | Place a part | Drag from the left panel, or click it then click the workspace (Shift+click places several) |
-| Wire | Drag from one pin to another |
+| Wire | Drag from one pin to another. Breadboard terminals connect only to terminals, and take any number of wires |
 | Remove a wire | Drag its input end into empty space, or select it and press Del |
-| Operate | Click switches, DIP switches and buttons |
+| Operate | Click switches, DIP switches and buttons. Click the left or right half of a potentiometer to turn it |
+| Program a chip | Select the HT46R47 to see its program; double-click it to edit. In the editor, Ctrl+S programs the chip |
 | Select | Click, Ctrl+click, or drag a box on empty space |
 | Scroll | Mouse wheel or two-finger touchpad swipe (Shift+wheel scrolls sideways); drag the scroll bars or click their track; right-drag, middle-drag or Space+drag; arrow keys when nothing is selected |
 | Zoom | Ctrl+wheel or touchpad pinch |
@@ -94,7 +113,7 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 ```
 src/LogicLab.Core     Simulation engine, components, file format, examples (no UI dependencies)
 src/LogicLab.App      Avalonia desktop app: canvas, palette, properties, rendering
-tests/LogicLab.Core.Tests   Truth tables, sequential logic, save/load, undo
+tests/LogicLab.Core.Tests   Truth tables, sequential logic, electronics, chip programs, save/load, undo
 tests/LogicLab.App.Tests    Headless UI tests that drive the real window with mouse and keyboard
 ```
 
