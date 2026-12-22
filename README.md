@@ -49,7 +49,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     2-to-1 multiplexer, 2-to-4 decoder
   - *Memory & Counting*: SR latch, 3-bit ripple counter
   - *Using Chips*: 4-bit adder, counter, ALU playground, accumulator (a tiny CPU datapath)
-  - *Breadboard Electronics*: LED and resistor, transistor switch, capacitor fade-out, two-transistor
+  - *Breadboard Electronics*: LED and resistor, kit exercise 1 (the HT46R47 kit's first circuit: an LED,
+    a 100 kΩ resistor and a button that bypasses it) and a fixed version with 220 Ω in the button's path,
+    transistor switch, capacitor fade-out, two-transistor
     flasher, HT46R47 light chaser (a select resistor on AN0 picks the pattern, as on a kit)
 
 ## Install

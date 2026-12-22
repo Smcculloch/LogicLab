@@ -7,6 +7,7 @@ using LogicLab.App.Controls;
 using LogicLab.Core.Components;
 using LogicLab.Core.Electronics;
 using LogicLab.Core.Examples;
+using LogicLab.Core.Model;
 
 namespace LogicLab.App.Tests;
 
@@ -152,5 +153,43 @@ public class BreadboardUiTests
         Assert.Contains("MEASUREMENTS", texts);
         Assert.Contains(texts, t => t?.EndsWith("mA") == true);
         w.Snapshot("45-led-example");
+    }
+
+    [AvaloniaFact]
+    public void KitFirstCircuitWarnsWhileTheButtonBypassesTheResistor()
+    {
+        var w = Ui.Open();
+        w.OpenExample(ExampleCircuits.All.Single(e => e.Name == "Kit Exercise 1: First Circuit"));
+        Advance(w, 0.2);
+        w.Snapshot("46-kit-first-circuit");
+
+        var circuit = w.Circuit();
+        var button = circuit.Components.OfType<TactileButton>().Single();
+        var led = circuit.Components.OfType<LightEmittingDiode>().Single();
+        button.Interact(InteractionKind.Press, default);
+        circuit.MarkDirty(button);
+        Advance(w, 0.2);
+        w.Click(w.At(led.Bounds.Center));
+        Assert.NotNull(led.Warning);
+        var texts = w.Properties.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains(texts, t => t?.StartsWith("Too much current") == true);
+        w.Snapshot("47-kit-first-circuit-pressed");
+    }
+
+    [AvaloniaFact]
+    public void FixedKitFirstCircuitLightsSafelyWhenPressed()
+    {
+        var w = Ui.Open();
+        w.OpenExample(ExampleCircuits.All.Single(e => e.Name == "Kit Exercise 1: Fixed"));
+        var circuit = w.Circuit();
+        var button = circuit.Components.OfType<TactileButton>().Single();
+        var led = circuit.Components.OfType<LightEmittingDiode>().Single();
+        button.Interact(InteractionKind.Press, default);
+        circuit.MarkDirty(button);
+        Advance(w, 0.2);
+        w.Click(w.At(led.Bounds.Center));
+        Assert.True(led.IsLit);
+        Assert.Null(led.Warning);
+        w.Snapshot("48-kit-first-circuit-fixed-pressed");
     }
 }

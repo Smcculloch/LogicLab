@@ -44,6 +44,61 @@ public static partial class ExampleCircuits
         return b.Circuit;
     }
 
+    /// <summary>
+    /// The first exercise of the HT46R47 breadboard kit, wired as the kit's diagram shows. Breadboard holes are named
+    /// row + column (A–E top half, F–J bottom half, X and Y the long rails along the top and bottom edges).
+    /// </summary>
+    private static Circuit KitFirstCircuit()
+    {
+        var b = new Builder();
+        b.Note(40, -140, "Kit exercise 1. The LED and the 100 kΩ resistor are in series, so only about 25 µA flows: the LED barely glows.\n" +
+                         "Hold the button: it joins the LED's short leg straight to −, bypassing the resistor, and the LED lights fully.\n" +
+                         "With only the battery's own resistance to limit it, far more than an LED's 20 mA flows; the simulator warns, so keep presses short.", 12);
+        b.Note(40, 380, "On the breadboard: red wire + → C23, blue D23–D14 → LED long leg (anode) A14. LED short leg A15 → 100 kΩ E15–Y15,\n" +
+                        "and blue B15–B19 → button A19; the button's other side is in the X rail. X (blue to G23) and Y (blue J23–Y)\n" +
+                        "are both joined to − (black wire → H23).", 11);
+
+        var led = b.At(Upright(new LightEmittingDiode { Color = "Green" }), 100, 40, "LED");
+        var resistor = b.At(Upright(new Resistor { Resistance = 100e3 }), 110, 160, "100 kΩ");
+        var button = b.At(new TactileButton(), 220, 120);
+        var battery = b.At(new Battery { Voltage = 4.5 }, 380, 60, "4.5 V");
+
+        b.Wire(battery.Positive, led.Anode);
+        b.Wire(led.Cathode, resistor.Terminals[0]);
+        b.Wire(led.Cathode, button.Terminals[0]);
+        b.Wire(button.Terminals[1], battery.Negative);
+        b.Wire(resistor.Terminals[1], battery.Negative);
+        return b.Circuit;
+    }
+
+    /// <summary>
+    /// Kit exercise 1 with the LED protected: a 220 Ω resistor in the button's path (in place of the kit's B15–B19
+    /// wire) limits the current when the button bypasses the 100 kΩ.
+    /// </summary>
+    private static Circuit KitFirstCircuitFixed()
+    {
+        var b = new Builder();
+        b.Note(40, -140, "Kit exercise 1, fixed. At rest the LED still glows faintly through 100 kΩ (about 25 µA).\n" +
+                         "Hold the button: current now takes the path through 220 Ω instead of a bare wire,\n" +
+                         "so about (4.5 V − 2 V) / 220 Ω ≈ 11 mA flows: bright, and safely under an LED's 20 mA.", 12);
+        b.Note(40, 380, "On the breadboard: build exercise 1, then replace the blue wire B15–B19 with a 220 Ω resistor\n" +
+                        "(red, red, brown). Anything from 220 Ω to 1 kΩ is safe: a bigger value gives a dimmer press.", 11);
+
+        var led = b.At(Upright(new LightEmittingDiode { Color = "Green" }), 100, 40, "LED");
+        var glow = b.At(Upright(new Resistor { Resistance = 100e3 }), 110, 160, "100 kΩ");
+        var limit = b.At(new Resistor { Resistance = 220 }, 180, 130, "220 Ω");
+        var button = b.At(new TactileButton(), 300, 120);
+        var battery = b.At(new Battery { Voltage = 4.5 }, 440, 60, "4.5 V");
+
+        b.Wire(battery.Positive, led.Anode);
+        b.Wire(led.Cathode, glow.Terminals[0]);
+        b.Wire(led.Cathode, limit.Terminals[0]);
+        b.Wire(limit.Terminals[1], button.Terminals[0]);
+        b.Wire(button.Terminals[1], battery.Negative);
+        b.Wire(glow.Terminals[1], battery.Negative);
+        return b.Circuit;
+    }
+
     private static Circuit TransistorSwitch()
     {
         var b = new Builder();

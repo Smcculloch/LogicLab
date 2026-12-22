@@ -71,6 +71,52 @@ public class BreadboardExampleTests
     }
 
     [Fact]
+    public void KitFirstCircuitGlowsFaintlyAndTheButtonBypassesTheResistor()
+    {
+        var (c, sim) = Load("Kit Exercise 1: First Circuit");
+        var led = c.Components.OfType<LightEmittingDiode>().Single();
+        var resistor = c.Components.OfType<Resistor>().Single();
+        var button = c.Components.OfType<TactileButton>().Single();
+
+        // (4.5 V − about 2 V) / 100 kΩ ≈ 25 µA: a faint glow, not "lit".
+        Assert.InRange(led.Current, 20e-6, 30e-6);
+        Assert.False(led.IsLit);
+        Assert.Null(led.Warning);
+
+        button.Interact(InteractionKind.Press, default);
+        c.MarkDirty(button);
+        Run(sim, 0.1);
+        Assert.True(led.IsLit);
+        Assert.True(led.Current > LightEmittingDiode.MaxCurrent);
+        Assert.NotNull(led.Warning);
+        Assert.True(Math.Abs(resistor.Current) < led.Current / 1000,
+            $"the pressed button should short out the resistor: {resistor.Current} A vs LED {led.Current} A");
+
+        button.Interact(InteractionKind.Release, default);
+        c.MarkDirty(button);
+        Run(sim, 0.1);
+        Assert.False(led.IsLit);
+        Assert.Null(led.Warning);
+    }
+
+    [Fact]
+    public void FixedKitFirstCircuitLimitsTheCurrentWhenPressed()
+    {
+        var (c, sim) = Load("Kit Exercise 1: Fixed");
+        var led = c.Components.OfType<LightEmittingDiode>().Single();
+        var button = c.Components.OfType<TactileButton>().Single();
+        Assert.InRange(led.Current, 20e-6, 30e-6);
+        Assert.False(led.IsLit);
+
+        button.Interact(InteractionKind.Press, default);
+        c.MarkDirty(button);
+        Run(sim, 0.1);
+        Assert.True(led.IsLit);
+        Assert.InRange(led.Current, 0.008, 0.013);
+        Assert.All(c.Components.OfType<ElectricalPart>(), p => Assert.True(p.Warning is null, $"{p.TypeId}: {p.Warning}"));
+    }
+
+    [Fact]
     public void TransistorSwitchLightsWhileTheButtonIsHeld()
     {
         var (c, sim) = Load("Transistor Switch");

@@ -37,6 +37,8 @@ public static partial class ExampleCircuits
         new("Accumulator", UsingChips, "A register and adder in a loop: each press adds the input to the total, like a tiny CPU.", Accumulator),
 
         new("LED and Resistor", Breadboard, "A battery lights two LEDs; the resistor sets how much current (and light) each gets.", LedAndResistor),
+        new("Kit Exercise 1: First Circuit", Breadboard, "The HT46R47 kit's first circuit: an LED glows faintly through 100 kΩ, and a button bypasses the resistor.", KitFirstCircuit),
+        new("Kit Exercise 1: Fixed", Breadboard, "Kit exercise 1 with a 220 Ω resistor in the button's path, so a press lights the LED brightly but safely.", KitFirstCircuitFixed),
         new("Transistor Switch", Breadboard, "A small base current through a push button switches a bigger LED current.", TransistorSwitch),
         new("Capacitor Fade-Out", Breadboard, "A capacitor keeps a transistor on for a few seconds after the switch opens, so the LED fades.", CapacitorFade),
         new("Two-Transistor Flasher", Breadboard, "The classic astable multivibrator: two transistors and two capacitors take turns lighting the LEDs.", Flasher),
