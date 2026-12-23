@@ -34,8 +34,17 @@ public abstract class ElectricalPart : Component
             Hint = "How many holes apart the two legs go. Bend the leads to reach further.",
         };
 
+    private static readonly PropertyDescriptor OffsetProperty =
+        new("Offset", "Lead offset (holes)", PropertyKind.Integer)
+        {
+            Min = -5,
+            Max = 5,
+            Hint = "How many holes to the side the second leg goes, for a part plugged in at a slant. 0 keeps the legs in line.",
+        };
+
     private string? warning;
     private int? spacing;
+    private int offset;
 
     protected ElectricalPart(string typeId) : base(typeId) { }
 
@@ -66,6 +75,12 @@ public abstract class ElectricalPart : Component
     /// <summary>How many holes apart the legs are (two-legged parts with bendable leads).</summary>
     public int LeadSpacing => spacing ?? DefaultLeadSpacing;
 
+    /// <summary>
+    /// How many holes to the side of the first leg the second one goes (two-legged parts with bendable leads), so a
+    /// part can lean across the board as on a real build. The body stays midway between the legs.
+    /// </summary>
+    public int LeadOffset => offset;
+
     /// <summary>Where the legs go. By default one leg per terminal, at the terminal.</summary>
     public virtual IReadOnlyList<Leg> Legs => Terminals.Select(t => new Leg(new(t.LocalX, t.LocalY), t, t.Name)).ToArray();
 
@@ -89,15 +104,17 @@ public abstract class ElectricalPart : Component
 
     /// <summary>
     /// The usual shape of a part with two bendable leads lying flat on the board: legs <see cref="LeadSpacing"/>
-    /// holes apart along y = 10, with a hole's margin at each end for the body to overhang.
+    /// holes apart along y = 10, with a hole's margin at each end for the body to overhang. A <see cref="LeadOffset"/>
+    /// moves the second leg that many holes down (or up), and the part grows to hold it; bodies are drawn centred on
+    /// the part, midway between the legs.
     /// </summary>
     protected void LayOutTwoLeads(double height = 2 * Pitch)
     {
         Width = (LeadSpacing + 2) * Pitch;
-        Height = height;
-        double y = Math.Round(height / 2 / Pitch) * Pitch;
+        Height = height + Math.Abs(offset) * Pitch;
+        double y = Math.Round(height / 2 / Pitch) * Pitch + Math.Max(-offset, 0) * Pitch;
         PlacePin(Terminals[0], Pitch, y, PinSide.Left);
-        PlacePin(Terminals[1], Width - Pitch, y, PinSide.Right);
+        PlacePin(Terminals[1], Width - Pitch, y + offset * Pitch, PinSide.Right);
     }
 
     public override bool HitTest(Point2 local)
@@ -125,17 +142,28 @@ public abstract class ElectricalPart : Component
     public override IEnumerable<PropertyDescriptor> GetProperties()
     {
         foreach (var p in base.GetProperties()) yield return p;
-        if (IsPhysical && DefaultLeadSpacing > 0) yield return SpacingProperty;
+        if (IsPhysical && DefaultLeadSpacing > 0)
+        {
+            yield return SpacingProperty;
+            yield return OffsetProperty;
+        }
     }
 
     public override string GetProperty(string name) =>
-        name == SpacingProperty.Name ? LeadSpacing.ToString(System.Globalization.CultureInfo.InvariantCulture) : base.GetProperty(name);
+        name == SpacingProperty.Name ? LeadSpacing.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        : name == OffsetProperty.Name ? offset.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        : base.GetProperty(name);
 
     public override void SetProperty(string name, string value)
     {
         if (name == SpacingProperty.Name)
         {
             spacing = ParseInt(value, LeadSpacing, (int)SpacingProperty.Min, (int)SpacingProperty.Max);
+            LayOut();
+        }
+        else if (name == OffsetProperty.Name)
+        {
+            offset = ParseInt(value, offset, (int)OffsetProperty.Min, (int)OffsetProperty.Max);
             LayOut();
         }
         else

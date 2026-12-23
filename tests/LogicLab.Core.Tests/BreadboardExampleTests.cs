@@ -78,24 +78,25 @@ public class BreadboardExampleTests
         var resistor = c.Components.OfType<Resistor>().Single();
         var button = c.Components.OfType<TactileButton>().Single();
 
-        // (4.5 V − about 2 V) / 100 kΩ ≈ 25 µA: a faint glow, not "lit".
+        // (4.5 V − about 2 V) / 100 kΩ ≈ 25 µA: a faint glow.
         Assert.InRange(led.Current, 20e-6, 30e-6);
-        Assert.False(led.IsLit);
+        Assert.InRange(led.Brightness, 0.01, 0.1);
         Assert.Null(led.Warning);
 
         button.Interact(InteractionKind.Press, default);
         c.MarkDirty(button);
         Run(sim, 0.1);
+        // The kit's LED has 1 kΩ inside, so the press is safe: (4.5 V − about 2 V) / 1 kΩ ≈ 2.5 mA.
         Assert.True(led.IsLit);
-        Assert.True(led.Current > LightEmittingDiode.MaxCurrent);
-        Assert.NotNull(led.Warning);
+        Assert.InRange(led.Current, 0.002, 0.003);
+        Assert.Null(led.Warning);
         Assert.True(Math.Abs(resistor.Current) < led.Current / 1000,
             $"the pressed button should short out the resistor: {resistor.Current} A vs LED {led.Current} A");
 
         button.Interact(InteractionKind.Release, default);
         c.MarkDirty(button);
         Run(sim, 0.1);
-        Assert.False(led.IsLit);
+        Assert.InRange(led.Brightness, 0.01, 0.1);
         Assert.Null(led.Warning);
     }
 

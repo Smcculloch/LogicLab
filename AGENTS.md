@@ -111,7 +111,9 @@ project every `ElectricalPart` is `IsPhysical` and lays itself out at real size 
   multimeter) and for the boards: those connect by jumper wires only.
 - Connection is **by position**: `ElectricalNetwork.Build` joins each strip and each leg to the hole beneath it. Moving
   a part is not a topology change, so the network also rebuilds when the placement fingerprint changes
-  (`PlacementChanged`). It sets `PlugWarning` for two legs in one hole or a half-plugged part.
+  (`PlacementChanged`). It sets `PlugWarning` for two legs in one hole or a half-plugged part. To ask whether a
+  terminal is attached to anything, use `Pin.IsJoined` (set by the network: joined to another part's terminal by
+  wire or through a strip), not `Pin.IsConnected`, which only counts wires.
 - Jumper wires are ordinary terminal wires with a `Wire.Color` (`JumperColors`) and `Wire.Bends` (world points from
   `From` to `To`), saved as the link's `color` and `bends`. Bends are drawing only; they never affect connectivity.
   Anything that moves both ends of a jumper (dragging, nudging, pasting with an offset) must move its bends too.
@@ -160,7 +162,8 @@ Interactive parts override `IsInteractive` and `Interact` (return `true` only wh
 `Stamp` (plus `IsDynamic`/`BeginStep`/`Accept` if it depends on time), and expose `Readings` and `Warning` for the panel.
 Values such as resistance are `Text` properties parsed with `Units`. Register it under `PaletteGroup.Breadboard`, and add
 a `case` to `PartRenderer.Draw`. For breadboard projects, override `LayOut()` to place the terminals at real size
-(`LayOutTwoLeads` for two-lead parts, `DefaultLeadSpacing` to offer the "Spacing" property), override `PhysicalBody`,
+(`LayOutTwoLeads` for two-lead parts, `DefaultLeadSpacing` to offer the "Spacing" and "Offset" properties), override
+`PhysicalBody` (centred on `Height / 2`, since an offset makes the part taller),
 and `Legs` if legs and terminals differ, then add a `case` to `PhysicalRenderer.DrawPart`. Test it in
 `ElectronicsTests.cs` with the `Breadboard` helper against hand-calculated values (and in `BreadboardModeTests.cs` once
 plugged in; the test helper class is also called `Breadboard`, so alias the board type there). The chip program language lives in `Electronics/Programming`. A new statement or function needs the parser

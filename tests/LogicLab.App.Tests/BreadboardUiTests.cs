@@ -156,7 +156,7 @@ public class BreadboardUiTests
     }
 
     [AvaloniaFact]
-    public void KitFirstCircuitWarnsWhileTheButtonBypassesTheResistor()
+    public void KitFirstCircuitIsSafeBecauseTheKitLedHasAResistorInside()
     {
         var w = Ui.Open();
         w.OpenExample(ExampleCircuits.All.Single(e => e.Name == "Kit Exercise 1: First Circuit"));
@@ -170,9 +170,10 @@ public class BreadboardUiTests
         circuit.MarkDirty(button);
         Advance(w, 0.2);
         w.Click(w.At(led.Bounds.Center));
-        Assert.NotNull(led.Warning);
+        Assert.True(led.IsLit);
+        Assert.Null(led.Warning);
         var texts = w.Properties.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains(texts, t => t?.StartsWith("Too much current") == true);
+        Assert.Contains("Built-in resistor", texts);
         w.Snapshot("47-kit-first-circuit-pressed");
     }
 

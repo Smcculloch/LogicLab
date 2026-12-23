@@ -24,9 +24,20 @@ public abstract class DiodeBase : ElectricalPart
     /// <summary>n·Vt: how many volts the voltage must rise for the current to grow e-fold.</summary>
     protected abstract double Slope { get; }
 
+    /// <summary>A resistor inside the package, in series with the junction (0 for none).</summary>
+    protected virtual double SeriesResistance => 0;
+
     internal override void Stamp(Stamper s)
     {
         double vd = s.V(Anode) - s.V(Cathode);
+        if (SeriesResistance > 0)
+        {
+            // Junction and resistor in one package, with no node between them to solve for: work out the current
+            // for this voltage directly. Its slope is at most 1/R, so Newton needs no step limiting here.
+            var (current, conductance) = SeriesCurrent(vd);
+            s.Junction(Anode, Cathode, vd, current, conductance);
+            return;
+        }
         bool limited = false;
         vd = Junctions.Limit(vd, lastVd, Slope, Junctions.Critical(Saturation, Slope), ref limited);
         s.Limited |= limited;
@@ -36,7 +47,31 @@ public abstract class DiodeBase : ElectricalPart
     }
 
     internal override void Accept(double dt) =>
-        Current = Saturation * (Junctions.Exp(Across(Anode, Cathode) / Slope) - 1);
+        Current = SeriesResistance > 0
+            ? SeriesCurrent(Across(Anode, Cathode)).Current
+            : Saturation * (Junctions.Exp(Across(Anode, Cathode) / Slope) - 1);
+
+    /// <summary>
+    /// Current through junction + series resistor at total voltage <paramref name="v"/>, and its slope dI/dV.
+    /// Solves x + R·Is·(e^(x/n) − 1) = v for the junction voltage x by Newton's method, starting where all of v
+    /// would be across the resistor: the function is convex and rising, so it converges from there in a few steps.
+    /// </summary>
+    private (double Current, double Conductance) SeriesCurrent(double v)
+    {
+        double r = SeriesResistance, isat = Saturation, n = Slope;
+        double x = v > 0 ? Math.Min(v, n * Math.Log(v / (r * isat) + 1)) : v;
+        for (int i = 0; i < 60; i++)
+        {
+            double e = Junctions.Exp(x / n);
+            double f = x + r * isat * (e - 1) - v;
+            double step = f / (1 + r * isat * e / n);
+            x -= step;
+            if (Math.Abs(step) < 1e-12) break;
+        }
+        double ex = Junctions.Exp(x / n);
+        double gj = isat * ex / n;
+        return (isat * (ex - 1), gj / (1 + gj * r) + 1e-12);
+    }
 
     public override void Reset()
     {
@@ -86,7 +121,7 @@ public sealed class Diode : DiodeBase
         get
         {
             double length = Math.Clamp(LeadSpacing * Pitch - 4, 8, 18);
-            return new(Width / 2 - length / 2, 6.5, length, 7);
+            return new(Width / 2 - length / 2, Height / 2 - 3.5, length, 7);
         }
     }
 }
@@ -103,8 +138,27 @@ public sealed class LightEmittingDiode : DiodeBase
 
     private const double SlopeVolts = 0.08;
 
+    /// <summary>The resistor built into the kit's LEDs.</summary>
+    public const double KitResistance = 1000;
+
+    /// <summary>
+    /// Full brightness for an LED with a built-in resistor: such LEDs are high-efficiency types, made to be bright at
+    /// the 2–3 mA that 1 kΩ lets through from a 4.5 V battery.
+    /// </summary>
+    private const double KitFullBrightnessCurrent = 0.0025;
+
+    private const string NoResistor = "None";
+    private const string KitResistor = "1 kΩ";
+
     private static readonly PropertyDescriptor ColorProperty =
         new("Color", "Colour", PropertyKind.Choice) { Choices = LedColors.Names };
+
+    private static readonly PropertyDescriptor ResistorProperty =
+        new("Resistor", "Built-in resistor", PropertyKind.Choice)
+        {
+            Choices = [NoResistor, KitResistor],
+            Hint = "Some kit LEDs have a 1 kΩ resistor inside, so they can go straight onto a 4.5 V battery or a chip pin.",
+        };
 
     public LightEmittingDiode() : base("BB_LED")
     {
@@ -115,6 +169,11 @@ public sealed class LightEmittingDiode : DiodeBase
     }
 
     public string Color { get; set; } = "Red";
+
+    /// <summary>The resistor inside the package, in ohms: 0 for an ordinary LED, <see cref="KitResistance"/> for a kit LED.</summary>
+    public double BuiltInResistance { get; set; }
+
+    protected override double SeriesResistance => BuiltInResistance;
 
     // A 5 mm LED seen from above: a round dome two holes across, its legs one hole apart. The longer leg is the anode.
     protected override int DefaultLeadSpacing => 1;
@@ -132,7 +191,7 @@ public sealed class LightEmittingDiode : DiodeBase
         PlacePin(Cathode, 60, 20, PinSide.Right);
     }
 
-    protected override Rect2 PhysicalBody => new(Width / 2 - 10, 0, 20, 20);
+    protected override Rect2 PhysicalBody => new(Width / 2 - 10, Height / 2 - 10, 20, 20);
 
     /// <summary>0 (dark) to 1 (full), smoothed over time.</summary>
     public double Brightness { get; private set; }
@@ -158,7 +217,8 @@ public sealed class LightEmittingDiode : DiodeBase
     internal override void Accept(double dt)
     {
         base.Accept(dt);
-        double target = Current <= 0 ? 0 : Math.Pow(Math.Min(1, Current / FullBrightnessCurrent), 0.6);
+        double full = BuiltInResistance > 0 ? KitFullBrightnessCurrent : FullBrightnessCurrent;
+        double target = Current <= 0 ? 0 : Math.Pow(Math.Min(1, Current / full), 0.6);
         Brightness = dt > 0 ? Brightness + (target - Brightness) * (1 - Math.Exp(-dt / 0.015)) : target;
 
         double reverse = -Across(Anode, Cathode);
@@ -181,14 +241,20 @@ public sealed class LightEmittingDiode : DiodeBase
     {
         foreach (var p in base.GetProperties()) yield return p;
         yield return ColorProperty;
+        yield return ResistorProperty;
     }
 
-    public override string GetProperty(string name) =>
-        name == ColorProperty.Name ? Color : base.GetProperty(name);
+    public override string GetProperty(string name) => name switch
+    {
+        _ when name == ColorProperty.Name => Color,
+        _ when name == ResistorProperty.Name => BuiltInResistance > 0 ? KitResistor : NoResistor,
+        _ => base.GetProperty(name),
+    };
 
     public override void SetProperty(string name, string value)
     {
         if (name == ColorProperty.Name) Color = LedColors.Names.Contains(value) ? value : Color;
+        else if (name == ResistorProperty.Name) BuiltInResistance = value == KitResistor ? KitResistance : 0;
         else base.SetProperty(name, value);
     }
 }

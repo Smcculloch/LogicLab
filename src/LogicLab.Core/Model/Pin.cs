@@ -47,6 +47,12 @@ public sealed class Pin
     public IReadOnlyList<Wire> Wires => wires;
     public bool IsConnected => wires.Count > 0;
 
+    /// <summary>
+    /// For a terminal: joined to another part's terminal, by wires or through a breadboard's strip. Kept up to date by
+    /// the electrical network; false until a simulator has solved the circuit.
+    /// </summary>
+    public bool IsJoined { get; internal set; }
+
     public Point2 WorldPosition => Owner.LocalToWorld(LocalX, LocalY);
     public PinSide WorldSide => Owner.RotateSide(Side);
 

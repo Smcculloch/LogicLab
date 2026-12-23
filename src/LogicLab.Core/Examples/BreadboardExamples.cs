@@ -53,12 +53,12 @@ public static partial class ExampleCircuits
         var b = new Builder();
         b.Note(40, -140, "Kit exercise 1. The LED and the 100 kΩ resistor are in series, so only about 25 µA flows: the LED barely glows.\n" +
                          "Hold the button: it joins the LED's short leg straight to −, bypassing the resistor, and the LED lights fully.\n" +
-                         "With only the battery's own resistance to limit it, far more than an LED's 20 mA flows; the simulator warns, so keep presses short.", 12);
+                         "That is safe because the kit's LEDs have a 1 kΩ resistor built in: about 2.5 mA flows.", 12);
         b.Note(40, 380, "On the breadboard: red wire + → C23, blue D23–D14 → LED long leg (anode) A14. LED short leg A15 → 100 kΩ E15–Y15,\n" +
                         "and blue B15–B19 → button A19; the button's other side is in the X rail. X (blue to G23) and Y (blue J23–Y)\n" +
                         "are both joined to − (black wire → H23).", 11);
 
-        var led = b.At(Upright(new LightEmittingDiode { Color = "Green" }), 100, 40, "LED");
+        var led = b.At(Upright(KitLed("Green")), 100, 40, "LED");
         var resistor = b.At(Upright(new Resistor { Resistance = 100e3 }), 110, 160, "100 kΩ");
         var button = b.At(new TactileButton(), 220, 120);
         var battery = b.At(new Battery { Voltage = 4.5 }, 380, 60, "4.5 V");
@@ -72,15 +72,15 @@ public static partial class ExampleCircuits
     }
 
     /// <summary>
-    /// Kit exercise 1 with the LED protected: a 220 Ω resistor in the button's path (in place of the kit's B15–B19
-    /// wire) limits the current when the button bypasses the 100 kΩ.
+    /// Kit exercise 1 built with an ordinary LED, which has no resistor inside: a 220 Ω resistor in the button's path
+    /// (in place of the kit's B15–B19 wire) limits the current when the button bypasses the 100 kΩ.
     /// </summary>
     private static Circuit KitFirstCircuitFixed()
     {
         var b = new Builder();
-        b.Note(40, -140, "Kit exercise 1, fixed. At rest the LED still glows faintly through 100 kΩ (about 25 µA).\n" +
-                         "Hold the button: current now takes the path through 220 Ω instead of a bare wire,\n" +
-                         "so about (4.5 V − 2 V) / 220 Ω ≈ 11 mA flows: bright, and safely under an LED's 20 mA.", 12);
+        b.Note(40, -140, "Kit exercise 1 with an ordinary LED. The kit's LEDs have a 1 kΩ resistor inside; an ordinary one has none,\n" +
+                         "so a bare wire in the button's path would let far too much current through it. A 220 Ω resistor instead\n" +
+                         "gives about (4.5 V − 2 V) / 220 Ω ≈ 11 mA: bright, and safely under an LED's 20 mA.", 12);
         b.Note(40, 380, "On the breadboard: build exercise 1, then replace the blue wire B15–B19 with a 220 Ω resistor\n" +
                         "(red, red, brown). Anything from 220 Ω to 1 kΩ is safe: a bigger value gives a dimmer press.", 11);
 
@@ -260,19 +260,21 @@ public static partial class ExampleCircuits
         /// Adds a part and moves it so that its leg number <paramref name="leg"/> sits in <paramref name="hole"/>.
         /// <paramref name="rotation"/> is in quarter turns clockwise; <paramref name="spacing"/> bends the leads.
         /// </summary>
-        public T Plug<T>(T part, Breadboard board, string hole, int leg = 0, int rotation = 0, int spacing = 0, string label = "")
+        public T Plug<T>(T part, Breadboard board, string hole, int leg = 0, int rotation = 0, int spacing = 0, string label = "",
+            int offset = 0)
             where T : ElectricalPart
         {
             if (spacing > 0) part.SetProperty("Spacing", spacing.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (offset != 0) part.SetProperty("Offset", offset.ToString(System.Globalization.CultureInfo.InvariantCulture));
             part.Rotation = rotation;
             part.Label = label;
             Circuit.Add(part);
             var target = (board.Hole(hole) ?? throw new ArgumentException($"No hole {hole}.", nameof(hole))).WorldPosition;
             part.X = part.Y = 0;
             var at = part.Legs[leg].Local;
-            var offset = part.LocalToWorld(at.X, at.Y);
-            part.X = target.X - offset.X;
-            part.Y = target.Y - offset.Y;
+            var legAt = part.LocalToWorld(at.X, at.Y);
+            part.X = target.X - legAt.X;
+            part.Y = target.Y - legAt.Y;
             return part;
         }
 
@@ -295,25 +297,25 @@ public static partial class ExampleCircuits
     /// </summary>
     private static Circuit KitFirstCircuitOnBreadboard() => KitFirstCircuitOnBreadboard(fixedVersion: false);
 
-    /// <summary>The same, with a 220 Ω resistor in place of the B15–B19 jumper so a press cannot overload the LED.</summary>
+    /// <summary>The same with an ordinary LED, and a 220 Ω resistor in place of the B15–B19 jumper to protect it.</summary>
     private static Circuit KitFirstCircuitOnBreadboardFixed() => KitFirstCircuitOnBreadboard(fixedVersion: true);
 
     private static Circuit KitFirstCircuitOnBreadboard(bool fixedVersion)
     {
         var b = new Builder(CircuitStyle.Breadboard);
         b.Note(0, 200, fixedVersion
-            ? "Fixed: a 220 Ω resistor from B15 to B19 replaces the kit's\n" +
-              "blue jumper. Hold the button: about 11 mA flows now,\n" +
-              "not several amps. Hover a hole to see its strip."
+            ? "An ordinary LED has no resistor inside, so the kit's bare\n" +
+              "jumper would overload it. Here 220 Ω from B15 to B19\n" +
+              "takes its place: about 11 mA. Hover a hole to see its strip."
             : "Kit exercise 1, hole for hole. LED long leg (anode) in A14.\n" +
               "Hover a hole to see which holes its strip joins. Holding\n" +
-              "the button bypasses the 100 kΩ, so the LED gets far too\n" +
-              "much current. Kit Exercise 1 (Fixed) adds a resistor.", 11);
+              "the button bypasses the 100 kΩ; the kit's LEDs have 1 kΩ\n" +
+              "built in, so the press is safe (about 2.5 mA).", 11);
 
         var board = b.Board(BreadboardSize.Starter, 0, 0);
         Pin Hole(string name) => board.Hole(name)!;
 
-        b.Plug(new LightEmittingDiode { Color = "Green" }, board, "A14");
+        b.Plug(fixedVersion ? new LightEmittingDiode { Color = "Green" } : KitLed("Green"), board, "A14");
         b.Plug(new Resistor { Resistance = 100e3 }, board, "E15", rotation: 1, spacing: 9);
         b.Plug(new TactileButton(), board, "X19");
         if (fixedVersion) b.Plug(new Resistor { Resistance = 220 }, board, "B15", spacing: 4);
@@ -325,9 +327,118 @@ public static partial class ExampleCircuits
             new Point2(outside, Hole("D23").WorldPosition.Y), new Point2(outside, Hole("F23").WorldPosition.Y));
         b.Jumper(Hole("J23"), Hole("Y23"), "Blue");
 
-        var battery = b.At(new Battery { Voltage = 4.5 }, 310, 20);
-        b.Jumper(battery.Positive, Hole("C23"), "Red");
-        b.Jumper(battery.Negative, Hole("H23"), "Black");
+        KitBattery(b, board);
+        return b.Circuit;
+    }
+
+    // ---- The games kit's chip -------------------------------------------------------------------------
+    //
+    // From the second game on, the kit's HT46R47 sits across the channel with pin 1 in F8 (pins 1-9 in F8-F16,
+    // pins 10-18 in E16-E8), with the same parts around it every time. The real chip comes with all its games in ROM
+    // and the wiring picks one; here each example's chip runs a program that plays that game.
+
+    private static LightEmittingDiode KitLed(string color) =>
+        new() { Color = color, BuiltInResistance = LightEmittingDiode.KitResistance };
+
+    /// <summary>
+    /// The board, battery and chip that every kit game shares: both rails to −, + on column 23's top strip,
+    /// VDD (pin 12) to + and VSS (pin 9) to −, the oscillator resistor, the reset circuit, three 100 nF capacitors,
+    /// PB0 (pin 8) to −, and the game button from PB2 (pin 6) to the Y rail.
+    /// </summary>
+    /// <summary>
+    /// The kit's 3 × AA holder lying beside the board, turned a quarter counter-clockwise so its leads face the board,
+    /// with the lead order swapped so the red one comes out above the black one: + runs to C23 and − to H23 without
+    /// the leads crossing.
+    /// </summary>
+    private static Battery KitBattery(Builder b, Breadboard board)
+    {
+        var battery = new Battery { Voltage = 4.5, Rotation = 3 };
+        battery.SetProperty("Leads", "− +");
+        b.At(battery, board.X + board.Width + 50, board.Y + 45);
+        b.Jumper(battery.Positive, board.Hole("C23")!, "Red");
+        b.Jumper(battery.Negative, board.Hole("H23")!, "Black");
+        return battery;
+    }
+
+    private static (Breadboard Board, Ht46r47 Chip) KitGameBoard(Builder b, ExampleProgram program)
+    {
+        var board = b.Board(BreadboardSize.Starter, 0, 0);
+        Pin Hole(string name) => board.Hole(name)!;
+
+        var chip = b.Plug(new Ht46r47 { Program = program.Source }, board, "F8");
+
+        // The clock: 47 kΩ stands between the X rail (−) and OSC1's strip (pin 13), as the chip's RC oscillator wants
+        // its resistor from OSC1 to VSS, and a 100 nF disc lies across OSC1 and VDD (D13-D14).
+        b.Plug(new Resistor { Resistance = 47e3 }, board, "X13", rotation: 1, spacing: 2);
+        b.Plug(new Capacitor { Capacitance = 100e-9 }, board, "D13", spacing: 1);
+        // Two 100 nF capacitors lean from the X rail onto the strips of VDD (14) and RES (15): X15-A14 decouples the
+        // supply, X16-A15 holds RES low for a moment at power-on while 27 kΩ (C14-D15) pulls it up to VDD, so the
+        // program starts cleanly.
+        b.Plug(new Capacitor { Capacitance = 100e-9 }, board, "X15", rotation: 1, spacing: 2, offset: 1);
+        b.Plug(new Capacitor { Capacitance = 100e-9 }, board, "X16", rotation: 1, spacing: 2, offset: 1);
+        b.Plug(new Resistor { Resistance = 27e3 }, board, "C14", spacing: 1, offset: 1);
+
+        b.Jumper(Hole("B14"), Hole("B23"), "Blue");   // VDD to +
+        b.Jumper(Hole("C15"), Hole("C19"), "Blue");   // RES to column 19, where a reset button can go
+        b.Jumper(Hole("J15"), Hole("Y15"), "Blue");   // PB0 to −
+        b.Jumper(Hole("J16"), Hole("Y16"), "Blue");   // VSS to −
+
+        b.Plug(new TactileButton(), board, "J17");
+        b.Jumper(Hole("H13"), Hole("H17"), "Blue");   // PB2 to the button
+
+        // Both rails to −, as in every game: X bent round the board's edge to G23, and J23 to Y.
+        double outside = board.X + board.Width + 15;
+        b.Jumper(Hole("X23"), Hole("G23"), "Blue",
+            new Point2(outside, Hole("D23").WorldPosition.Y), new Point2(outside, Hole("F23").WorldPosition.Y));
+        b.Jumper(Hole("J23"), Hole("Y23"), "Blue");
+
+        KitBattery(b, board);
+        return (board, chip);
+    }
+
+    /// <summary>
+    /// Heads or tails: a green and a red LED in series across the battery, with PA0 (pin 4) driving the point between
+    /// them. They flicker until the button stops them on one colour.
+    /// </summary>
+    private static Circuit KitHeadsOrTails()
+    {
+        var b = new Builder(CircuitStyle.Breadboard);
+        var (board, _) = KitGameBoard(b, ExamplePrograms.HeadsOrTails);
+        Pin Hole(string name) => board.Hole(name)!;
+        b.Note(0, 200, "Heads or tails. Both LEDs flicker; hold the button and\n" +
+                       "one colour stays on: red or green, pure luck. The LEDs\n" +
+                       "are in series across the battery and PA0 (pin 4) switches\n" +
+                       "the point between them to + or −. Select the chip to\n" +
+                       "see the program that plays the game.", 11);
+
+        // Green: + side in G4, − side in G3 (to the Y rail). Red: + in I5, − in I4. Column 4 joins them, and PA0.
+        b.Plug(KitLed("Green"), board, "G4", rotation: 2);
+        b.Plug(KitLed("Red"), board, "I5", rotation: 2);
+        b.Jumper(Hole("J3"), Hole("Y3"), "Blue");
+        b.Jumper(Hole("H4"), Hole("H11"), "Blue");
+        // + to the red LED, along the top edge of the board and down across the channel.
+        double over = Hole("F5").WorldPosition.X + 5;
+        b.Jumper(Hole("A23"), Hole("F5"), "Blue",
+            new Point2(Hole("A23").WorldPosition.X, 20), new Point2(over, 20), new Point2(over, 90));
+        return b.Circuit;
+    }
+
+    /// <summary>
+    /// Slot machine with four LEDs on PA3-PA0 (pins 1-4), each from its pin's strip to the Y rail. They spin until
+    /// the button stops them; all four off wins.
+    /// </summary>
+    private static Circuit KitSlotMachine()
+    {
+        var b = new Builder(CircuitStyle.Breadboard);
+        var (board, _) = KitGameBoard(b, ExamplePrograms.SlotMachine);
+        b.Note(0, 200, "Slot machine. The four LEDs spin like reels, too fast to\n" +
+                       "follow. Hold the button to stop them: all four off (0000)\n" +
+                       "wins, one chance in 16. Each LED goes from a chip pin's\n" +
+                       "strip (J8-J11: PA3, PA2, PA1, PA0) to the Y rail.", 11);
+
+        string[] colors = ["Yellow", "Green", "Red", "Green"];
+        for (int i = 0; i < 4; i++)
+            b.Plug(KitLed(colors[i]), board, $"J{8 + i}", rotation: 1, spacing: 2);
         return b.Circuit;
     }
 }

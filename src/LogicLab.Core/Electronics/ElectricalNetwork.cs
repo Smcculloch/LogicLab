@@ -167,6 +167,14 @@ public sealed class ElectricalNetwork
 
         PlugIntoBreadboards(Union, index);
 
+        // A terminal is joined when its node holds another part's terminal, by wire or through a board's strip.
+        var partTerminals = new Dictionary<int, int>();
+        foreach (var t in terminals)
+            if (t.Owner is not Breadboard)
+                partTerminals[Find(index[t])] = partTerminals.GetValueOrDefault(Find(index[t])) + 1;
+        foreach (var t in terminals)
+            t.IsJoined = t.Owner is not Breadboard && partTerminals[Find(index[t])] > 1;
+
         // Islands: nodes connected through parts. Each island needs one reference node at 0 V.
         var island = (int[])parent.Clone();
         int FindIsland(int x)

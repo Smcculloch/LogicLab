@@ -153,23 +153,25 @@ public class BreadboardModeUiTests
     {
         var w = Ui.Open();
         OpenKit(w);
+        // The kit's holder lies turned a quarter counter-clockwise, its leads swapped so red (+) is above black (−).
         var battery = w.Circuit().Components.OfType<Battery>().Single();
-        w.Click(w.At(battery.Bounds.Center));
-        w.Key(Key.R, KeyModifiers.Shift); // a quarter turn counter-clockwise
         Assert.Equal(3, battery.Rotation);
-        Assert.True(battery.Positive.WorldPosition.Y > battery.Negative.WorldPosition.Y); // the leads cross
-
-        var leads = w.Properties.GetVisualDescendants().OfType<ComboBox>().Single(b => b.ItemsSource is IEnumerable<string> items && items.Contains("− +"));
-        leads.SelectedItem = "− +";
-        Ui.Pump();
         Assert.True(battery.LeadsSwapped);
         Assert.True(battery.Positive.WorldPosition.Y < battery.Negative.WorldPosition.Y);
         w.Canvas.FitToContent();
         w.Snapshot("57-battery-leads-swapped");
 
+        // Back to the usual order, the leads cross; undo swaps them again.
+        w.Click(w.At(battery.Bounds.Center));
+        var leads = w.Properties.GetVisualDescendants().OfType<ComboBox>().Single(b => b.ItemsSource is IEnumerable<string> items && items.Contains("+ −"));
+        leads.SelectedItem = "+ −";
+        Ui.Pump();
+        Assert.False(battery.LeadsSwapped);
+        Assert.True(battery.Positive.WorldPosition.Y > battery.Negative.WorldPosition.Y);
+
         w.Key(Key.Z, KeyModifiers.Control);
         Ui.Pump();
-        Assert.False(w.Circuit().Components.OfType<Battery>().Single().LeadsSwapped);
+        Assert.True(w.Circuit().Components.OfType<Battery>().Single().LeadsSwapped);
     }
 
     [AvaloniaFact]
@@ -249,5 +251,33 @@ public class BreadboardModeUiTests
         Ui.Pump();
         Assert.Contains(w.Circuit().Wires, x => x.Color == "Blue" && x.From.Name is "D14" or "D23");
         Assert.DoesNotContain(w.Circuit().Wires, x => x.Color == "Red" && x.From.Owner is Board && x.To.Owner is Board);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Kit Game: Heads or Tails", "60-kit-heads-or-tails")]
+    [InlineData("Kit Game: Slot Machine", "62-kit-slot-machine")]
+    public void KitGamesPlayInTheWindow(string example, string snapshot)
+    {
+        var w = Ui.Open();
+        OpenKit(w, example);
+        w.Canvas.FitToContent();
+        var circuit = w.Circuit();
+        var chip = circuit.Components.OfType<Ht46r47>().Single();
+        var button = circuit.Components.OfType<TactileButton>().Single();
+        Advance(w, 0.3);
+        Assert.All(circuit.Components.OfType<ElectricalPart>(), p => Assert.True(p.Warning is null, $"{p.TypeId}: {p.Warning}"));
+        w.Snapshot(snapshot);
+
+        // Hold the button: the LEDs stop flickering. Selecting the chip shows the game's program.
+        button.Interact(InteractionKind.Press, default);
+        circuit.MarkDirty(button);
+        Advance(w, 0.2);
+        Assert.All(circuit.Components.OfType<LightEmittingDiode>(), l => Assert.True(l.Brightness > 0.9 || l.Brightness < 0.05));
+        w.Click(w.At(chip.Bounds.Center));
+        var texts = w.Properties.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Assert.True(chip.Warning is null, chip.Warning);
+        Assert.Contains("PROGRAM", texts);
+        CloseUp(w, circuit.Components.OfType<Board>().Single());
+        w.Snapshot(snapshot + "-held");
     }
 }

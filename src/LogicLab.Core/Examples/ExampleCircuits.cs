@@ -38,15 +38,17 @@ public static partial class ExampleCircuits
         new("Accumulator", UsingChips, "A register and adder in a loop: each press adds the input to the total, like a tiny CPU.", Accumulator),
 
         new("LED and Resistor", Breadboard, "A battery lights two LEDs; the resistor sets how much current (and light) each gets.", LedAndResistor),
-        new("Kit Exercise 1: First Circuit", Breadboard, "The HT46R47 kit's first circuit: an LED glows faintly through 100 kΩ, and a button bypasses the resistor.", KitFirstCircuit),
-        new("Kit Exercise 1: Fixed", Breadboard, "Kit exercise 1 with a 220 Ω resistor in the button's path, so a press lights the LED brightly but safely.", KitFirstCircuitFixed),
+        new("Kit Exercise 1: First Circuit", Breadboard, "The HT46R47 kit's first circuit: an LED glows faintly through 100 kΩ, and a button bypasses the resistor (safe: kit LEDs have 1 kΩ built in).", KitFirstCircuit),
+        new("Kit Exercise 1: Fixed", Breadboard, "Kit exercise 1 with an ordinary LED, which has no resistor inside: 220 Ω in the button's path keeps a press safe.", KitFirstCircuitFixed),
         new("Transistor Switch", Breadboard, "A small base current through a push button switches a bigger LED current.", TransistorSwitch),
         new("Capacitor Fade-Out", Breadboard, "A capacitor keeps a transistor on for a few seconds after the switch opens, so the LED fades.", CapacitorFade),
         new("Two-Transistor Flasher", Breadboard, "The classic astable multivibrator: two transistors and two capacitors take turns lighting the LEDs.", Flasher),
         new("HT46R47 Light Chaser", Breadboard, "A programmed microcontroller runs eight LEDs; a select resistor on AN0 picks the pattern, like on a kit.", LightChaser),
 
-        new("Kit Exercise 1", BreadboardProjects, "The kit's first circuit, hole for hole on the kit's 270-hole breadboard: an LED, 100 kΩ, and a button that bypasses it.", KitFirstCircuitOnBreadboard),
-        new("Kit Exercise 1 (Fixed)", BreadboardProjects, "Kit exercise 1 on the breadboard with a 220 Ω resistor in place of the B15–B19 jumper, so a press is safe.", KitFirstCircuitOnBreadboardFixed),
+        new("Kit Exercise 1", BreadboardProjects, "The kit's first circuit, hole for hole on the kit's 270-hole breadboard: a kit LED, 100 kΩ, and a button that bypasses it.", KitFirstCircuitOnBreadboard),
+        new("Kit Exercise 1 (Fixed)", BreadboardProjects, "Kit exercise 1 with an ordinary LED: a 220 Ω resistor replaces the B15–B19 jumper, so a press is safe.", KitFirstCircuitOnBreadboardFixed),
+        new("Kit Game: Heads or Tails", BreadboardProjects, "The games kit's chip on the breadboard: a red and a green LED flicker until the button stops them on one colour.", KitHeadsOrTails),
+        new("Kit Game: Slot Machine", BreadboardProjects, "Four LEDs spin like slot-machine reels until the button stops them; all four off wins.", KitSlotMachine),
     ];
 
     private sealed partial class Builder

@@ -45,7 +45,7 @@ public sealed class Resistor : ElectricalPart
         get
         {
             double length = Math.Clamp(LeadSpacing * Pitch - 4, 8, 25);
-            return new(Width / 2 - length / 2, 5.5, length, 9);
+            return new(Width / 2 - length / 2, Height / 2 - 4.5, length, 9);
         }
     }
 
@@ -253,8 +253,8 @@ public sealed class Capacitor : ElectricalPart
     }
 
     protected override Rect2 PhysicalBody => IsElectrolytic
-        ? new(Width / 2 - 9.5, 0.5, 19, 19)
-        : new(Width / 2 - 6, 5, 12, 10);
+        ? new(Width / 2 - 9.5, Height / 2 - 9.5, 19, 19)
+        : new(Width / 2 - 6, Height / 2 - 5, 12, 10);
     public double Voltage => voltage;
     public double Current { get; private set; }
 

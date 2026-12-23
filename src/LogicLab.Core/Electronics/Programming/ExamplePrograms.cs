@@ -7,6 +7,53 @@ public static class ExamplePrograms
 {
     public static ExampleProgram Default => All[0];
 
+    /// <summary>
+    /// The advent calendar's "heads or tails" game. The kit's chip comes with its games already in ROM and the wiring
+    /// picks one; this program does what that game does, so the same board behaves the same here.
+    /// </summary>
+    public static ExampleProgram HeadsOrTails { get; } = new("Heads or tails (kit game)",
+        "A red and a green LED in series across the battery, PA0 between them. They flicker until the button on PB2 stops them on one colour.",
+        """
+        ' Heads or tails, as the games kit's chip plays it.
+        ' The red and the green LED are in series across the battery, and
+        ' PA0 (pin 4) is joined to the point between them. PA0 high lights
+        ' the green LED (the red one has no voltage left); PA0 low lights the
+        ' red one. Switching PA0 every 2 ms makes both flicker too fast to see.
+        ' Hold the button (PB2, pin 6, to VSS) and the flicker stops on
+        ' whichever colour was on: nobody can time that, so it is pure luck.
+        pullup PB2
+        low PA0
+        do
+          if PB2 = 1 then
+            toggle PA0
+          end if
+          wait 2
+        loop
+        """);
+
+    /// <summary>The advent calendar's slot machine with four LEDs, as <see cref="HeadsOrTails"/> describes.</summary>
+    public static ExampleProgram SlotMachine { get; } = new("Slot machine (kit game)",
+        "Four LEDs on PA0-PA3 spin like the reels of a slot machine. Hold the button on PB2 to stop them; all four off wins.",
+        """
+        ' Slot machine with four LEDs, as the games kit's chip plays it.
+        ' LEDs on PA3, PA2, PA1 and PA0 (pins 1-4), each to the minus rail.
+        ' A counter runs through 0-15 every 16 ms and PA shows it in binary,
+        ' so each LED blinks at its own speed, like the reels of a slot
+        ' machine, far too fast to follow.
+        ' Hold the button (PB2, pin 6, to VSS) to stop the reels. The aim is
+        ' to stop them with all four LEDs off (0000): one chance in 16.
+        pullup PB2
+        PA = 0
+        reels = 0
+        do
+          if PB2 = 1 then
+            reels = (reels + 1) & 15
+            PA = reels
+          end if
+          wait 1
+        loop
+        """);
+
     public static IReadOnlyList<ExampleProgram> All { get; } =
     [
         new("Light chaser (resistor picks the pattern)",
@@ -152,5 +199,8 @@ public static class ExamplePrograms
               next
             loop
             """),
+
+        HeadsOrTails,
+        SlotMachine,
     ];
 }

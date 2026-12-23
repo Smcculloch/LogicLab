@@ -19,7 +19,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   button, slide switch and voltmeter. These are real analogue parts, solved like SPICE (modified nodal
   analysis with Newton-Raphson). Wires are coloured by voltage, terminals show their voltage on hover,
   capacitors charge over time, and parts warn about mistakes such as an LED with no resistor, a short
-  circuit or a reversed supply. Select a part to see its voltages, currents and power.
+  circuit or a reversed supply. Select a part to see its voltages, currents and power. An LED can have a
+  *Built-in resistor* (1 kΩ), like the LEDs in many kits, so it can go straight onto a battery or a chip pin.
 - **HT46R47 microcontroller**: the Holtek 8-bit OTP chip in an 18-pin DIP, modelled on its datasheet:
   13 I/O pins with Schmitt-trigger inputs and pull-ups, a 4-channel A/D converter on PB0-PB3, PWM on PD0,
   RES pin, a six-level call stack and a 2.2-5.5 V supply. Unlike the real one-time-programmable chip, it
@@ -35,8 +36,11 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   trimmer pots, tactile buttons, slide switches and the HT46R47 as an 18-pin DIP across the centre channel.
   A leg in a hole connects to every hole in that strip, just like the metal clips underneath, so moving a part
   re-wires it. Hover a hole to see its strip; drag from hole to hole for a jumper wire in the colour
-  of your choice, and bend it to route it around parts or along the board's edge (battery leads come out red and black; turn the holder and set its *Lead order* so its
-  leads don't cross). Select a part to see which holes its legs are in.
+  of your choice, and bend it to route it around parts or along the board's edge. The battery holder sits
+  beside the board with red and black leads; turn it on its side and set its *Lead order* so the leads don't
+  cross. Resistors, capacitors, diodes and LEDs have a *Lead spacing* and a *Lead offset*, so their legs can
+  reach holes further apart or lean across to the next column, as bent leads do on a real build. Select a part
+  to see which holes its legs are in.
   Two legs in one hole, or a part only half plugged in, get a warning. Moving a board takes its parts along.
 - **Workspace**: drag parts in (or click a part, then click the workspace), drag between pins to wire,
   live green/grey signal colouring, curved or straight wires, feedback wires that route around parts,
@@ -44,8 +48,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **Displays**: wires always carry binary. The *Hex Display* is one digit with a built-in hex decoder
   (4 bits = 0-F). The *Number Display* shows 1-8 bits as decimal (optionally signed two's complement),
   hexadecimal or binary, doing internally what a binary-to-BCD converter and digit decoders do in hardware.
-- **Properties panel**: labels, gate input count (2-8), clock frequency, LED colour, DIP width,
-  plus live pin values for the selection.
+- **Properties panel**: labels, gate input count (2-8), clock frequency, LED colour and built-in resistor,
+  DIP width, lead spacing and offset, battery lead order, plus live pin values for the selection.
 - **Simulation**: event-driven with gate delay, so latches and feedback loops behave like hardware.
   Run/pause the clock, step one pulse, reset memory, speed multiplier, oscillation detection.
 - **Files**: circuits save to readable JSON (`.logic`), including switch positions and memory contents.
@@ -59,12 +63,19 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     2-to-1 multiplexer, 2-to-4 decoder
   - *Memory & Counting*: SR latch, 3-bit ripple counter
   - *Using Chips*: 4-bit adder, counter, ALU playground, accumulator (a tiny CPU datapath)
-  - *Breadboard Electronics*: LED and resistor, kit exercise 1 (the HT46R47 kit's first circuit: an LED,
-    a 100 kΩ resistor and a button that bypasses it) and a fixed version with 220 Ω in the button's path,
+  - *Breadboard Electronics*: LED and resistor, kit exercise 1 (the HT46R47 kit's first circuit: a kit LED
+    with 1 kΩ built in, a 100 kΩ resistor and a button that bypasses it) and a version with an ordinary LED,
+    which needs 220 Ω in the button's path,
     transistor switch, capacitor fade-out, two-transistor
     flasher, HT46R47 light chaser (a select resistor on AN0 picks the pattern, as on a kit)
   - *Breadboard Projects*: kit exercise 1 laid out hole for hole as in the kit, on its 270-hole board, and the
-    fixed version with a 220 Ω resistor in place of the B15-B19 jumper
+    ordinary-LED version with a 220 Ω resistor in place of the B15-B19 jumper; and two games from the
+    electronic games advent calendar, with the HT46R47 and its clock, reset and decoupling parts in the same
+    holes as on the kit: *Heads or Tails* (a red and a green LED flicker until the button stops them on one
+    colour) and *Slot Machine* (four LEDs spin like reels until the button stops them). The kit's chip comes
+    with its games built in; here the chip runs a ChipBASIC program that plays the same game (select the chip
+    to read it). In each, the 3 × AA holder lies on its side beside the board, its leads running straight to
+    the + and − rows
 
 ## Install
 

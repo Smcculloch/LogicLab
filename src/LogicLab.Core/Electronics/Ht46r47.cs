@@ -165,7 +165,7 @@ public sealed class Ht46r47 : Microcontroller
 
         // RES is active low with Schmitt thresholds. Left unconnected, LogicLab treats it as high (the real chip
         // needs it tied to VDD, usually through 100 kΩ with 0.1 µF to VSS so it starts cleanly).
-        if (Res.IsConnected)
+        if (Res.IsJoined)
         {
             double vr = Across(Res, Vss);
             bool wasReset = inReset;
@@ -313,7 +313,7 @@ public sealed class Ht46r47 : Microcontroller
                 {
                     9 => "Ground (−)",
                     12 => "Supply (+)",
-                    11 => Res.IsConnected ? (inReset ? "Reset (held low)" : "Reset (high: run)") : "Reset (not connected)",
+                    11 => Res.IsJoined ? (inReset ? "Reset (held low)" : "Reset (high: run)") : "Reset (not connected)",
                     13 or 14 => "Oscillator (4 MHz)",
                     _ => IoFunction(io),
                 };
