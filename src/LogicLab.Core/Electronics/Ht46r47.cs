@@ -73,6 +73,26 @@ public sealed class Ht46r47 : Microcontroller
         Program = ExamplePrograms.Default.Source;
     }
 
+    /// <summary>
+    /// The 18-pin DIP package as it sits across the breadboard's centre channel, notch to the left: pins 1-9 run left
+    /// to right along the front row and 10-18 right to left along the back row, the rows 0.3 inch (3 holes) apart.
+    /// </summary>
+    protected override void LayOut()
+    {
+        for (int n = 1; n <= 18; n++)
+        {
+            var pin = Terminals[n - 1];
+            bool first = n <= 9;
+            if (IsPhysical)
+                PlacePin(pin, Pitch * (first ? n : 19 - n), first ? 40 : 10, first ? PinSide.Bottom : PinSide.Top);
+            else
+                PlacePin(pin, first ? 0 : 160, 40 + 20 * (first ? n - 1 : 18 - n), first ? PinSide.Left : PinSide.Right);
+        }
+        (Width, Height) = IsPhysical ? (100.0, 50.0) : (160.0, 220.0);
+    }
+
+    protected override Rect2 PhysicalBody => new(4, 15, 92, 20);
+
     public Pin Vdd => Terminals[11];
     public override Pin Vss => Terminals[8];
     public Pin Res => Terminals[10];

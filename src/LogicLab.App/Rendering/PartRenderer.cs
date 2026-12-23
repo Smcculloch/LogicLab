@@ -274,7 +274,7 @@ internal static class PartRenderer
 
     // ---- Shared -----------------------------------------------------------------------------
 
-    private static void DrawWarningBadge(DrawingContext ctx, Component c, bool flip)
+    internal static void DrawWarningBadge(DrawingContext ctx, Component c, bool flip)
     {
         var center = new Point(c.Width - 2, -2);
         ctx.DrawGeometry(Paint.WarningBrush, Paint.ThinOutlinePen,

@@ -12,7 +12,12 @@ public sealed record ComponentInfo(
     PaletteGroup Group,
     string Category,
     string Description,
-    Func<Component> Create);
+    Func<Component> Create,
+    CircuitStyle? OnlyIn = null)
+{
+    /// <summary>Whether the part belongs in a project of this style (breadboards only in breadboard projects, and so on).</summary>
+    public bool IsAvailableIn(CircuitStyle style) => OnlyIn is null || OnlyIn == style;
+}
 
 /// <summary>Catalogue of every placeable component, in palette order.</summary>
 public static class ComponentRegistry
@@ -24,6 +29,7 @@ public static class ComponentRegistry
     public const string CategoryArithmetic = "Arithmetic";
     public const string CategoryRouting = "Selectors & Decoders";
     public const string CategoryMemory = "Memory & Sequential";
+    public const string CategoryBoards = "Breadboards";
     public const string CategoryPower = "Power";
     public const string CategoryPassive = "Resistors & Capacitors";
     public const string CategorySemiconductors = "LEDs, Diodes & Transistors";
@@ -50,10 +56,10 @@ public static class ComponentRegistry
         void Gate(GateKind kind, string name, string description) =>
             list.Add(new(Components.Gate.TypeIdFor(kind), name, PaletteGroup.Gates, CategoryGates, description, () => new Gate(kind)));
 
-        void Add(string category, PaletteGroup group, string name, string description, Func<Component> create)
+        void Add(string category, PaletteGroup group, string name, string description, Func<Component> create, CircuitStyle? onlyIn = null)
         {
             var sample = create();
-            list.Add(new(sample.TypeId, name, group, category, description, create));
+            list.Add(new(sample.TypeId, name, group, category, description, create, onlyIn));
         }
 
         Gate(GateKind.And, "AND", "Output is 1 only when every input is 1.");
@@ -107,9 +113,14 @@ public static class ComponentRegistry
         Add(CategoryMemory, c, "RAM 16x4", "16 words of 4 bits. Writes D to address A on the clock edge when WE = 1.", () => new Ram16x4());
 
         var bb = PaletteGroup.Breadboard;
-        Add(CategoryPower, bb, "Battery", "DC supply: + at the top, − at the bottom. Set the voltage (3 × AA = 4.5 V).", () => new Battery());
-        Add(CategoryPower, bb, "+V Rail", "Supply rail symbol. All +V rails are connected together: wire one to the battery's + and use the others to power parts.", () => new SupplyRail());
-        Add(CategoryPower, bb, "Ground", "The 0 V reference. Every terminal wired to a ground symbol is connected together.", () => new Ground());
+        var board = CircuitStyle.Breadboard;
+        Add(CategoryBoards, bb, "Starter Breadboard", "270 holes: 23 columns and one long rail along each edge (X and Y), like many starter kits. Each column of five holes is joined underneath.", () => new Breadboard(BreadboardSize.Starter), board);
+        Add(CategoryBoards, bb, "Half Breadboard", "400 holes: 30 columns, with a red (+) and a blue (−) rail along each edge.", () => new Breadboard(BreadboardSize.Half), board);
+        Add(CategoryBoards, bb, "Full Breadboard", "830 holes: 63 columns, with a red (+) and a blue (−) rail along each edge.", () => new Breadboard(BreadboardSize.Full), board);
+        Add(CategoryBoards, bb, "Mini Breadboard", "170 holes: 17 columns and no power rails.", () => new Breadboard(BreadboardSize.Mini), board);
+        Add(CategoryPower, bb, "Battery", "DC supply: + at the top, − at the bottom. Set the voltage (3 × AA = 4.5 V). On a breadboard it is a battery holder: wire its leads into the board.", () => new Battery());
+        Add(CategoryPower, bb, "+V Rail", "Supply rail symbol. All +V rails are connected together: wire one to the battery's + and use the others to power parts.", () => new SupplyRail(), CircuitStyle.Schematic);
+        Add(CategoryPower, bb, "Ground", "The 0 V reference. Every terminal wired to a ground symbol is connected together.", () => new Ground(), CircuitStyle.Schematic);
         Add(CategoryPassive, bb, "Resistor", "Limits current: V = I × R. Type values like 220, 4.7k or 10k; the colour bands follow.", () => new Resistor());
         Add(CategoryPassive, bb, "Potentiometer", "Variable resistor with a wiper (W) between A and B. Click its left or right half to turn it.", () => new Potentiometer());
         Add(CategoryPassive, bb, "Capacitor", "Stores charge. With a resistor it makes a delay (time ≈ R × C). Electrolytics (1 µF and up) have a + lead.", () => new Capacitor());

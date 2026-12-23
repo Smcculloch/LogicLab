@@ -19,6 +19,9 @@ public sealed class CircuitDocument
     public List<LinkDto>? Links { get; set; }
 
     public ViewDto? View { get; set; }
+
+    /// <summary>"breadboard" for a breadboard project; absent for a schematic, so older files read as schematics.</summary>
+    public string? Style { get; set; }
 }
 
 public sealed class ComponentDto
@@ -50,6 +53,12 @@ public sealed class LinkDto
     public int APin { get; set; }
     public Guid B { get; set; }
     public int BPin { get; set; }
+
+    /// <summary>Jumper wire colour, when one was chosen.</summary>
+    public string? Color { get; set; }
+
+    /// <summary>Where the jumper is bent, as [x, y] pairs from A to B; absent for a straight wire.</summary>
+    public List<double[]>? Bends { get; set; }
 }
 
 public sealed class ViewDto
@@ -66,6 +75,8 @@ public static class CircuitSerializer
 {
     public const string FileExtension = ".logic";
 
+    private const string BreadboardStyle = "breadboard";
+
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
@@ -76,7 +87,11 @@ public static class CircuitSerializer
     public static CircuitDocument ToDocument(Circuit circuit, IEnumerable<Component>? subset = null, ViewDto? view = null)
     {
         var included = (subset ?? circuit.Components).ToHashSet();
-        var doc = new CircuitDocument { View = view };
+        var doc = new CircuitDocument
+        {
+            View = view,
+            Style = circuit.Style == CircuitStyle.Breadboard ? BreadboardStyle : null,
+        };
 
         foreach (var c in circuit.Components.Where(included.Contains))
         {
@@ -102,7 +117,15 @@ public static class CircuitSerializer
             if (!included.Contains(w.From.Owner) || !included.Contains(w.To.Owner)) continue;
             if (w.IsElectrical)
             {
-                (doc.Links ??= []).Add(new LinkDto { A = w.From.Owner.Id, APin = w.From.Index, B = w.To.Owner.Id, BPin = w.To.Index });
+                (doc.Links ??= []).Add(new LinkDto
+                {
+                    A = w.From.Owner.Id,
+                    APin = w.From.Index,
+                    B = w.To.Owner.Id,
+                    BPin = w.To.Index,
+                    Color = w.Color,
+                    Bends = w.Bends.Count > 0 ? w.Bends.Select(p => new[] { p.X, p.Y }).ToList() : null,
+                });
                 continue;
             }
             doc.Wires.Add(new WireDto { From = w.From.Owner.Id, FromPin = w.From.Index, To = w.To.Owner.Id, ToPin = w.To.Index });
@@ -116,7 +139,7 @@ public static class CircuitSerializer
     /// </summary>
     public static LoadResult Load(CircuitDocument doc, Circuit? target = null, bool freshIds = false, Point2 offset = default)
     {
-        var circuit = target ?? new Circuit();
+        var circuit = target ?? new Circuit { Style = doc.Style == BreadboardStyle ? CircuitStyle.Breadboard : CircuitStyle.Schematic };
         var warnings = new List<string>();
         var added = new List<Component>();
         var map = new Dictionary<Guid, Component>();
@@ -131,6 +154,8 @@ public static class CircuitSerializer
             }
             var c = info.Create();
             c.Id = freshIds || map.ContainsKey(dto.Id) || circuit.Find(dto.Id) is not null ? Guid.NewGuid() : dto.Id;
+            // Take the circuit's shape first: a breadboard part has properties (lead spacing) a schematic one lacks.
+            c.ApplyStyle(circuit.Style);
             // Pin-count properties must apply before state, and before wires are attached.
             foreach (var p in c.GetProperties())
                 if (dto.Properties.TryGetValue(p.Name, out var value))
@@ -168,8 +193,11 @@ public static class CircuitSerializer
                 warnings.Add("Skipped a wire attached to a terminal that no longer exists.");
                 continue;
             }
-            if (Circuit.CanConnect(a.Terminals[l.APin], b.Terminals[l.BPin]))
-                circuit.Connect(a.Terminals[l.APin], b.Terminals[l.BPin]);
+            if (!Circuit.CanConnect(a.Terminals[l.APin], b.Terminals[l.BPin])) continue;
+            var link = circuit.Connect(a.Terminals[l.APin], b.Terminals[l.BPin]);
+            link.Color = l.Color;
+            // Bends move with the pasted parts, like the parts themselves.
+            link.Bends = (l.Bends ?? []).Where(p => p is { Length: 2 }).Select(p => new Point2(p[0] + offset.X, p[1] + offset.Y)).ToList();
         }
 
         return new LoadResult(circuit, doc.View, warnings, added);

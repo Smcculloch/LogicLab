@@ -15,6 +15,7 @@ public sealed class ComponentPreview : Control
 
     private Component? sample;
     private ComponentInfo? info;
+    private CircuitStyle style;
 
     public string? TypeId
     {
@@ -23,6 +24,19 @@ public sealed class ComponentPreview : Control
         {
             info = value is null ? null : ComponentRegistry.Find(value);
             sample = info?.Create();
+            if (sample is not null) Circuit.Shape(sample, style);
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>The kind of project the part is shown for: in a breadboard project, as the real part.</summary>
+    public CircuitStyle Style
+    {
+        get => style;
+        set
+        {
+            style = value;
+            if (sample is not null) Circuit.Shape(sample, style);
             InvalidateVisual();
         }
     }
@@ -36,7 +50,7 @@ public sealed class ComponentPreview : Control
             DrawChipIcon(ctx, chip.Title, chip.Inputs.Count, chip.Outputs.Count, size);
             return;
         }
-        if (sample is Microcontroller mcu)
+        if (sample is Microcontroller mcu && style == CircuitStyle.Schematic)
         {
             DrawChipIcon(ctx, info!.DisplayName, (mcu.Terminals.Count + 1) / 2, mcu.Terminals.Count / 2, size);
             return;
@@ -46,7 +60,8 @@ public sealed class ComponentPreview : Control
             DrawNoteIcon(ctx, size);
             return;
         }
-        double scale = Math.Min(1.1, Math.Min((size.Width - 6) / sample.Width, (size.Height - 6) / sample.Height));
+        // Real-size parts are small (a resistor is 0.6 inch long), so they may be enlarged more.
+        double scale = Math.Min(style == CircuitStyle.Breadboard ? 2.2 : 1.1, Math.Min((size.Width - 6) / sample.Width, (size.Height - 6) / sample.Height));
         var transform = Matrix.CreateTranslation(-sample.Width / 2, -sample.Height / 2)
                         * Matrix.CreateScale(scale, scale)
                         * Matrix.CreateTranslation(size.Width / 2, size.Height / 2);

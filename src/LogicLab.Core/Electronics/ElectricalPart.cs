@@ -6,19 +6,143 @@ namespace LogicLab.Core.Electronics;
 public readonly record struct Reading(string Name, string Value);
 
 /// <summary>
+/// One leg of a part drawn as the real thing: where it pokes into the breadboard (in the part's local frame), and the
+/// terminal it belongs to. A push button has four legs but two terminals; a leg with no terminal is a dummy pin.
+/// </summary>
+public readonly record struct Leg(Point2 Local, Pin? Terminal, string Name);
+
+/// <summary>
 /// Base for breadboard parts. They have electrical <see cref="Component.Terminals"/> instead of logic pins and take
 /// part in the circuit solve: each describes itself to the <see cref="Stamper"/> as conductances and current
 /// sources (its "stamp"), the network solves for every node voltage, then each part reads back its own currents.
+/// <para>
+/// In a breadboard project (<see cref="CircuitStyle.Breadboard"/>) a part is <see cref="IsPhysical"/>: it takes its
+/// real shape at real size (one breadboard hole, 0.1 inch, is 10 units) and its <see cref="Legs"/> plug into the holes
+/// they sit on.
+/// </para>
 /// </summary>
 public abstract class ElectricalPart : Component
 {
+    /// <summary>Distance between breadboard holes (0.1 inch) in world units; also the canvas snap.</summary>
+    public const double Pitch = 10;
+
+    private static readonly PropertyDescriptor SpacingProperty =
+        new("Spacing", "Lead spacing (holes)", PropertyKind.Integer)
+        {
+            Min = 1,
+            Max = 20,
+            Hint = "How many holes apart the two legs go. Bend the leads to reach further.",
+        };
+
+    private string? warning;
+    private int? spacing;
+
     protected ElectricalPart(string typeId) : base(typeId) { }
 
     /// <summary>Breadboard parts have no logic behaviour.</summary>
     public override void Evaluate() { }
 
-    /// <summary>Set when the part is used outside its ratings (too much current, short circuit, ...).</summary>
-    public string? Warning { get; protected set; }
+    /// <summary>Set when the part is used outside its ratings (too much current, short circuit, ...) or badly plugged in.</summary>
+    public string? Warning
+    {
+        get => PlugWarning ?? warning;
+        protected set => warning = value;
+    }
+
+    /// <summary>A problem with how the part sits in the breadboard, found when the network is built.</summary>
+    internal string? PlugWarning { get; set; }
+
+    // ---- Physical shape ---------------------------------------------------------------------
+
+    /// <summary>True in a breadboard project: drawn as the real part, with legs that plug into holes.</summary>
+    public bool IsPhysical { get; private set; }
+
+    /// <summary>True when the legs plug into breadboard holes (false for parts off the board, such as the battery).</summary>
+    public virtual bool PlugsIn => IsPhysical;
+
+    /// <summary>Default lead spacing in holes for a two-legged part with bendable leads, or 0 when it is fixed.</summary>
+    protected virtual int DefaultLeadSpacing => 0;
+
+    /// <summary>How many holes apart the legs are (two-legged parts with bendable leads).</summary>
+    public int LeadSpacing => spacing ?? DefaultLeadSpacing;
+
+    /// <summary>Where the legs go. By default one leg per terminal, at the terminal.</summary>
+    public virtual IReadOnlyList<Leg> Legs => Terminals.Select(t => new Leg(new(t.LocalX, t.LocalY), t, t.Name)).ToArray();
+
+    /// <summary>The solid body of the physical part in its local frame (clicks on it select the part).</summary>
+    protected virtual Rect2 PhysicalBody => new(0, 0, Width, Height);
+
+    /// <summary>The physical part's body in its local frame, for drawing.</summary>
+    public Rect2 Body => PhysicalBody;
+
+    internal override void ApplyStyle(CircuitStyle style)
+    {
+        bool physical = style == CircuitStyle.Breadboard;
+        if (physical == IsPhysical) return;
+        IsPhysical = physical;
+        PlugWarning = null;
+        LayOut();
+    }
+
+    /// <summary>Sets <see cref="Component.Width"/>, <see cref="Component.Height"/> and terminal positions for the current style.</summary>
+    protected virtual void LayOut() { }
+
+    /// <summary>
+    /// The usual shape of a part with two bendable leads lying flat on the board: legs <see cref="LeadSpacing"/>
+    /// holes apart along y = 10, with a hole's margin at each end for the body to overhang.
+    /// </summary>
+    protected void LayOutTwoLeads(double height = 2 * Pitch)
+    {
+        Width = (LeadSpacing + 2) * Pitch;
+        Height = height;
+        double y = Math.Round(height / 2 / Pitch) * Pitch;
+        PlacePin(Terminals[0], Pitch, y, PinSide.Left);
+        PlacePin(Terminals[1], Width - Pitch, y, PinSide.Right);
+    }
+
+    public override bool HitTest(Point2 local)
+    {
+        if (!IsPhysical || !PlugsIn) return true;
+        if (PhysicalBody.Inflate(1.5).Contains(local)) return true;
+        // The leads: from each leg to the nearest point of the body.
+        var body = PhysicalBody;
+        foreach (var leg in Legs)
+        {
+            var near = new Point2(Math.Clamp(leg.Local.X, body.X, body.Right), Math.Clamp(leg.Local.Y, body.Y, body.Bottom));
+            if (DistanceToSegment(local, leg.Local, near) < 3.5) return true;
+        }
+        return false;
+    }
+
+    private static double DistanceToSegment(Point2 p, Point2 a, Point2 b)
+    {
+        var ab = b - a;
+        double lengthSquared = ab.X * ab.X + ab.Y * ab.Y;
+        double t = lengthSquared == 0 ? 0 : Math.Clamp(((p.X - a.X) * ab.X + (p.Y - a.Y) * ab.Y) / lengthSquared, 0, 1);
+        return (p - (a + ab * t)).Length;
+    }
+
+    public override IEnumerable<PropertyDescriptor> GetProperties()
+    {
+        foreach (var p in base.GetProperties()) yield return p;
+        if (IsPhysical && DefaultLeadSpacing > 0) yield return SpacingProperty;
+    }
+
+    public override string GetProperty(string name) =>
+        name == SpacingProperty.Name ? LeadSpacing.ToString(System.Globalization.CultureInfo.InvariantCulture) : base.GetProperty(name);
+
+    public override void SetProperty(string name, string value)
+    {
+        if (name == SpacingProperty.Name)
+        {
+            spacing = ParseInt(value, LeadSpacing, (int)SpacingProperty.Min, (int)SpacingProperty.Max);
+            LayOut();
+        }
+        else
+        {
+            base.SetProperty(name, value);
+        }
+    }
 
     /// <summary>Live values for the properties panel, valid after the last solve.</summary>
     public virtual IEnumerable<Reading> Readings => [];

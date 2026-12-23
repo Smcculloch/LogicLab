@@ -23,6 +23,33 @@ public sealed class Resistor : ElectricalPart
 
     public double Current => Across(Terminals[0], Terminals[1]) / Resistance;
 
+    // A ¼ W resistor is 6.3 mm long: about 2.5 holes. Its leads bend down into holes 4 apart by default.
+    protected override int DefaultLeadSpacing => 4;
+
+    protected override void LayOut()
+    {
+        if (IsPhysical)
+        {
+            LayOutTwoLeads();
+            return;
+        }
+        Width = 80;
+        Height = 20;
+        PlacePin(Terminals[0], 0, 10, PinSide.Left);
+        PlacePin(Terminals[1], 80, 10, PinSide.Right);
+    }
+
+    /// <summary>The body lying on the board between the legs (shorter when the legs are close together).</summary>
+    protected override Rect2 PhysicalBody
+    {
+        get
+        {
+            double length = Math.Clamp(LeadSpacing * Pitch - 4, 8, 25);
+            return new(Width / 2 - length / 2, 5.5, length, 9);
+        }
+    }
+
+
     internal override void Stamp(Stamper s) => s.Conductance(Terminals[0], Terminals[1], 1 / Resistance);
 
     internal override void Accept(double dt)
@@ -106,6 +133,27 @@ public sealed class Potentiometer : ElectricalPart
     public int Position { get; set; } = 50;
     public override bool IsInteractive => true;
 
+    // A trimmer potentiometer: a square body with three legs in a row, A, W, B, along its front edge.
+    protected override void LayOut()
+    {
+        if (IsPhysical)
+        {
+            Width = 40;
+            Height = 40;
+            PlacePin(Terminals[0], 10, 30, PinSide.Bottom);
+            PlacePin(Terminals[1], 30, 30, PinSide.Bottom);
+            PlacePin(Terminals[2], 20, 30, PinSide.Bottom);
+            return;
+        }
+        Width = 80;
+        Height = 50;
+        PlacePin(Terminals[0], 0, 20, PinSide.Left);
+        PlacePin(Terminals[1], 80, 20, PinSide.Right);
+        PlacePin(Terminals[2], 40, 50, PinSide.Bottom);
+    }
+
+    protected override Rect2 PhysicalBody => new(4, 2, 32, 26);
+
     private (double Aw, double Wb) Halves()
     {
         double minimum = 1; // even turned fully, the wiper contact has a little resistance
@@ -187,6 +235,26 @@ public sealed class Capacitor : ElectricalPart
 
     public double Capacitance { get; set; } = 100e-6;
     public bool IsElectrolytic => Capacitance >= 1e-6;
+
+    // Seen from above: an electrolytic is a standing can, a ceramic a small disc; both have legs one hole apart.
+    protected override int DefaultLeadSpacing => 1;
+
+    protected override void LayOut()
+    {
+        if (IsPhysical)
+        {
+            LayOutTwoLeads();
+            return;
+        }
+        Width = 60;
+        Height = 40;
+        PlacePin(Terminals[0], 0, 20, PinSide.Left);
+        PlacePin(Terminals[1], 60, 20, PinSide.Right);
+    }
+
+    protected override Rect2 PhysicalBody => IsElectrolytic
+        ? new(Width / 2 - 9.5, 0.5, 19, 19)
+        : new(Width / 2 - 6, 5, 12, 10);
     public double Voltage => voltage;
     public double Current { get; private set; }
 

@@ -28,6 +28,16 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   it is running highlighted, its pins and its variables. Double-click it (or press *Edit program…*) to open
   the program editor, which checks your program as you type and includes example programs and a language
   reference. *Program chip* writes the program into the chip, and can be undone.
+- **Breadboard projects** (File > New Breadboard Project, Ctrl+Shift+N): lay a circuit out on real
+  solderless breadboards and build it hole for hole on the bench. Boards come in the classic sizes (mini 170,
+  starter 270, half 400 and full 830 holes, with power rails), and parts are drawn as the real thing at real
+  size (one hole = 0.1 inch): resistors with colour bands, 5 mm LEDs that glow, TO-92 transistors, capacitors,
+  trimmer pots, tactile buttons, slide switches and the HT46R47 as an 18-pin DIP across the centre channel.
+  A leg in a hole connects to every hole in that strip, just like the metal clips underneath, so moving a part
+  re-wires it. Hover a hole to see its strip; drag from hole to hole for a jumper wire in the colour
+  of your choice, and bend it to route it around parts or along the board's edge (battery leads come out red and black; turn the holder and set its *Lead order* so its
+  leads don't cross). Select a part to see which holes its legs are in.
+  Two legs in one hole, or a part only half plugged in, get a warning. Moving a board takes its parts along.
 - **Workspace**: drag parts in (or click a part, then click the workspace), drag between pins to wire,
   live green/grey signal colouring, curved or straight wires, feedback wires that route around parts,
   zoom, scrolling with scroll bars, box selection, copy/paste/duplicate, rotate, unlimited undo/redo.
@@ -53,6 +63,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     a 100 kΩ resistor and a button that bypasses it) and a fixed version with 220 Ω in the button's path,
     transistor switch, capacitor fade-out, two-transistor
     flasher, HT46R47 light chaser (a select resistor on AN0 picks the pattern, as on a kit)
+  - *Breadboard Projects*: kit exercise 1 laid out hole for hole as in the kit, on its 270-hole board, and the
+    fixed version with a 220 Ω resistor in place of the B15-B19 jumper
 
 ## Install
 
@@ -100,6 +112,7 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | --- | --- |
 | Place a part | Drag from the left panel, or click it then click the workspace (Shift+click places several) |
 | Wire | Drag from one pin to another. Breadboard terminals connect only to terminals, and take any number of wires |
+| Breadboard project | Ctrl+Shift+N. Drop parts onto a board (their legs plug into the holes); drag from hole to hole for a jumper; right-click a jumper (or select it) to change its colour; drag a selected jumper to bend it, drag a bend to move it, double-click a bend to remove it; hover a hole to see its strip |
 | Remove a wire | Drag its input end into empty space, or select it and press Del |
 | Operate | Click switches, DIP switches and buttons. Click the left or right half of a potentiometer to turn it |
 | Program a chip | Select the HT46R47 to see its program; double-click it to edit. In the editor, Ctrl+S programs the chip |
@@ -108,7 +121,7 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | Zoom | Ctrl+wheel or touchpad pinch |
 | Edit | Del delete, R rotate, Ctrl+C/X/V/D, Ctrl+Z/Y, arrows nudge the selection, F fit |
 | Simulation | F5 run/pause clock, F10 step one pulse, Ctrl+R reset |
-| Tabs | Ctrl+N new, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab switch, middle-click a tab to close it |
+| Tabs | Ctrl+N new, Ctrl+Shift+N new breadboard project, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab switch, middle-click a tab to close it |
 
 ## Project layout
 

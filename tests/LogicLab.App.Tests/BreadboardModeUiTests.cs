@@ -1,0 +1,253 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using LogicLab.App.Controls;
+using LogicLab.Core.Electronics;
+using LogicLab.Core.Examples;
+using LogicLab.Core.Model;
+using Board = LogicLab.Core.Electronics.Breadboard;
+
+namespace LogicLab.App.Tests;
+
+/// <summary>Breadboard projects: real-size parts plugged into breadboards.</summary>
+public class BreadboardModeUiTests
+{
+    private static Board NewProject(MainWindow w)
+    {
+        w.Key(Key.N, KeyModifiers.Control | KeyModifiers.Shift);
+        Ui.Pump();
+        Assert.Equal(CircuitStyle.Breadboard, w.Circuit().Style);
+        return Assert.Single(w.Circuit().Components.OfType<Board>());
+    }
+
+    private static void OpenKit(MainWindow w, string name = "Kit Exercise 1")
+    {
+        w.OpenExample(ExampleCircuits.All.Single(e => e.Name == name));
+        Ui.Pump();
+    }
+
+    private static void Advance(MainWindow w, double seconds)
+    {
+        for (double t = 0; t < seconds; t += 0.015) w.Canvas.Workspace.Simulator.Run(0.015);
+        w.Properties.RefreshLiveValues();
+        w.Canvas.InvalidateVisual();
+        Ui.Pump();
+    }
+
+    /// <summary>Zooms in on a board, for a detailed snapshot.</summary>
+    private static void CloseUp(MainWindow w, Board board, double zoom = 3)
+    {
+        var size = w.Canvas.Bounds.Size;
+        var center = board.Bounds.Center;
+        w.Canvas.SetView(new() { Zoom = zoom, PanX = size.Width / 2 - (center.X + 40) * zoom, PanY = size.Height / 2 - center.Y * zoom });
+        Ui.Pump();
+    }
+
+    [AvaloniaFact]
+    public void NewBreadboardProjectOffersOnlyBreadboardParts()
+    {
+        var w = Ui.Open();
+        var board = NewProject(w);
+        Assert.Equal(BreadboardSize.Half, board.Size);
+
+        var previews = w.Palette.GetVisualDescendants().OfType<ComponentPreview>().Select(p => p.TypeId).ToList();
+        Assert.Contains("BREADBOARD_830", previews);
+        Assert.Contains("RESISTOR", previews);
+        Assert.DoesNotContain("AND", previews);
+        Assert.DoesNotContain("GROUND", previews); // a real board has no ground symbol: wire to the battery
+        w.Snapshot("50-new-breadboard-project");
+
+        // A schematic tab gets its full palette back.
+        w.Key(Key.N, KeyModifiers.Control);
+        Ui.Pump();
+        Assert.Contains(w.Palette.GetVisualDescendants().OfType<ComponentPreview>(), p => p.TypeId == "AND");
+        Assert.DoesNotContain(w.Palette.GetVisualDescendants().OfType<ComponentPreview>(), p => p.TypeId == "BREADBOARD_830");
+    }
+
+    [AvaloniaFact]
+    public void PlacedPartsPlugIntoHolesAndJumpersJoinThem()
+    {
+        var w = Ui.Open();
+        var board = NewProject(w);
+
+        // Place a resistor with the pointer over A5: it is centred there, so its legs land in A3 and A7.
+        w.Click(w.Tile("RESISTOR").Center(w));
+        w.Click(w.At(board.Hole("A5")!.WorldPosition));
+        var resistor = Assert.Single(w.Circuit().Components.OfType<Resistor>());
+        Assert.True(resistor.IsPhysical);
+        Assert.Equal("A3", Board.FindHole(w.Circuit(), resistor.Terminals[0].WorldPosition)?.Name);
+        Assert.Equal("A7", Board.FindHole(w.Circuit(), resistor.Terminals[1].WorldPosition)?.Name);
+
+        // Dragging from a hole to another hole adds a jumper.
+        w.Drag(w.At(board.Hole("E7")!.WorldPosition), w.At(board.Hole("E15")!.WorldPosition));
+        var jumper = Assert.Single(w.Circuit().Wires);
+        Assert.Equal(JumperColors.Default, jumper.Color);
+        Assert.Equal(["E15", "E7"], new[] { jumper.From.Name, jumper.To.Name }.Order(StringComparer.Ordinal));
+
+        // Clicking the resistor selects it (not the hole under its leg) and lists its holes.
+        w.Click(w.At(resistor.Bounds.Center));
+        Assert.Same(resistor, Assert.Single(w.Canvas.Selection));
+        var texts = w.Properties.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("  in A3", texts);
+        Assert.Contains("  in A7", texts);
+        w.Snapshot("51-placed-resistor");
+    }
+
+    [AvaloniaFact]
+    public void MovingABoardTakesItsPartsAlong()
+    {
+        var w = Ui.Open();
+        OpenKit(w);
+        var board = w.Circuit().Components.OfType<Board>().Single();
+        var led = w.Circuit().Components.OfType<LightEmittingDiode>().Single();
+        var battery = w.Circuit().Components.OfType<Battery>().Single();
+        double ledX = led.X, boardX = board.X, batteryX = battery.X;
+
+        // Grab the board by its centre channel, where there are no holes.
+        var e = board.Hole("E3")!.WorldPosition;
+        var f = board.Hole("F3")!.WorldPosition;
+        var grab = new Point2(e.X, (e.Y + f.Y) / 2);
+        w.Drag(w.At(grab), w.At(new Point2(grab.X - 100, grab.Y)));
+
+        Assert.Equal(boardX - 100, board.X);
+        Assert.Equal(ledX - 100, led.X);
+        Assert.Equal(batteryX, battery.X); // off the board: its leads stretch
+        Assert.Equal("A14", Board.FindHole(w.Circuit(), led.Anode.WorldPosition)?.Name);
+        Assert.Null(led.Warning);
+    }
+
+    [AvaloniaFact]
+    public void KitExerciseOnTheBreadboardRunsInTheWindow()
+    {
+        var w = Ui.Open();
+        OpenKit(w, "Kit Exercise 1 (Fixed)");
+        w.Canvas.FitToContent();
+        var board = w.Circuit().Components.OfType<Board>().Single();
+        var button = w.Circuit().Components.OfType<TactileButton>().Single();
+        var led = w.Circuit().Components.OfType<LightEmittingDiode>().Single();
+        Advance(w, 0.1);
+        Assert.False(led.IsLit);
+
+        w.Snapshot("52-kit-on-breadboard");
+        // Hover a hole: its strip lights up (see the snapshot).
+        CloseUp(w, board);
+        w.MouseMove(w.At(board.Hole("H10")!.WorldPosition));
+        w.Snapshot("56-kit-strip-hover");
+        w.Canvas.FitToContent();
+        Ui.Pump();
+
+        w.MouseDown(w.At(button.Bounds.Center), MouseButton.Left);
+        Advance(w, 0.1);
+        Assert.True(led.IsLit);
+        Assert.InRange(led.Current, 0.008, 0.013);
+        w.Snapshot("53-kit-on-breadboard-pressed");
+        CloseUp(w, board);
+        w.Snapshot("55-kit-close-up");
+        w.MouseUp(w.At(button.Bounds.Center), MouseButton.Left);
+    }
+
+    [AvaloniaFact]
+    public void TurnedBatteryHolderCanSwapItsLeads()
+    {
+        var w = Ui.Open();
+        OpenKit(w);
+        var battery = w.Circuit().Components.OfType<Battery>().Single();
+        w.Click(w.At(battery.Bounds.Center));
+        w.Key(Key.R, KeyModifiers.Shift); // a quarter turn counter-clockwise
+        Assert.Equal(3, battery.Rotation);
+        Assert.True(battery.Positive.WorldPosition.Y > battery.Negative.WorldPosition.Y); // the leads cross
+
+        var leads = w.Properties.GetVisualDescendants().OfType<ComboBox>().Single(b => b.ItemsSource is IEnumerable<string> items && items.Contains("− +"));
+        leads.SelectedItem = "− +";
+        Ui.Pump();
+        Assert.True(battery.LeadsSwapped);
+        Assert.True(battery.Positive.WorldPosition.Y < battery.Negative.WorldPosition.Y);
+        w.Canvas.FitToContent();
+        w.Snapshot("57-battery-leads-swapped");
+
+        w.Key(Key.Z, KeyModifiers.Control);
+        Ui.Pump();
+        Assert.False(w.Circuit().Components.OfType<Battery>().Single().LeadsSwapped);
+    }
+
+    [AvaloniaFact]
+    public void JumpersBendWithTheMouse()
+    {
+        var w = Ui.Open();
+        OpenKit(w);
+        var board = w.Circuit().Components.OfType<Board>().Single();
+        var bent = w.Circuit().Wires.Single(x => x.Bends.Count == 2);
+        var jumper = w.Circuit().Wires.Single(x => x.From.Name is "D14" or "D23" && x.To.Name is "D14" or "D23");
+        Assert.Empty(jumper.Bends);
+
+        // Select the straight D14–D23 jumper, then drag its middle down: that adds a bend.
+        var middle = board.Hole("D18")!.WorldPosition;
+        var on = new Point2(middle.X + 5, middle.Y);
+        w.Click(w.At(on));
+        Assert.Same(jumper, w.Canvas.SelectedWire);
+        w.Drag(w.At(on), w.At(new Point2(on.X, on.Y + 30)));
+        Assert.Equal([new Point2(on.X, on.Y + 30)], jumper.Bends);
+        Assert.Equal(["D14", "D23"], new[] { jumper.From.Name, jumper.To.Name }.Order(StringComparer.Ordinal)); // still joins the same holes
+
+        // Drag the bend somewhere else.
+        w.Drag(w.At(jumper.Bends[0]), w.At(new Point2(on.X, on.Y - 25)));
+        Assert.Equal([new Point2(on.X, on.Y - 25)], jumper.Bends);
+        w.Snapshot("58-bent-jumper");
+
+        // Clicking the wire alone adds nothing.
+        var elsewhere = board.Hole("D15")!.WorldPosition;
+        w.Click(w.At(new Point2(elsewhere.X + 2, elsewhere.Y - 2)));
+        Assert.Single(jumper.Bends);
+
+        // Double-click the bend to remove it; undo brings it back.
+        // Both clicks go in back to back, without pumping in between, so a slow test run cannot turn them into two
+        // single clicks.
+        var bend = w.At(jumper.Bends[0]);
+        w.MouseMove(bend);
+        w.MouseDown(bend, MouseButton.Left);
+        w.MouseUp(bend, MouseButton.Left);
+        w.MouseDown(bend, MouseButton.Left);
+        w.MouseUp(bend, MouseButton.Left);
+        Ui.Pump();
+        Assert.Empty(jumper.Bends);
+        w.Key(Key.Z, KeyModifiers.Control);
+        Ui.Pump();
+        Assert.Contains(w.Circuit().Wires, x => x.Bends.Count == 1);
+
+        // Moving the board takes the kit's bent wire with it, shape and all.
+        board = w.Circuit().Components.OfType<Board>().Single();
+        bent = w.Circuit().Wires.Single(x => x.Bends.Count == 2);
+        var before = bent.Bends.ToList();
+        var e = board.Hole("E3")!.WorldPosition;
+        var grab = new Point2(e.X, e.Y + 15);
+        w.Drag(w.At(grab), w.At(new Point2(grab.X, grab.Y + 40)));
+        Assert.Equal(before.Select(p => new Point2(p.X, p.Y + 40)), bent.Bends);
+    }
+
+    [AvaloniaFact]
+    public void JumperColourCanBeChangedAndUndone()
+    {
+        var w = Ui.Open();
+        OpenKit(w);
+        var board = w.Circuit().Components.OfType<Board>().Single();
+        var jumper = w.Circuit().Wires.Single(x => x.From.Name is "D14" or "D23" && x.To.Name is "D14" or "D23");
+        Assert.Equal("Blue", jumper.Color);
+
+        // D18 is on the jumper, between its ends.
+        var on = board.Hole("D18")!.WorldPosition;
+        w.Click(w.At(new Point2(on.X + 5, on.Y)));
+        Assert.Same(jumper, w.Canvas.SelectedWire);
+
+        var red = w.Properties.GetVisualDescendants().OfType<Button>().Single(b => ToolTip.GetTip(b) as string == "Red");
+        w.Click(red.Center(w));
+        Assert.Equal("Red", jumper.Color);
+        w.Snapshot("54-jumper-colour");
+
+        w.Key(Key.Z, KeyModifiers.Control);
+        Ui.Pump();
+        Assert.Contains(w.Circuit().Wires, x => x.Color == "Blue" && x.From.Name is "D14" or "D23");
+        Assert.DoesNotContain(w.Circuit().Wires, x => x.Color == "Red" && x.From.Owner is Board && x.To.Owner is Board);
+    }
+}

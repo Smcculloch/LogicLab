@@ -244,3 +244,90 @@ public static partial class ExampleCircuits
         return b.Circuit;
     }
 }
+
+// ---- Breadboard projects ----------------------------------------------------------------------------
+//
+// Real-size layouts: parts plug into holes named like the board's own printing ("A14": row A, column 14), so a
+// project can be copied hole for hole onto a real breadboard.
+
+public static partial class ExampleCircuits
+{
+    private sealed partial class Builder
+    {
+        public Breadboard Board(BreadboardSize size, double x, double y) => At(new Breadboard(size), x, y);
+
+        /// <summary>
+        /// Adds a part and moves it so that its leg number <paramref name="leg"/> sits in <paramref name="hole"/>.
+        /// <paramref name="rotation"/> is in quarter turns clockwise; <paramref name="spacing"/> bends the leads.
+        /// </summary>
+        public T Plug<T>(T part, Breadboard board, string hole, int leg = 0, int rotation = 0, int spacing = 0, string label = "")
+            where T : ElectricalPart
+        {
+            if (spacing > 0) part.SetProperty("Spacing", spacing.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            part.Rotation = rotation;
+            part.Label = label;
+            Circuit.Add(part);
+            var target = (board.Hole(hole) ?? throw new ArgumentException($"No hole {hole}.", nameof(hole))).WorldPosition;
+            part.X = part.Y = 0;
+            var at = part.Legs[leg].Local;
+            var offset = part.LocalToWorld(at.X, at.Y);
+            part.X = target.X - offset.X;
+            part.Y = target.Y - offset.Y;
+            return part;
+        }
+
+        /// <summary>
+        /// A jumper wire between two holes (or a hole and an off-board terminal), bent at <paramref name="bends"/>
+        /// (world points, in order from <paramref name="a"/>).
+        /// </summary>
+        public Wire Jumper(Pin a, Pin b, string color, params Point2[] bends)
+        {
+            var wire = Circuit.Connect(a, b);
+            wire.Color = color;
+            wire.Bends = bends;
+            return wire;
+        }
+    }
+
+    /// <summary>
+    /// Kit exercise 1 exactly as the kit's diagram places it on its 270-hole board. Holes: rows A–E and F–J, with
+    /// the long rails X (top) and Y (bottom).
+    /// </summary>
+    private static Circuit KitFirstCircuitOnBreadboard() => KitFirstCircuitOnBreadboard(fixedVersion: false);
+
+    /// <summary>The same, with a 220 Ω resistor in place of the B15–B19 jumper so a press cannot overload the LED.</summary>
+    private static Circuit KitFirstCircuitOnBreadboardFixed() => KitFirstCircuitOnBreadboard(fixedVersion: true);
+
+    private static Circuit KitFirstCircuitOnBreadboard(bool fixedVersion)
+    {
+        var b = new Builder(CircuitStyle.Breadboard);
+        b.Note(0, 200, fixedVersion
+            ? "Fixed: a 220 Ω resistor from B15 to B19 replaces the kit's\n" +
+              "blue jumper. Hold the button: about 11 mA flows now,\n" +
+              "not several amps. Hover a hole to see its strip."
+            : "Kit exercise 1, hole for hole. LED long leg (anode) in A14.\n" +
+              "Hover a hole to see which holes its strip joins. Holding\n" +
+              "the button bypasses the 100 kΩ, so the LED gets far too\n" +
+              "much current. Kit Exercise 1 (Fixed) adds a resistor.", 11);
+
+        var board = b.Board(BreadboardSize.Starter, 0, 0);
+        Pin Hole(string name) => board.Hole(name)!;
+
+        b.Plug(new LightEmittingDiode { Color = "Green" }, board, "A14");
+        b.Plug(new Resistor { Resistance = 100e3 }, board, "E15", rotation: 1, spacing: 9);
+        b.Plug(new TactileButton(), board, "X19");
+        if (fixedVersion) b.Plug(new Resistor { Resistance = 220 }, board, "B15", spacing: 4);
+        else b.Jumper(Hole("B15"), Hole("B19"), "Blue");
+        b.Jumper(Hole("D14"), Hole("D23"), "Blue");
+        // As in the kit's diagram, this one is bent to run outside the board's edge, clear of the holes in column 23.
+        double outside = board.X + board.Width + 15;
+        b.Jumper(Hole("X23"), Hole("G23"), "Blue",
+            new Point2(outside, Hole("D23").WorldPosition.Y), new Point2(outside, Hole("F23").WorldPosition.Y));
+        b.Jumper(Hole("J23"), Hole("Y23"), "Blue");
+
+        var battery = b.At(new Battery { Voltage = 4.5 }, 310, 20);
+        b.Jumper(battery.Positive, Hole("C23"), "Red");
+        b.Jumper(battery.Negative, Hole("H23"), "Black");
+        return b.Circuit;
+    }
+}

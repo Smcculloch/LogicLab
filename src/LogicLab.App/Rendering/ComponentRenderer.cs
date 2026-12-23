@@ -61,13 +61,22 @@ public static class ComponentRenderer
                 case SevenSegmentDisplay s: DrawSevenSegment(ctx, s, settings); break;
                 case Note n: DrawNote(ctx, n, flip); break;
                 case Chip chip: DrawChip(ctx, chip, settings, flip); break;
+                case Breadboard board: PhysicalRenderer.DrawBoard(ctx, board, flip); break;
+                case ElectricalPart { IsPhysical: true } part: PhysicalRenderer.DrawPart(ctx, part, settings, flip); break;
                 case ElectricalPart part: PartRenderer.Draw(ctx, part, settings, flip); break;
             }
             DrawPins(ctx, c);
-            if (c.Terminals.Count > 0) PartRenderer.DrawTerminals(ctx, c, settings);
+            // Parts on a breadboard show their legs instead; off-board ones (the battery) keep their wire ends.
+            if (c.Terminals.Count > 0 && c is not Breadboard && c is not ElectricalPart { IsPhysical: true, PlugsIn: true })
+                PartRenderer.DrawTerminals(ctx, c, settings);
         }
 
-        if (!string.IsNullOrWhiteSpace(c.Label) && c is not Note)
+        if (!string.IsNullOrWhiteSpace(c.Label) && c is ElectricalPart { IsPhysical: true, PlugsIn: true })
+        {
+            // Small, above the part, clear of the holes around it.
+            TextCache.Draw(ctx, c.Label, new Point(c.Bounds.Center.X, c.Bounds.Y - 5), 8, Paint.TextBrush, weight: FontWeight.SemiBold);
+        }
+        else if (!string.IsNullOrWhiteSpace(c.Label) && c is not Note)
         {
             var b = c.Bounds;
             // A breadboard part with a lead coming out of its top gets its label at the side, clear of the wire.

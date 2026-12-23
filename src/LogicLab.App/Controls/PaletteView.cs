@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using LogicLab.App.Rendering;
 using LogicLab.Core.Components;
+using LogicLab.Core.Model;
 
 namespace LogicLab.App.Controls;
 
@@ -18,7 +19,9 @@ public sealed class PaletteView : UserControl
     private readonly StackPanel sections = new() { Spacing = 16, Margin = new Thickness(10, 6, 10, 18) };
     private readonly TextBox search;
     private readonly ToggleButton gatesTab, chipsTab, breadboardTab;
+    private readonly Border tabStrip;
     private PaletteGroup group = PaletteGroup.Gates;
+    private CircuitStyle style;
 
     private string? pressedType;
     private Point pressPoint;
@@ -57,7 +60,7 @@ public sealed class PaletteView : UserControl
             Margin = new Thickness(12, 12, 12, 6),
             Children =
             {
-                new Border { Classes = { "segment" }, Child = tabs },
+                (tabStrip = new Border { Classes = { "segment" }, Child = tabs }),
                 search,
             },
         };
@@ -90,6 +93,22 @@ public sealed class PaletteView : UserControl
         return tab;
     }
 
+    /// <summary>
+    /// The kind of project being edited. A breadboard project takes only breadboard parts, shown as the real thing,
+    /// so the Gates and Chips menus are hidden there.
+    /// </summary>
+    public CircuitStyle Style
+    {
+        get => style;
+        set
+        {
+            if (style == value) return;
+            style = value;
+            tabStrip.IsVisible = style == CircuitStyle.Schematic;
+            Rebuild();
+        }
+    }
+
     /// <summary>Shows one of the sidebar menus.</summary>
     public void SelectGroup(PaletteGroup target)
     {
@@ -106,11 +125,14 @@ public sealed class PaletteView : UserControl
         string query = search.Text?.Trim() ?? "";
         bool searching = query.Length > 0;
 
-        var matches = ComponentRegistry.All.Where(i => searching
-            ? i.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
-              || i.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
-              || i.Category.Contains(query, StringComparison.OrdinalIgnoreCase)
-            : i.Group == group);
+        bool breadboard = style == CircuitStyle.Breadboard;
+        var shown = breadboard ? PaletteGroup.Breadboard : group;
+        var matches = ComponentRegistry.All.Where(i => i.IsAvailableIn(style) && (!breadboard || i.Group == PaletteGroup.Breadboard)
+            && (searching
+                ? i.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                  || i.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
+                  || i.Category.Contains(query, StringComparison.OrdinalIgnoreCase)
+                : i.Group == shown));
 
         foreach (var category in matches.GroupBy(i => (i.Group, i.Category)))
         {
@@ -126,7 +148,7 @@ public sealed class PaletteView : UserControl
                     new TextBlock
                     {
                         Classes = { "section" },
-                        Text = (searching ? $"{category.Key.Group} · {category.Key.Category}" : category.Key.Category).ToUpperInvariant(),
+                        Text = (searching && !breadboard ? $"{category.Key.Group} · {category.Key.Category}" : category.Key.Category).ToUpperInvariant(),
                     },
                 },
             };
@@ -149,7 +171,7 @@ public sealed class PaletteView : UserControl
                 Spacing = 4,
                 Children =
                 {
-                    new ComponentPreview { TypeId = info.TypeId, Height = 54 },
+                    new ComponentPreview { Style = style, TypeId = info.TypeId, Height = 54 },
                     new TextBlock { Text = info.DisplayName },
                 },
             },

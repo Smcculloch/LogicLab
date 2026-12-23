@@ -1,5 +1,12 @@
 namespace LogicLab.Core.Model;
 
+/// <summary>
+/// How a circuit is drawn. A <see cref="Schematic"/> uses symbols joined by wires. A <see cref="Breadboard"/> project
+/// shows parts as they really look, at real size: their legs plug into breadboard holes, and the board's metal strips
+/// join them, so it can be copied hole for hole onto a real board.
+/// </summary>
+public enum CircuitStyle { Schematic, Breadboard }
+
 /// <summary>A set of components and the wires between them. Tracks which components need re-evaluation.</summary>
 public sealed class Circuit
 {
@@ -8,6 +15,7 @@ public sealed class Circuit
     private readonly List<Component> dirtyOrder = [];
     private readonly HashSet<Component> dirtySet = [];
     private bool electricalDirty;
+    private CircuitStyle style;
 
     public IReadOnlyList<Component> Components => components;
     public IReadOnlyList<Wire> Wires => wires;
@@ -15,10 +23,31 @@ public sealed class Circuit
     /// <summary>Changes whenever components or wires are added or removed, or pins are rebuilt.</summary>
     public long TopologyVersion { get; private set; }
 
+    /// <summary>Schematic or breadboard; every component takes the shape that goes with it.</summary>
+    public CircuitStyle Style
+    {
+        get => style;
+        set
+        {
+            if (value == style) return;
+            style = value;
+            foreach (var c in components) c.ApplyStyle(value);
+            TopologyVersion++;
+            electricalDirty = true;
+        }
+    }
+
+    /// <summary>
+    /// Gives a component that is not in a circuit the shape it has in circuits of <paramref name="style"/>
+    /// (for previews: the palette and the placement ghost).
+    /// </summary>
+    public static void Shape(Component component, CircuitStyle style) => component.ApplyStyle(style);
+
     public T Add<T>(T component) where T : Component
     {
         if (components.Contains(component))
             throw new InvalidOperationException("Component already in circuit.");
+        component.ApplyStyle(style);
         components.Add(component);
         TopologyVersion++;
         MarkDirty(component);
@@ -112,17 +141,21 @@ public sealed class Circuit
     public void SetProperty(Component component, string name, string value)
     {
         var attached = component.Pins.SelectMany(p => p.wires).Distinct().ToList();
-        var links = attached.Select(w => (Electrical: w.IsElectrical, From: w.From.Owner, FromIndex: w.From.Index, To: w.To.Owner, ToIndex: w.To.Index)).ToList();
+        var links = attached.Select(w => (Electrical: w.IsElectrical, From: w.From.Owner, FromIndex: w.From.Index, To: w.To.Owner, ToIndex: w.To.Index, w.Color, w.Bends)).ToList();
         foreach (var wire in attached) Disconnect(wire);
 
         component.SetProperty(name, value);
 
-        foreach (var (electrical, from, fromIndex, to, toIndex) in links)
+        foreach (var (electrical, from, fromIndex, to, toIndex, color, bends) in links)
         {
             if (electrical)
             {
                 if (fromIndex < from.Terminals.Count && toIndex < to.Terminals.Count)
-                    Connect(from.Terminals[fromIndex], to.Terminals[toIndex]);
+                {
+                    var wire = Connect(from.Terminals[fromIndex], to.Terminals[toIndex]);
+                    wire.Color = color;
+                    wire.Bends = bends;
+                }
             }
             else if (fromIndex < from.Outputs.Count && toIndex < to.Inputs.Count)
             {

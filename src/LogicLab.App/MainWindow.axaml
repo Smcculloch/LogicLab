@@ -11,6 +11,7 @@
     <Menu DockPanel.Dock="Top" Classes="main">
       <MenuItem Header="_File">
         <MenuItem Header="_New" InputGesture="Ctrl+N" Click="OnNew" />
+        <MenuItem Header="New _Breadboard Project" InputGesture="Ctrl+Shift+N" Click="OnNewBreadboard" />
         <MenuItem Header="_Open…" InputGesture="Ctrl+O" Click="OnOpen" />
         <MenuItem Header="Open _Recent" x:Name="RecentMenu" />
         <MenuItem Header="Open _Example" x:Name="ExamplesMenu" />

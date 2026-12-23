@@ -49,7 +49,7 @@ public sealed class Simulator(Circuit circuit)
     public bool Propagate()
     {
         bool settled = PropagateLogic();
-        if (Circuit.TakeElectricalDirty())
+        if (Circuit.TakeElectricalDirty() | Electrical.PlacementChanged())
         {
             Electrical.SolveStatic();
             Generation++;
@@ -156,7 +156,7 @@ public sealed class Simulator(Circuit circuit)
             Electrical.Advance(seconds);
             Generation++;
         }
-        else if (Circuit.TakeElectricalDirty())
+        else if (Circuit.TakeElectricalDirty() | Electrical.PlacementChanged())
         {
             Electrical.SolveStatic();
             Generation++;

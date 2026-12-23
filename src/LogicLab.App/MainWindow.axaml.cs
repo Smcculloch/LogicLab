@@ -195,6 +195,7 @@ public partial class MainWindow : Window
         if (doc != active) return;
         Title = $"{Current.DisplayName}{(Current.IsDirty ? " •" : "")} — LogicLab";
         EmptyHint.IsVisible = Current.Circuit.Components.Count == 0;
+        Palette.Style = Current.Circuit.Style;
         CountText.Text = $"{Current.Circuit.Components.Count} parts · {Current.Circuit.Wires.Count} wires";
         UpdateCommands();
     }
@@ -361,7 +362,8 @@ public partial class MainWindow : Window
             (Key.S, true, false) => () => OnSave(null, e),
             (Key.S, true, true) => () => OnSaveAs(null, e),
             (Key.O, true, _) => () => OnOpen(null, e),
-            (Key.N, true, _) => () => OnNew(null, e),
+            (Key.N, true, false) => () => OnNew(null, e),
+            (Key.N, true, true) => () => OnNewBreadboard(null, e),
             (Key.W, true, _) => () => OnCloseTab(null, e),
             _ => null,
         };
@@ -430,6 +432,10 @@ public partial class MainWindow : Window
     }
 
     private void OnNew(object? sender, RoutedEventArgs e) => ShowInTab(new Workspace(NextUntitledName()), view: null);
+
+    /// <summary>A project laid out on real breadboards, to build hole for hole on the bench.</summary>
+    private void OnNewBreadboard(object? sender, RoutedEventArgs e) =>
+        ShowInTab(Workspace.NewBreadboardProject(NextUntitledName()), view: null);
 
     private async void OnOpen(object? sender, RoutedEventArgs e)
     {
@@ -669,6 +675,9 @@ public partial class MainWindow : Window
         """
         Place a part: drag it from the left panel, or click it then click the workspace (Shift+click places several).
         Wire: drag from one pin to another. Drag the input end of a wire away to remove it.
+        Breadboard project: parts plug into the holes under their legs. Drag from hole to hole for a jumper;
+        right-click a jumper to change its colour. Drag a selected jumper to bend it, drag a bend to move it,
+        double-click a bend to remove it. Hover a hole to see which holes its strip joins.
         Operate: click switches, DIP switches and buttons. Click either half of a potentiometer to turn it.
         Program: select an HT46R47 to see its program; double-click it to edit. Ctrl+S in the editor programs the chip.
         Select: click, Ctrl+click, or drag a box on empty space.
@@ -680,7 +689,8 @@ public partial class MainWindow : Window
         Ctrl+Z / Ctrl+Y  undo, redo             Ctrl+A  select all
         Arrows  nudge selection (Shift: bigger steps)     F  fit to circuit
         F5  run / pause clock     F10  step one pulse     Ctrl+R  reset
-        Ctrl+N / O / S  new, open, save     Ctrl+W  close tab     Ctrl+Tab  next tab
+        Ctrl+N / O / S  new, open, save     Ctrl+Shift+N  new breadboard project
+        Ctrl+W  close tab     Ctrl+Tab  next tab
         """);
 
     private void OnAbout(object? sender, RoutedEventArgs e) => _ = Dialogs.Info(this, "About LogicLab",

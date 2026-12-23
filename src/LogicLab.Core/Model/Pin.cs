@@ -28,9 +28,9 @@ public sealed class Pin
     public PinKind Kind { get; }
     public int Index { get; }
     public string Name { get; }
-    public double LocalX { get; }
-    public double LocalY { get; }
-    public PinSide Side { get; }
+    public double LocalX { get; internal set; }
+    public double LocalY { get; internal set; }
+    public PinSide Side { get; internal set; }
     public bool IsClock { get; }
 
     /// <summary>Current logic level. For inputs this mirrors the driving output.</summary>

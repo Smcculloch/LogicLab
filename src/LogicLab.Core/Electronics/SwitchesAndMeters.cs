@@ -18,6 +18,22 @@ public abstract class SwitchPart : ElectricalPart
     public abstract bool IsClosed { get; }
     public override bool IsInteractive => true;
 
+    protected override void LayOut()
+    {
+        if (IsPhysical)
+        {
+            LayOutPhysical();
+            return;
+        }
+        Width = 60;
+        Height = 40;
+        PlacePin(Terminals[0], 0, 20, PinSide.Left);
+        PlacePin(Terminals[1], 60, 20, PinSide.Right);
+    }
+
+    /// <summary>Sets the real part's size and terminal positions.</summary>
+    protected abstract void LayOutPhysical();
+
     internal override void Stamp(Stamper s)
     {
         if (IsClosed) s.Conductance(Terminals[0], Terminals[1], 1 / ClosedResistance);
@@ -37,6 +53,26 @@ public sealed class TactileButton : SwitchPart
 
     public bool IsPressed { get; set; }
     public override bool IsClosed => IsPressed;
+
+    // A 6 mm tactile switch: four legs, 3 holes apart side to side and 2 front to back. Each side-to-side pair is
+    // joined inside the switch (that is terminal 1, and terminal 2); pressing joins the two pairs.
+    protected override void LayOutPhysical()
+    {
+        Width = 50;
+        Height = 40;
+        PlacePin(Terminals[0], 10, 10, PinSide.Top);
+        PlacePin(Terminals[1], 10, 30, PinSide.Bottom);
+    }
+
+    public override IReadOnlyList<Leg> Legs => IsPhysical
+        ?
+        [
+            new(new(10, 10), Terminals[0], "1"), new(new(40, 10), Terminals[0], "1"),
+            new(new(10, 30), Terminals[1], "2"), new(new(40, 30), Terminals[1], "2"),
+        ]
+        : base.Legs;
+
+    protected override Rect2 PhysicalBody => new(13, 8, 24, 24);
 
     public override bool Interact(InteractionKind kind, Point2 local)
     {
@@ -59,6 +95,22 @@ public sealed class SlideSwitch : SwitchPart
 
     public bool IsOn { get; set; }
     public override bool IsClosed => IsOn;
+
+    // A miniature slide switch with three legs in a row. Switched on, the slider joins the middle leg (2) to the
+    // left one (1); the right leg is the "off" contact, which this on/off switch leaves unconnected.
+    protected override void LayOutPhysical()
+    {
+        Width = 40;
+        Height = 20;
+        PlacePin(Terminals[0], 10, 10, PinSide.Bottom);
+        PlacePin(Terminals[1], 20, 10, PinSide.Bottom);
+    }
+
+    public override IReadOnlyList<Leg> Legs => IsPhysical
+        ? [new(new(10, 10), Terminals[0], "1"), new(new(20, 10), Terminals[1], "2"), new(new(30, 10), null, "3")]
+        : base.Legs;
+
+    protected override Rect2 PhysicalBody => new(3, 3, 34, 14);
 
     public override bool Interact(InteractionKind kind, Point2 local)
     {
@@ -85,6 +137,25 @@ public sealed class Voltmeter : ElectricalPart
     }
 
     public double Reading => Across(Terminals[0], Terminals[1]);
+
+    // A handheld multimeter beside the board: wire its probe sockets to the holes you want to measure.
+    public override bool PlugsIn => false;
+
+    protected override void LayOut()
+    {
+        if (IsPhysical)
+        {
+            Width = 100;
+            Height = 140;
+            PlacePin(Terminals[0], 30, 140, PinSide.Bottom);
+            PlacePin(Terminals[1], 70, 140, PinSide.Bottom);
+            return;
+        }
+        Width = 80;
+        Height = 60;
+        PlacePin(Terminals[0], 20, 60, PinSide.Bottom);
+        PlacePin(Terminals[1], 60, 60, PinSide.Bottom);
+    }
 
     internal override void Stamp(Stamper s) => s.Conductance(Terminals[0], Terminals[1], 1 / InputResistance);
 

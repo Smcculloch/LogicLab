@@ -13,6 +13,7 @@ public static partial class ExampleCircuits
     public const string Sequential = "Memory & Counting";
     public const string UsingChips = "Using Chips";
     public const string Breadboard = "Breadboard Electronics";
+    public const string BreadboardProjects = "Breadboard Projects";
 
     public static IReadOnlyList<Example> All { get; } =
     [
@@ -43,10 +44,15 @@ public static partial class ExampleCircuits
         new("Capacitor Fade-Out", Breadboard, "A capacitor keeps a transistor on for a few seconds after the switch opens, so the LED fades.", CapacitorFade),
         new("Two-Transistor Flasher", Breadboard, "The classic astable multivibrator: two transistors and two capacitors take turns lighting the LEDs.", Flasher),
         new("HT46R47 Light Chaser", Breadboard, "A programmed microcontroller runs eight LEDs; a select resistor on AN0 picks the pattern, like on a kit.", LightChaser),
+
+        new("Kit Exercise 1", BreadboardProjects, "The kit's first circuit, hole for hole on the kit's 270-hole breadboard: an LED, 100 kΩ, and a button that bypasses it.", KitFirstCircuitOnBreadboard),
+        new("Kit Exercise 1 (Fixed)", BreadboardProjects, "Kit exercise 1 on the breadboard with a 220 Ω resistor in place of the B15–B19 jumper, so a press is safe.", KitFirstCircuitOnBreadboardFixed),
     ];
 
-    private sealed class Builder
+    private sealed partial class Builder
     {
+        public Builder(CircuitStyle style = CircuitStyle.Schematic) => Circuit.Style = style;
+
         public Circuit Circuit { get; } = new();
 
         public T At<T>(T c, double x, double y, string label = "") where T : Component

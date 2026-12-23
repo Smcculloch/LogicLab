@@ -18,6 +18,16 @@ public sealed class Workspace
         Attach(new Circuit());
     }
 
+    /// <summary>A new breadboard project, with a half-size breadboard to build on.</summary>
+    public static Workspace NewBreadboardProject(string? untitledName = null)
+    {
+        var circuit = new Circuit { Style = CircuitStyle.Breadboard };
+        circuit.Add(new LogicLab.Core.Electronics.Breadboard(LogicLab.Core.Electronics.BreadboardSize.Half));
+        var workspace = new Workspace(untitledName);
+        workspace.Attach(circuit);
+        return workspace;
+    }
+
     public Circuit Circuit { get; private set; } = null!;
     public Simulator Simulator { get; private set; } = null!;
     public UndoHistory History { get; } = new();

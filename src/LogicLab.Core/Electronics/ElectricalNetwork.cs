@@ -113,10 +113,31 @@ public sealed class ElectricalNetwork
 
     // ---- Topology ---------------------------------------------------------------------------
 
+    /// <summary>
+    /// True when parts have moved on or off breadboard holes since the network was built. Moving a part is not a
+    /// circuit edit, but on a breadboard it changes what is connected, just as pulling a real part out does.
+    /// </summary>
+    public bool PlacementChanged() => PlacementKey() != builtPlacement;
+
+    private long builtPlacement;
+
+    /// <summary>A fingerprint of where every part sits, when the circuit has a breadboard (0 when it has none).</summary>
+    private long PlacementKey()
+    {
+        if (!circuit.Components.Any(c => c is Breadboard)) return 0;
+        var hash = new HashCode();
+        foreach (var c in circuit.Components)
+            if (c is ElectricalPart part && (part.PlugsIn || part is Breadboard))
+                hash.Add((part.X, part.Y, part.Rotation, part.Width, part.Height));
+        return (uint)hash.ToHashCode() | 1L << 40; // never 0, which means "no breadboard"
+    }
+
     private void Build()
     {
-        if (builtVersion == circuit.TopologyVersion) return;
+        long placement = PlacementKey();
+        if (builtVersion == circuit.TopologyVersion && builtPlacement == placement) return;
         builtVersion = circuit.TopologyVersion;
+        builtPlacement = placement;
 
         parts = circuit.Components.OfType<ElectricalPart>().ToList();
         IsDynamic = parts.Any(p => p.IsDynamic);
@@ -144,6 +165,8 @@ public sealed class ElectricalNetwork
             for (int i = 1; i < group.Count; i++)
                 Union(index[group[i].Terminals[0]], index[group[0].Terminals[0]]);
 
+        PlugIntoBreadboards(Union, index);
+
         // Islands: nodes connected through parts. Each island needs one reference node at 0 V.
         var island = (int[])parent.Clone();
         int FindIsland(int x)
@@ -152,8 +175,11 @@ public sealed class ElectricalNetwork
             return x;
         }
         foreach (var part in parts)
+        {
+            if (part is Breadboard) continue; // a board's strips are not joined to each other
             for (int t = 1; t < part.Terminals.Count; t++)
                 island[FindIsland(Find(index[part.Terminals[t]]))] = FindIsland(Find(index[part.Terminals[0]]));
+        }
 
         var grounded = new HashSet<int>();
         foreach (var g in parts.OfType<Ground>()) grounded.Add(Find(index[g.Terminals[0]]));
@@ -194,6 +220,57 @@ public sealed class ElectricalNetwork
         // Warm start from the voltages of the previous topology.
         foreach (var (pin, n) in nodes)
             if (n >= 0) solution[n] = pin.Voltage;
+    }
+
+    /// <summary>
+    /// Joins the holes of each breadboard strip, and each leg sitting on a hole to that hole. Warns about two legs in
+    /// one hole and parts only partly plugged in.
+    /// </summary>
+    private void PlugIntoBreadboards(Action<int, int> union, Dictionary<Pin, int> index)
+    {
+        foreach (var part in parts) part.PlugWarning = null;
+        var boards = parts.OfType<Breadboard>().ToList();
+        if (boards.Count == 0) return;
+
+        var holes = new Dictionary<(long, long), Pin>();
+        foreach (var board in boards)
+        {
+            foreach (var strip in board.Strips)
+                for (int i = 1; i < strip.Count; i++)
+                    union(index[strip[i]], index[strip[0]]);
+            foreach (var hole in board.Terminals)
+                holes[Key(hole.WorldPosition)] = hole; // a board placed on top of another wins
+        }
+
+        var occupant = new Dictionary<Pin, ElectricalPart>();
+        foreach (var part in parts)
+        {
+            if (!part.PlugsIn) continue;
+            var legs = part.Legs;
+            var loose = new List<string>();
+            int plugged = 0;
+            foreach (var leg in legs)
+            {
+                if (!holes.TryGetValue(Key(part.LocalToWorld(leg.Local.X, leg.Local.Y)), out var hole))
+                {
+                    loose.Add(leg.Name);
+                    continue;
+                }
+                plugged++;
+                if (occupant.TryGetValue(hole, out var other))
+                {
+                    string clash = $"Two legs in hole {hole.Name}: only one fits. Move one of them to another hole in the same strip.";
+                    part.PlugWarning ??= clash;
+                    other.PlugWarning ??= clash;
+                }
+                occupant[hole] = part;
+                if (leg.Terminal is { } terminal) union(index[terminal], index[hole]);
+            }
+            if (plugged > 0 && loose.Count > 0)
+                part.PlugWarning ??= $"Only partly plugged in: leg {string.Join(", ", loose.Distinct())} is not in a hole, so it touches nothing.";
+        }
+
+        static (long, long) Key(Point2 p) => ((long)Math.Round(p.X), (long)Math.Round(p.Y));
     }
 
     private IEnumerable<Pin> ReferenceCandidates()

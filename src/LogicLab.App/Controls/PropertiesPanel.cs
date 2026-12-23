@@ -142,7 +142,24 @@ public sealed class PropertiesPanel : UserControl
         };
         stack.Children.Add(Card("LAYOUT", layout));
 
-        if (c is Ht46r47 mcu)
+        if (c is Breadboard board)
+        {
+            stack.Children.Add(Card("BOARD", ReadingList(board)));
+            stack.Children.Add(Card("HOW IT WORKS", new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    Bullet("Under each column, holes A–E are joined by one metal strip, and F–J by another. The gap in the middle keeps them apart, so a chip can straddle it."),
+                    Bullet(board.Rows.Any(r => r.IsRail)
+                        ? "The long rows along the edges (the rails) are joined end to end: use them for + and −."
+                        : "This mini board has no rails: run + and − to a column of their own."),
+                    Bullet("Hover a hole to see which holes it is joined to. Drag from a hole to make a jumper wire."),
+                    Bullet("Moving the board moves everything plugged into it."),
+                },
+            }));
+        }
+        else if (c is Ht46r47 mcu)
         {
             stack.Children.Add(Card("PINS", ChipPinTable(mcu)));
             stack.Children.Add(Card("MEASUREMENTS", ReadingList(mcu)));
@@ -279,13 +296,32 @@ public sealed class PropertiesPanel : UserControl
             var volts = new TextBlock { FontSize = 12, FontFamily = TextCache.MonoFont, HorizontalAlignment = HorizontalAlignment.Right };
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("14,*,Auto") };
             row.Children.Add(dot);
-            row.Children.Add(WithColumn(new TextBlock { Text = pin.Name, FontSize = 12, FontFamily = TextCache.MonoFont }, 1));
+            var name = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children = { new TextBlock { Text = pin.Name, FontSize = 12, FontFamily = TextCache.MonoFont } },
+            };
+            bool plugged = false;
+            if (part is { IsPhysical: true, PlugsIn: true })
+            {
+                // Which hole the leg is in: what you need to build it on a real board.
+                var hole = Breadboard.FindHole(Workspace.Circuit, pin.WorldPosition);
+                plugged = hole is not null;
+                name.Children.Add(new TextBlock
+                {
+                    Text = hole is null ? "  not in a hole" : $"  in {hole.Name}",
+                    FontSize = 12,
+                    FontFamily = TextCache.MonoFont,
+                    Foreground = hole is null ? Paint.WarningBrush : Paint.AccentBrush,
+                });
+            }
+            row.Children.Add(WithColumn(name, 1));
             row.Children.Add(WithColumn(volts, 2));
             panel.Children.Add(row);
             void Update()
             {
                 dot.Fill = Paint.VoltageBrush(pin.Voltage, Supply);
-                volts.Text = pin.IsConnected ? Units.Format(pin.Voltage, "V") : "not connected";
+                volts.Text = pin.IsConnected || plugged ? Units.Format(pin.Voltage, "V") : "not connected";
             }
             Update();
             liveUpdates.Add(Update);
@@ -457,6 +493,44 @@ public sealed class PropertiesPanel : UserControl
             },
         };
         stack.Children.Add(Card("CONNECTION", details));
+        if (wire.IsElectrical && Workspace.Circuit.Style == CircuitStyle.Breadboard)
+        {
+            var swatches = new WrapPanel();
+            foreach (var name in JumperColors.Names)
+            {
+                bool current = (wire.Color ?? JumperColors.Default) == name;
+                var swatch = new Button
+                {
+                    Width = 26,
+                    Height = 26,
+                    Margin = new Thickness(0, 0, 6, 6),
+                    Padding = new Thickness(0),
+                    CornerRadius = new CornerRadius(13),
+                    Background = new SolidColorBrush(Paint.JumperColor(name)),
+                    BorderBrush = current ? Paint.AccentBrush : Brushes.Transparent,
+                    BorderThickness = new Thickness(current ? 2.5 : 0),
+                };
+                ToolTip.SetTip(swatch, name);
+                swatch.Click += (_, _) => canvas!.SetWireColor(wire, name); // the edit rebuilds this panel
+                swatches.Children.Add(swatch);
+            }
+            stack.Children.Add(Card("COLOUR", swatches));
+            var shape = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    Paragraph(wire.Bends.Count switch
+                    {
+                        0 => "Straight. Drag the wire to bend it, e.g. to route it around parts or along the board's edge.",
+                        1 => "Bent once. Drag a bend to move it, drag the wire to add another, double-click a bend to remove it.",
+                        var n => $"Bent {n} times. Drag a bend to move it, drag the wire to add another, double-click a bend to remove it.",
+                    }),
+                },
+            };
+            if (wire.Bends.Count > 0) shape.Children.Add(ActionButton("Straighten", () => canvas!.StraightenWire(wire)));
+            stack.Children.Add(Card("SHAPE", shape));
+        }
         stack.Children.Add(ActionButton("Delete Wire", () => canvas!.DeleteSelection()));
     }
 
@@ -480,7 +554,21 @@ public sealed class PropertiesPanel : UserControl
             },
         });
 
-        stack.Children.Add(Card("GETTING STARTED", new StackPanel
+        if (circuit.Style == CircuitStyle.Breadboard)
+            stack.Children.Add(Card("BREADBOARD PROJECT", new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    Bullet("Parts are drawn at real size: one hole is 0.1 inch. Lay it out here, then copy it hole for hole onto a real breadboard."),
+                    Bullet("Drag parts from the left onto the board. A leg in a hole is connected to every hole in the same strip; hover a hole to see its strip."),
+                    Bullet("Drag from a hole to another hole to add a jumper wire. Right-click a wire (or select it) to change its colour; drag a selected wire to bend it."),
+                    Bullet("The battery holder and multimeter sit beside the board: wire their leads into holes."),
+                    Bullet("Select a part to see which holes its legs are in. Resistors and diodes have a lead spacing setting."),
+                    Bullet("Drag a breadboard from Breadboards to add another one, or a bigger one."),
+                },
+            }));
+        else stack.Children.Add(Card("GETTING STARTED", new StackPanel
         {
             Spacing = 8,
             Children =
@@ -491,7 +579,7 @@ public sealed class PropertiesPanel : UserControl
                 Bullet("Click switches, buttons and DIP switches to operate them."),
                 Bullet("Double-click a part to edit its label and settings. Double-click an HT46R47 to edit its program."),
                 Bullet("The Breadboard tab has real electronics: batteries, resistors, LEDs, transistors and a programmable HT46R47 microcontroller. Wires there are coloured by voltage."),
-                Bullet("Try File ▸ Examples for ready-made circuits."),
+                Bullet("Try File ▸ Examples for ready-made circuits, or File ▸ New Breadboard Project to lay parts out on real breadboards."),
             },
         }));
 
@@ -509,6 +597,7 @@ public sealed class PropertiesPanel : UserControl
                 Shortcut("Delete", "Del"),
                 Shortcut("Run / pause clock", "F5"),
                 Shortcut("Step clock", "F10"),
+                Shortcut("New breadboard project", "Ctrl+Shift+N"),
             },
         }));
     }
@@ -617,7 +706,7 @@ public sealed class PropertiesPanel : UserControl
         var panel = new StackPanel { Spacing = 5 };
         panel.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#AEB9CB")) });
         panel.Children.Add(editor);
-        if (hint is not null) panel.Children.Add(new TextBlock { Text = hint, FontSize = 11, Classes = { "dim" } });
+        if (hint is not null) panel.Children.Add(new TextBlock { Text = hint, FontSize = 11, Classes = { "dim" }, TextWrapping = TextWrapping.Wrap });
         return panel;
     }
 

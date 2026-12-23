@@ -43,7 +43,7 @@ Don't "unify" them.
 - `Editing/UndoHistory.cs`: snapshot-based undo/redo of serialized strings.
 - `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
   (`BreadboardExamples.cs` holds the breadboard ones; the class is `partial`).
-- `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `ElectricalNetwork` (the solver);
+- `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver);
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `Ht46r47` (microcontroller);
   `Units` (parse/format "4.7k", "100n", "13.2 mA").
 - `Electronics/Programming/`: the chip language ("ChipBASIC"). `ProgramCompiler` (lexer + recursive-descent parser →
@@ -62,7 +62,7 @@ Don't "unify" them.
 - `ProgramEditorWindow.cs`: the chip program editor (live compile, errors, examples, language reference). One per chip,
   owned by `MainWindow.OpenProgramEditor`; it finds its chip again by `Id`, since undo replaces the circuit's objects.
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
-- `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
+- `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
 - `RecentFiles.cs`: MRU list in `%APPDATA%\LogicLab` / `~/.config/LogicLab`. Best effort: it never throws at the user.
 - `Dialogs.cs`: minimal message boxes built in code.
 
@@ -99,6 +99,26 @@ from logic `wires`, so older files load unchanged.
   voltages of the previous solve. When the program changes a pin's drive and then reads an input, the CPU ends its
   time slice early (`IChipIo.IsStale`) and catches up afterwards, so reads always see the hardware's response.
 - Breadboard parts and logic parts do not interact; there is no bridge between the two worlds (yet).
+
+**Breadboard projects.** `Circuit.Style` is `Schematic` (the default) or `Breadboard`, saved as `"style": "breadboard"`
+(files without it load as schematics). `Circuit.Add` and the setter call `Component.ApplyStyle`, so in a breadboard
+project every `ElectricalPart` is `IsPhysical` and lays itself out at real size in `LayOut()`: one hole (0.1 inch) is
+`ElectricalPart.Pitch` = 10 units, the canvas snap. Previews use `Circuit.Shape(component, style)`.
+- A `Breadboard` (`Electronics/Breadboard.cs`) is an `ElectricalPart` whose holes are terminals named as printed
+  ("C23"); `Strips` lists the holes joined underneath. `Breadboard.FindHole(circuit, world)` finds the hole at a point.
+- A part's `Legs` are where it touches the board; several legs may share a terminal (a tactile button has 4 legs and
+  2 terminals), and a leg may have none. `PlugsIn` is false for parts that sit beside the board (battery holder,
+  multimeter) and for the boards: those connect by jumper wires only.
+- Connection is **by position**: `ElectricalNetwork.Build` joins each strip and each leg to the hole beneath it. Moving
+  a part is not a topology change, so the network also rebuilds when the placement fingerprint changes
+  (`PlacementChanged`). It sets `PlugWarning` for two legs in one hole or a half-plugged part.
+- Jumper wires are ordinary terminal wires with a `Wire.Color` (`JumperColors`) and `Wire.Bends` (world points from
+  `From` to `To`), saved as the link's `color` and `bends`. Bends are drawing only; they never affect connectivity.
+  Anything that moves both ends of a jumper (dragging, nudging, pasting with an offset) must move its bends too.
+- The canvas draws boards, then jumpers (straight), then parts (`PhysicalRenderer`), and hit-tests parts (shape-aware
+  `Component.HitTest`) before holes, jumpers and boards. Legs of plugged-in parts are not wire targets.
+- `ComponentInfo.OnlyIn` limits a part to one style (boards: breadboard; ground and +V rail symbols: schematic). The
+  palette shows only the Breadboard group in a breadboard project.
 
 **Geometry.** A component defines pins in an **unrotated local frame** of `Width × Height`. `X`/`Y` is the top-left of
 the *rotated* bounding box in world coordinates. `Rotation` counts quarter turns clockwise (0–3). Use
@@ -139,8 +159,11 @@ Interactive parts override `IsInteractive` and `Interact` (return `true` only wh
 **Add a breadboard part.** Subclass `ElectricalPart` in `Electronics/`, add terminals on 10 px multiples, implement
 `Stamp` (plus `IsDynamic`/`BeginStep`/`Accept` if it depends on time), and expose `Readings` and `Warning` for the panel.
 Values such as resistance are `Text` properties parsed with `Units`. Register it under `PaletteGroup.Breadboard`, and add
-a `case` to `PartRenderer.Draw`. Test it in `ElectronicsTests.cs` with the `Breadboard` helper against hand-calculated
-values. The chip program language lives in `Electronics/Programming`. A new statement or function needs the parser
+a `case` to `PartRenderer.Draw`. For breadboard projects, override `LayOut()` to place the terminals at real size
+(`LayOutTwoLeads` for two-lead parts, `DefaultLeadSpacing` to offer the "Spacing" property), override `PhysicalBody`,
+and `Legs` if legs and terminals differ, then add a `case` to `PhysicalRenderer.DrawPart`. Test it in
+`ElectronicsTests.cs` with the `Breadboard` helper against hand-calculated values (and in `BreadboardModeTests.cs` once
+plugged in; the test helper class is also called `Breadboard`, so alias the board type there). The chip program language lives in `Electronics/Programming`. A new statement or function needs the parser
 (`ProgramCompiler`), an `OpCode` and its case in `ChipCpu.Step`, a `ChipTests` test, and a line in the editor's
 reference (`ProgramEditorWindow.BuildReference`).
 

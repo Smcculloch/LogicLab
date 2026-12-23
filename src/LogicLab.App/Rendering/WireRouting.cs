@@ -14,15 +14,26 @@ public sealed class WirePath
 {
     private const double CornerRadius = 8;
 
-    private WirePath(Point[] points, bool bezier)
+    private readonly double cornerRadius;
+
+    private WirePath(Point[] points, bool bezier, double corner = CornerRadius)
     {
         Points = points;
         IsBezier = bezier;
+        cornerRadius = corner;
     }
 
     /// <summary>Bezier: start, control 1, control 2, end. Otherwise: polyline vertices.</summary>
     public Point[] Points { get; }
     public bool IsBezier { get; }
+
+    /// <summary>A single straight segment (a breadboard jumper wire).</summary>
+    public static WirePath Straight(Point from, Point to) => new([from, to], false, JumperCornerRadius);
+
+    /// <summary>A jumper wire bent at each of <paramref name="bends"/>, with the tight corners of bent solid wire.</summary>
+    public static WirePath Jumper(Point from, IEnumerable<Point> bends, Point to) => new([from, .. bends, to], false, JumperCornerRadius);
+
+    private const double JumperCornerRadius = 3;
 
     /// <summary>
     /// Routes from an output (<paramref name="from"/>) to an input (<paramref name="to"/>).
@@ -173,7 +184,7 @@ public sealed class WirePath
             for (int i = 1; i < Points.Length - 1; i++)
             {
                 var (prev, corner, next) = (Points[i - 1], Points[i], Points[i + 1]);
-                double r = Math.Min(CornerRadius, Math.Min(Distance(prev, corner), Distance(corner, next)) / 2);
+                double r = Math.Min(cornerRadius, Math.Min(Distance(prev, corner), Distance(corner, next)) / 2);
                 sc.LineTo(Toward(corner, prev, r));
                 sc.QuadraticBezierTo(corner, Toward(corner, next, r));
             }

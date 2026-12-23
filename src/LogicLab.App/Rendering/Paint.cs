@@ -67,6 +67,7 @@ public static class Paint
         ComponentRegistry.CategoryInputs => Color.Parse("#2EE58E"),
         ComponentRegistry.CategoryOutputs => Color.Parse("#FF5C7A"),
         ComponentRegistry.CategoryAnnotations => Color.Parse("#FFD166"),
+        ComponentRegistry.CategoryBoards => Color.Parse("#E8E2D0"),
         ComponentRegistry.CategoryPower => Color.Parse("#FF6B5C"),
         ComponentRegistry.CategoryPassive => Color.Parse("#D9B77E"),
         ComponentRegistry.CategorySemiconductors => Color.Parse("#2EE6FF"),
@@ -146,6 +147,45 @@ public static class Paint
             VoltageBrushes[level] = brush = new ImmutableSolidColorBrush(VoltageColor(level));
         return brush;
     }
+
+    // ---- Breadboard projects (parts drawn as the real thing) --------------------------------
+
+    public static readonly IBrush BoardFill = Vertical("#F1EEE6", "#E1DDD2");
+    public static readonly IPen BoardEdgePen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#B8B2A4")), 1);
+    public static readonly ImmutableSolidColorBrush BoardChannel = new(Color.Parse("#D5D0C4"));
+    public static readonly ImmutableSolidColorBrush BoardHole = new(Color.Parse("#46433D"));
+    public static readonly ImmutableSolidColorBrush BoardText = new(Color.Parse("#9C968A"));
+    public static readonly IPen RailRedPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#D9473F")), 1.2);
+    public static readonly IPen RailBluePen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#3A6FD0")), 1.2);
+    public static readonly ImmutableSolidColorBrush StripHighlight = new(Color.FromArgb(70, 28, 143, 255));
+    public static readonly IPen StripHighlightPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(200, 28, 143, 255)), 1.2);
+    public static readonly IPen LeadMetalPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#B9C0C9")), 1.5, lineCap: PenLineCap.Round);
+    public static readonly ImmutableSolidColorBrush LegTip = new(Color.Parse("#7D858F"));
+    public static readonly IBrush DarkBody = Vertical("#33363C", "#16181B");
+    public static readonly IBrush PotBlue = Vertical("#3C6FC4", "#24498C");
+    public static readonly IBrush KnobWhite = Radial(Color.Parse("#FFFFFF"), Color.Parse("#C8CDD4"));
+    public static readonly IBrush ButtonCap = Radial(Color.Parse("#8A6250"), Color.Parse("#4E3328"));
+    public static readonly IBrush ElectrolyticCan = Vertical("#2D4A86", "#172A52");
+    public static readonly IBrush CeramicDisc = Vertical("#E3B04B", "#B9832A");
+    public static readonly IBrush AaCell = Vertical("#3A3D44", "#1A1C20");
+    public static readonly IBrush AaCellTop = Vertical("#E0B850", "#A8842A");
+    public static readonly IBrush MeterYellow = Vertical("#F2C431", "#C99A14");
+    public static readonly IBrush MeterLcd = Vertical("#B7C79F", "#93A57C");
+    public static readonly ImmutableSolidColorBrush MeterLcdText = new(Color.Parse("#1F2A18"));
+    public static readonly ImmutableSolidColorBrush ChipPrint = new(Color.Parse("#D5D9DF"));
+
+    /// <summary>Insulation colour of a jumper wire (see <see cref="LogicLab.Core.Model.JumperColors"/>).</summary>
+    public static Color JumperColor(string? name) => name switch
+    {
+        "Red" => Color.Parse("#D93A35"),
+        "Black" => Color.Parse("#26282C"),
+        "Green" => Color.Parse("#2E9E4F"),
+        "Yellow" => Color.Parse("#E9C330"),
+        "Orange" => Color.Parse("#EE8327"),
+        "White" => Color.Parse("#EEEEEE"),
+        "Purple" => Color.Parse("#8A55C9"),
+        _ => Color.Parse("#2F68D0"),
+    };
 
     // ---- Program listings -------------------------------------------------------------------
 

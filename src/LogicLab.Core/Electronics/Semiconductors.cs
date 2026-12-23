@@ -64,6 +64,31 @@ public sealed class Diode : DiodeBase
 
     protected override double Saturation => 2.52e-9;
     protected override double Slope => 1.752 * Junctions.ThermalVoltage;
+
+    // Lies flat like a resistor; the silver band marks the cathode end (terminal 1).
+    protected override int DefaultLeadSpacing => 4;
+
+    protected override void LayOut()
+    {
+        if (IsPhysical)
+        {
+            LayOutTwoLeads();
+            return;
+        }
+        Width = 60;
+        Height = 20;
+        PlacePin(Anode, 0, 10, PinSide.Left);
+        PlacePin(Cathode, 60, 10, PinSide.Right);
+    }
+
+    protected override Rect2 PhysicalBody
+    {
+        get
+        {
+            double length = Math.Clamp(LeadSpacing * Pitch - 4, 8, 18);
+            return new(Width / 2 - length / 2, 6.5, length, 7);
+        }
+    }
 }
 
 /// <summary>
@@ -90,6 +115,24 @@ public sealed class LightEmittingDiode : DiodeBase
     }
 
     public string Color { get; set; } = "Red";
+
+    // A 5 mm LED seen from above: a round dome two holes across, its legs one hole apart. The longer leg is the anode.
+    protected override int DefaultLeadSpacing => 1;
+
+    protected override void LayOut()
+    {
+        if (IsPhysical)
+        {
+            LayOutTwoLeads();
+            return;
+        }
+        Width = 60;
+        Height = 40;
+        PlacePin(Anode, 0, 20, PinSide.Left);
+        PlacePin(Cathode, 60, 20, PinSide.Right);
+    }
+
+    protected override Rect2 PhysicalBody => new(Width / 2 - 10, 0, 20, 20);
 
     /// <summary>0 (dark) to 1 (full), smoothed over time.</summary>
     public double Brightness { get; private set; }
@@ -177,6 +220,27 @@ public sealed class Transistor : ElectricalPart
 
     public bool IsPnp { get; }
     public string Model => IsPnp ? "S8550" : "S8050";
+
+    // A TO-92 package from above: flat face to the front (+y), legs E, B, C from left to right, one hole apart.
+    protected override void LayOut()
+    {
+        if (IsPhysical)
+        {
+            Width = 40;
+            Height = 20;
+            PlacePin(Collector, 30, 10, PinSide.Bottom);
+            PlacePin(Base, 20, 10, PinSide.Bottom);
+            PlacePin(Emitter, 10, 10, PinSide.Bottom);
+            return;
+        }
+        Width = 60;
+        Height = 60;
+        PlacePin(Collector, 40, 0, PinSide.Top);
+        PlacePin(Base, 0, 30, PinSide.Left);
+        PlacePin(Emitter, 40, 60, PinSide.Bottom);
+    }
+
+    protected override Rect2 PhysicalBody => new(9, 1, 22, 14);
     public int Gain { get; set; } = 200;
 
     public Pin Collector => Terminals[0];

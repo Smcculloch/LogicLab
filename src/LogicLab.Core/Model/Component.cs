@@ -109,6 +109,14 @@ public abstract class Component
         return pin;
     }
 
+    /// <summary>Moves a pin within the local frame, for parts whose shape changes (a breadboard part's lead spacing).</summary>
+    protected static void PlacePin(Pin pin, double x, double y, PinSide side)
+    {
+        pin.LocalX = x;
+        pin.LocalY = y;
+        pin.Side = side;
+    }
+
     /// <summary>Removes all pins so a layout can be rebuilt. Only valid while no wires are attached.</summary>
     protected void ClearPins()
     {
@@ -177,6 +185,15 @@ public abstract class Component
     }
 
     public PinSide RotateSide(PinSide side) => (PinSide)(((int)side + rotation) % 4);
+
+    /// <summary>
+    /// Whether a point in the local frame is on the part itself, for clicks. The default is the whole bounding box;
+    /// thin parts (a resistor lying on a breadboard) narrow it so the holes around them stay clickable.
+    /// </summary>
+    public virtual bool HitTest(Point2 local) => true;
+
+    /// <summary>Called when the component joins a circuit, or the circuit's style changes.</summary>
+    internal virtual void ApplyStyle(CircuitStyle style) { }
 
     public override string ToString() => string.IsNullOrEmpty(Label) ? TypeId : $"{TypeId} '{Label}'";
 }
