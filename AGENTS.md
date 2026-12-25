@@ -43,7 +43,7 @@ Don't "unify" them.
 - `Editing/UndoHistory.cs`: snapshot-based undo/redo of serialized strings.
 - `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
   (`BreadboardExamples.cs` holds the breadboard ones; the class is `partial`).
-- `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver);
+- `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
   pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips);
   `Timer555`; `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA").
@@ -91,11 +91,20 @@ from logic `wires`, so older files load unchanged.
   joins all `Ground` symbols and all `SupplyRail` symbols, and solves `G·v = i` (modified nodal analysis, as in SPICE)
   with Newton-Raphson for diodes and transistors. A step that does not converge is retried as two half steps.
   Results go to `Pin.Voltage`; each part's `Accept` reads its currents and sets `Warning`.
+- `SparseSolver` does the linear algebra. Entries are found by node pair, so parts stamp straight into them
+  (`Pin.NetworkNode` is the node number). When the set of entries changes it picks a minimum-degree elimination order and
+  lays out the factors once; each Newton iteration then only refactors the numbers. Pivots stay on the diagonal (nodal
+  matrices are diagonally dominant); a pivot that comes out too small falls back to dense elimination with partial
+  pivoting, which is also used outright for networks of 24 nodes or fewer. Keep stamps within a part's own terminals.
 - A part stamps itself in `Stamp(Stamper)` with `Conductance` / `Current` / `Junction`. Parts that depend on time return
   `IsDynamic` and use `BeginStep(dt)` (before the solve) and `Accept(dt)` (after it). With dt = 0 (`SolveStatic`) time
   stands still: capacitors keep their charge and the microcontroller does not run.
 - `Propagate()` re-solves statically when `Circuit` reports an electrical change (`MarkDirty` on a part with terminals,
-  any topology change). `Run(seconds)` advances dynamic parts in steps of at most 100 µs. `Reset()` discharges and restarts.
+  any topology change). `Run(seconds)` advances dynamic parts in adaptive steps: they start at 100 µs (`MaxStep`) after
+  any edit or logic output switching, lengthen up to 5 ms while capacitors move less than 10 mV per step
+  (`LastStepChange`), and never go below 100 µs. A part can cap them with `MaxTimeStep`: the HT46R47 (pins change only
+  between steps) and transistors (a flasher's regenerative switch-over needs short steps for Newton to land) keep 100 µs,
+  so circuits with either run exactly as with fixed steps. `Reset()` discharges and restarts.
 - The `Ht46r47` runs its `ChipCpu` inside `BeginStep`, so pins change at step boundaries. Inputs read the
   voltages of the previous solve. When the program changes a pin's drive and then reads an input, the CPU ends its
   time slice early (`IChipIo.IsStale`) and catches up afterwards, so reads always see the hardware's response.
@@ -172,7 +181,8 @@ register it, then add a `case` to the `switch` in `ComponentRenderer.Draw` (and 
 Interactive parts override `IsInteractive` and `Interact` (return `true` only when state changed).
 
 **Add a breadboard part.** Subclass `ElectricalPart` in `Electronics/`, add terminals on 10 px multiples, implement
-`Stamp` (plus `IsDynamic`/`BeginStep`/`Accept` if it depends on time), and expose `Readings` and `Warning` for the panel.
+`Stamp` (plus `IsDynamic`/`BeginStep`/`Accept` if it depends on time, with `LastStepChange` for stored voltage or
+`MaxTimeStep` if it needs short steps), and expose `Readings` and `Warning` for the panel.
 Values such as resistance are `Text` properties parsed with `Units`. Register it under `PaletteGroup.Breadboard`, and add
 a `case` to `PartRenderer.Draw`. For breadboard projects, override `LayOut()` to place the terminals at real size
 (`LayOutTwoLeads` for two-lead parts, `DefaultLeadSpacing` to offer the "Spacing" and "Offset" properties), override

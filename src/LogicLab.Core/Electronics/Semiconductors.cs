@@ -27,6 +27,20 @@ public abstract class DiodeBase : ElectricalPart
     /// <summary>A resistor inside the package, in series with the junction (0 for none).</summary>
     protected virtual double SeriesResistance => 0;
 
+    private double critical, criticalFor = double.NaN;
+
+    /// <summary>The junction's critical voltage, worked out again only when its saturation current changes.</summary>
+    private double Critical()
+    {
+        double saturation = Saturation;
+        if (saturation != criticalFor)
+        {
+            critical = Junctions.Critical(saturation, Slope);
+            criticalFor = saturation;
+        }
+        return critical;
+    }
+
     internal override void Stamp(Stamper s)
     {
         double vd = s.V(Anode) - s.V(Cathode);
@@ -39,7 +53,7 @@ public abstract class DiodeBase : ElectricalPart
             return;
         }
         bool limited = false;
-        vd = Junctions.Limit(vd, lastVd, Slope, Junctions.Critical(Saturation, Slope), ref limited);
+        vd = Junctions.Limit(vd, lastVd, Slope, Critical(), ref limited);
         s.Limited |= limited;
         lastVd = vd;
         double e = Junctions.Exp(vd / Slope);
@@ -168,7 +182,18 @@ public sealed class LightEmittingDiode : DiodeBase
         AddTerminal("K", 60, 20, PinSide.Right);
     }
 
-    public string Color { get; set; } = "Red";
+    public string Color
+    {
+        get => color;
+        set
+        {
+            color = value;
+            saturation = 0.020 / Math.Exp(ForwardVoltage(value) / SlopeVolts);
+        }
+    }
+
+    private string color = "Red";
+    private double saturation = 0.020 / Math.Exp(ForwardVoltage("Red") / SlopeVolts);
 
     /// <summary>The resistor inside the package, in ohms: 0 for an ordinary LED, <see cref="KitResistance"/> for a kit LED.</summary>
     public double BuiltInResistance { get; set; }
@@ -209,7 +234,7 @@ public sealed class LightEmittingDiode : DiodeBase
         _ => 2.0,
     };
 
-    protected override double Saturation => 0.020 / Math.Exp(ForwardVoltage(Color) / SlopeVolts);
+    protected override double Saturation => saturation; // set with the colour: worked out in every Newton iteration
     protected override double Slope => SlopeVolts;
 
     internal override bool IsDynamic => true;
@@ -321,6 +346,10 @@ public sealed class Transistor : ElectricalPart
     public bool IsConducting => Math.Abs(CollectorCurrent) > 1e-4;
 
     private static double Vt => Junctions.ThermalVoltage;
+
+    // Two transistors in a loop (a flasher) switch over regeneratively: no solution lies near the old state, and Newton
+    // has to land on the far side. Short steps throughout give it the best chance, so transistor circuits keep them.
+    internal override double MaxTimeStep => ElectricalNetwork.MaxStep;
 
     internal override void Stamp(Stamper s)
     {

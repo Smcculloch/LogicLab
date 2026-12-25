@@ -8,7 +8,7 @@ namespace LogicLab.Core.Electronics;
 /// above ⅔ VCC. While it is set, OUT (pin 3) is high; while it is reset, OUT is low and DIS (pin 7) shorts to GND,
 /// emptying the timing capacitor. RESET (pin 4) low forces it reset. Wired astable (RA from VCC to DIS, RB from DIS to
 /// THR and TRIG, C to GND) it oscillates at about 1.44 / ((RA + 2·RB)·C): Ben Eater's clock module.
-/// Figures from the NE555 datasheet: 4.5-16 V, output about 1.7 V below VCC when high, up to 200 mA.
+/// Figures from the NE555 datasheet: 4.5-16 V, output about 1.4 V below VCC when high (1.7 V at 100 mA), up to 200 mA.
 /// </summary>
 public sealed class Timer555 : DipPart
 {
@@ -16,7 +16,10 @@ public sealed class Timer555 : DipPart
     public const double MaxVoltage = 16;
     private const double DividerResistance = 5e3;
     private const double QuiescentResistance = 1.5e3;   // about 3 mA at 5 V
-    private const double OutputHighDrop = 1.7;
+    // The high side is a Darlington pair: about 1.4 V below VCC at a light load, 1.7 V at 100 mA. At 5 V that is
+    // 3.6 V, just enough for a 74HC input (3.5 V); 74LS inputs need only 2 V.
+    private const double OutputHighDrop = 1.4;
+    private const double OutputHighResistance = 3;
     private const double OutputResistance = 10;
     private const double DischargeResistance = 10;
     private const double MaxOutputCurrent = 0.2;
@@ -54,7 +57,7 @@ public sealed class Timer555 : DipPart
         if (!powered) return;
         if (set)
         {
-            double g = 1 / OutputResistance;
+            double g = 1 / OutputHighResistance;
             s.Conductance(Output, Supply, g);
             s.Current(Output, Supply, g * OutputHighDrop);
         }
@@ -88,7 +91,7 @@ public sealed class Timer555 : DipPart
 
     /// <summary>Current out of OUT into the circuit (negative when it sinks current).</summary>
     public double OutputCurrent => !powered ? 0
-        : set ? (Across(Supply, Output) - OutputHighDrop) / OutputResistance
+        : set ? (Across(Supply, Output) - OutputHighDrop) / OutputHighResistance
         : -Across(Output, Ground) / OutputResistance;
 
     internal override void Accept(double dt)

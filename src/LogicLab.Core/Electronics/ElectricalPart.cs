@@ -179,6 +179,16 @@ public abstract class ElectricalPart : Component
     internal virtual bool IsDynamic => false;
 
     /// <summary>
+    /// The longest time step this part can follow. The network lengthens its steps while nothing changes fast, up to
+    /// this (a microcontroller, whose pins change at step boundaries, keeps them short).
+    /// </summary>
+    internal virtual double MaxTimeStep => double.PositiveInfinity;
+
+    /// <summary>How far this part's stored state moved in the last step, in volts (a capacitor's charge): the network
+    /// keeps this small by choosing the step length.</summary>
+    internal virtual double LastStepChange => 0;
+
+    /// <summary>
     /// Adds this part's contribution to the circuit equations, linearised around the stamper's current guess
     /// of the node voltages. Called once per Newton iteration.
     /// </summary>
@@ -220,12 +230,9 @@ public abstract class ElectricalPart : Component
 /// </summary>
 public sealed class Stamper
 {
-    private readonly Dictionary<Pin, int> nodes;
-    internal double[,] G = new double[0, 0];
+    internal readonly SparseSolver Matrix = new();
     internal double[] I = [];
     internal double[] Guess = [];
-
-    internal Stamper(Dictionary<Pin, int> nodes) => this.nodes = nodes;
 
     /// <summary>Time step in seconds; 0 when solving with time standing still.</summary>
     public double Dt { get; internal set; }
@@ -233,44 +240,42 @@ public sealed class Stamper
     /// <summary>Set by nonlinear parts when they had to limit a junction voltage, so the solve is not yet converged.</summary>
     internal bool Limited { get; set; }
 
+    /// <summary>Starts a new topology of <paramref name="n"/> nodes.</summary>
     internal void Resize(int n)
     {
-        if (G.GetLength(0) != n)
-        {
-            G = new double[n, n];
-            I = new double[n];
-        }
+        Matrix.Reset(n);
+        I = new double[n];
     }
 
     internal void Clear()
     {
-        Array.Clear(G);
+        Matrix.Clear();
         Array.Clear(I);
         Limited = false;
     }
 
-    public int Node(Pin terminal) => nodes.TryGetValue(terminal, out var n) ? n : -1;
+    public static int Node(Pin terminal) => terminal.NetworkNode;
 
     /// <summary>The voltage of a terminal in the current guess.</summary>
-    public double V(Pin terminal) => Node(terminal) is var n and >= 0 ? Guess[n] : 0;
+    public double V(Pin terminal) => terminal.NetworkNode is var n and >= 0 ? Guess[n] : 0;
 
     /// <summary>A conductance <paramref name="g"/> (siemens, 1/Ω) between two terminals.</summary>
     public void Conductance(Pin a, Pin b, double g)
     {
-        int na = Node(a), nb = Node(b);
-        if (na >= 0) G[na, na] += g;
-        if (nb >= 0) G[nb, nb] += g;
+        int na = a.NetworkNode, nb = b.NetworkNode;
+        if (na >= 0) Matrix.Add(na, na, g);
+        if (nb >= 0) Matrix.Add(nb, nb, g);
         if (na >= 0 && nb >= 0)
         {
-            G[na, nb] -= g;
-            G[nb, na] -= g;
+            Matrix.Add(na, nb, -g);
+            Matrix.Add(nb, na, -g);
         }
     }
 
     /// <summary>A current source inside the part that takes <paramref name="amps"/> out of node <paramref name="from"/> and pushes it into <paramref name="to"/>.</summary>
     public void Current(Pin from, Pin to, double amps)
     {
-        int nf = Node(from), nt = Node(to);
+        int nf = from.NetworkNode, nt = to.NetworkNode;
         if (nf >= 0) I[nf] -= amps;
         if (nt >= 0) I[nt] += amps;
     }
@@ -288,14 +293,14 @@ public sealed class Stamper
     /// <summary>Adds <paramref name="g"/> to the equation of <paramref name="row"/> for the voltage of <paramref name="column"/>.</summary>
     internal void Add(Pin row, Pin column, double g)
     {
-        int r = Node(row), c = Node(column);
-        if (r >= 0 && c >= 0) G[r, c] += g;
+        int r = row.NetworkNode, c = column.NetworkNode;
+        if (r >= 0 && c >= 0) Matrix.Add(r, c, g);
     }
 
     /// <summary>A current of <paramref name="amps"/> leaving <paramref name="row"/>'s node into the part (moved to the right-hand side).</summary>
     internal void Leaving(Pin row, double amps)
     {
-        int r = Node(row);
+        int r = row.NetworkNode;
         if (r >= 0) I[r] -= amps;
     }
 }

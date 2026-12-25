@@ -89,6 +89,10 @@ public sealed class Ht46r47 : Microcontroller
 
     internal override bool IsDynamic => true;
 
+    // The CPU runs a time slice per step and its pins change only between steps, so steps stay short enough for its
+    // timing (wait, PWM) to come through.
+    internal override double MaxTimeStep => ElectricalNetwork.MaxStep;
+
     // ---- Electrical behaviour ---------------------------------------------------------------
 
     internal override void Stamp(Stamper s)

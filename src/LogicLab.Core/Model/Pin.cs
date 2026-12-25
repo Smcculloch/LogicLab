@@ -53,6 +53,9 @@ public sealed class Pin
     /// </summary>
     public bool IsJoined { get; internal set; }
 
+    /// <summary>For a terminal: its node in the electrical network's equations, or −1 for the reference (0 V).</summary>
+    internal int NetworkNode { get; set; } = -1;
+
     public Point2 WorldPosition => Owner.LocalToWorld(LocalX, LocalY);
     public PinSide WorldSide => Owner.RotateSide(Side);
 

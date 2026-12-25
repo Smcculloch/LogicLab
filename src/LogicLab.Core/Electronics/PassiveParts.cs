@@ -260,6 +260,9 @@ public sealed class Capacitor : ElectricalPart
 
     internal override bool IsDynamic => true;
 
+    private double lastChange;
+    internal override double LastStepChange => lastChange;
+
     internal override void Stamp(Stamper s)
     {
         // Backward Euler: i = C/dt · (v - v_prev). With time standing still the capacitor holds its voltage,
@@ -275,6 +278,7 @@ public sealed class Capacitor : ElectricalPart
         if (dt > 0)
         {
             Current = Capacitance * (v - voltage) / dt;
+            lastChange = Math.Abs(v - voltage);
             voltage = v;
         }
         Warning = IsElectrolytic && voltage < -1

@@ -61,6 +61,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **Properties panel**: labels, gate input count (2-8), clock frequency, LED colour and built-in resistor,
   DIP width, lead spacing and offset, battery lead order, plus live pin values for the selection.
 - **Simulation**: event-driven with gate delay, so latches and feedback loops behave like hardware.
+  Breadboard circuits are solved like SPICE, with a sparse solver and time steps that lengthen while nothing changes
+  fast, so a board full of logic chips (dozens of chips, hundreds of nodes) still runs in real time.
   Run/pause the clock, step one pulse, reset memory, speed multiplier, oscillation detection.
 - **Files**: circuits save to readable JSON (`.logic`), including switch positions and memory contents.
   Export the circuit as a PNG image. **File > Open Recent** lists the last 10 files (stored in

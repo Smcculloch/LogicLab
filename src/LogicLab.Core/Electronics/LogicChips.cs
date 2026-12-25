@@ -85,19 +85,19 @@ public abstract class LogicIc : DipPart
     private FamilySpec Spec => Family == LogicFamily.HC ? Hc : Ls;
 
     /// <summary>Works out the outputs from the inputs (and any stored state). Pins are numbered as in the datasheet.</summary>
-    protected abstract void Evaluate();
+    protected new abstract void Evaluate();
 
     /// <summary>Clears stored state, as at power-on.</summary>
     protected virtual void PowerOn() { }
 
     /// <summary>The level an input pin reads.</summary>
-    protected bool In(int pin) => level[pin - 1];
+    protected new bool In(int pin) => level[pin - 1];
 
     /// <summary>True when an input has just gone from low to high (a rising clock edge).</summary>
     protected bool Rising(int pin) => level[pin - 1] && !previous[pin - 1];
 
     /// <summary>Drives an output pin high or low.</summary>
-    protected void Out(int pin, bool high) => next[pin - 1] = high ? Drive.High : Drive.Low;
+    protected new void Out(int pin, bool high) => next[pin - 1] = high ? Drive.High : Drive.Low;
 
     /// <summary>Lets go of an output pin (high impedance), as a tri-state output does when disabled.</summary>
     protected void Release(int pin) => next[pin - 1] = Drive.Off;
@@ -373,9 +373,9 @@ public abstract class LogicIc : DipPart
 
 /// <summary>Four 2-input gates in the 14-pin layout shared by the 7400, 7408, 7432 and 7486.</summary>
 public abstract class QuadGateIc(string typeId, string number, string gate)
-    : LogicIc(typeId, number, Pinout(gate))
+    : LogicIc(typeId, number, GatePins(gate))
 {
-    private static IcPin[] Pinout(string gate) =>
+    private static IcPin[] GatePins(string gate) =>
     [
         Input("1A", "Gate 1 input A", 1), Input("1B", "Gate 1 input B", 1), Output("1Y", $"Gate 1 {gate} output", 1),
         Input("2A", "Gate 2 input A", 2), Input("2B", "Gate 2 input B", 2), Output("2Y", $"Gate 2 {gate} output", 2),

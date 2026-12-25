@@ -17,8 +17,16 @@ public sealed class ElectricalNetwork
     /// <summary>Most rounds of logic chips reacting to a solve before the network gives up and reports a loop.</summary>
     private const int MaxLogicRounds = 64;
 
-    /// <summary>Longest time step; shorter steps follow capacitors and microcontroller timing more closely.</summary>
+    /// <summary>
+    /// The step after anything happens (an edit, a logic output switching), and the longest a microcontroller allows.
+    /// </summary>
     public const double MaxStep = 100e-6;
+
+    /// <summary>The longest step, taken while capacitors barely move.</summary>
+    public const double LongestStep = 5e-3;
+
+    /// <summary>How far a capacitor's voltage may move in one step; longer steps shorten again to keep to it.</summary>
+    private const double StepTolerance = 0.01;
 
     /// <summary>Most steps per <see cref="Advance"/> call; beyond this steps get longer so the app stays responsive.</summary>
     public const int MaxStepsPerAdvance = 400;
@@ -33,13 +41,18 @@ public sealed class ElectricalNetwork
     private double[] solution = [];
     private double[] next = [];
     private double[] saved = [];
-    private int[] pivots = [];
+    private double nextStep = MaxStep;
+    private double partStepLimit = double.PositiveInfinity;
+    private bool logicSwitched, stepSplit;
+    private Pin[] terminalPins = [];
+    private int[] terminalNodes = [];
+    private int partTerminalCount;
     private bool nonlinear;
 
     public ElectricalNetwork(Circuit circuit)
     {
         this.circuit = circuit;
-        stamper = new Stamper(nodes);
+        stamper = new Stamper();
     }
 
     public bool HasParts
@@ -62,6 +75,12 @@ public sealed class ElectricalNetwork
 
     public IReadOnlyList<ElectricalPart> Parts => parts;
 
+    /// <summary>Time steps taken so far (for tests and profiling).</summary>
+    internal long StepsTaken { get; private set; }
+
+    /// <summary>The sparse solver, for tests.</summary>
+    internal SparseSolver Solver => stamper.Matrix;
+
     /// <summary>Solves with time standing still: capacitors keep their charge, microcontrollers keep their outputs.</summary>
     public void SolveStatic()
     {
@@ -70,39 +89,79 @@ public sealed class ElectricalNetwork
         Prepare(0);
         DidNotConverge = !Solve();
         Commit(0);
+        nextStep = MaxStep; // something changed: take small steps again until it is clear how fast things move
     }
 
-    /// <summary>Advances time by <paramref name="seconds"/>, in steps no longer than <see cref="MaxStep"/>.</summary>
+    /// <summary>
+    /// Advances time by <paramref name="seconds"/>. Steps adapt to the circuit, as in SPICE: they lengthen (up to
+    /// <see cref="LongestStep"/>) while capacitor voltages change slowly, shorten when they change fast, and start again
+    /// at <see cref="MaxStep"/> whenever a logic output switches, so edges are followed closely.
+    /// </summary>
     public void Advance(double seconds)
     {
         Build();
         if (parts.Count == 0 || seconds <= 0) return;
-        int steps = Math.Clamp((int)Math.Ceiling(seconds / MaxStep - 1e-9), 1, MaxStepsPerAdvance);
-        double dt = seconds / steps;
-        for (int i = 0; i < steps; i++)
+        if (partStepLimit <= MaxStep)
         {
-            foreach (var part in parts)
-                if (part.IsDynamic) part.BeginStep(dt);
-            DidNotConverge = false;
-            Step(dt, 0);
+            // A part needs short steps throughout: take equal ones, as many as fit.
+            int steps = Math.Clamp((int)Math.Ceiling(seconds / MaxStep - 1e-9), 1, MaxStepsPerAdvance);
+            for (int i = 0; i < steps; i++) TimeStep(seconds / steps);
+            return;
+        }
+        double remaining = seconds;
+        for (int taken = 0; remaining > 1e-12; taken++)
+        {
+            double dt = Math.Min(nextStep, LongestStep);
+            dt = Math.Max(dt, remaining / Math.Max(1, MaxStepsPerAdvance - taken)); // keep the app responsive
+            dt = remaining / Math.Max(1, Math.Ceiling(remaining / dt - 1e-9));     // equal steps, no sliver at the end
+            remaining -= dt;
+            TimeStep(dt);
+            nextStep = NextStep(dt);
         }
     }
 
-    /// <summary>One time step. If Newton-Raphson fails (typically at a sharp switching edge), retry as two half steps.</summary>
-    private void Step(double dt, int depth)
+    private void TimeStep(double dt)
+    {
+        StepsTaken++;
+        logicSwitched = stepSplit = false;
+        foreach (var part in parts)
+            if (part.IsDynamic) part.BeginStep(dt);
+        DidNotConverge = false;
+        Step(dt);
+    }
+
+    /// <summary>The length of the next step, from how far capacitor voltages moved in this one.</summary>
+    private double NextStep(double dt)
+    {
+        if (logicSwitched || stepSplit) return MaxStep;
+        double change = 0;
+        foreach (var part in parts)
+            if (part.IsDynamic) change = Math.Max(change, part.LastStepChange);
+        double factor = change > 0 ? Math.Clamp(StepTolerance / change, 0.2, 2) : 2;
+        // Never below MaxStep: that has always been short enough (a sudden jump, such as a pin switching onto a
+        // decoupling capacitor, is followed by the half-step retry when Newton-Raphson struggles).
+        return Math.Clamp(dt * factor, MaxStep, LongestStep);
+    }
+
+    /// <summary>
+    /// One time step. If Newton-Raphson fails (typically at a sharp switching edge, such as a flasher's transistors
+    /// changing over), retry as two half steps, down to a sixteenth of <see cref="MaxStep"/>.
+    /// </summary>
+    private void Step(double dt)
     {
         Array.Copy(solution, saved, nodeCount);
         Prepare(dt);
         bool converged = Solve();
-        if (converged || depth >= 4)
+        if (converged || dt <= MaxStep / 16)
         {
             if (!converged) DidNotConverge = true;
             Commit(dt);
             return;
         }
         Array.Copy(saved, solution, nodeCount);
-        Step(dt / 2, depth + 1);
-        Step(dt / 2, depth + 1);
+        stepSplit = true;
+        Step(dt / 2);
+        Step(dt / 2);
     }
 
     /// <summary>Discharges every capacitor and restarts microcontrollers, then solves again.</summary>
@@ -146,6 +205,7 @@ public sealed class ElectricalNetwork
         parts = circuit.Components.OfType<ElectricalPart>().ToList();
         logicParts = parts.Where(p => p.HasLogic).ToList();
         IsDynamic = parts.Any(p => p.IsDynamic);
+        partStepLimit = parts.Select(p => p.MaxTimeStep).DefaultIfEmpty(double.PositiveInfinity).Min();
         nonlinear = parts.Any(p => p is DiodeBase or Transistor);
         nodes.Clear();
 
@@ -217,18 +277,21 @@ public sealed class ElectricalNetwork
             int set = Find(index[t]);
             if (grounded.Contains(set))
             {
-                nodes[t] = -1;
+                nodes[t] = t.NetworkNode = -1;
                 continue;
             }
             if (!nodeOfSet.TryGetValue(set, out var n)) nodeOfSet[set] = n = nodeOfSet.Count;
-            nodes[t] = n;
+            nodes[t] = t.NetworkNode = n;
         }
+        // Parts' terminals first, then the boards' holes, which only the display needs (see Publish).
+        terminalPins = [.. nodes.Keys.OrderBy(t => t.Owner is Breadboard)];
+        terminalNodes = [.. terminalPins.Select(t => nodes[t])];
+        partTerminalCount = terminalPins.Count(t => t.Owner is not Breadboard);
 
         nodeCount = nodeOfSet.Count;
         solution = new double[nodeCount];
         next = new double[nodeCount];
         saved = new double[nodeCount];
-        pivots = new int[nodeCount];
         stamper.Resize(nodeCount);
         // Warm start from the voltages of the previous topology.
         foreach (var (pin, n) in nodes)
@@ -315,7 +378,7 @@ public sealed class ElectricalNetwork
         var racing = new HashSet<ElectricalPart>();
         for (int round = 0; round < MaxLogicRounds; round++)
         {
-            Publish();
+            Publish(holes: false);
             bool late = round >= MaxLogicRounds / 2, changed = false;
             foreach (var part in logicParts)
             {
@@ -325,6 +388,7 @@ public sealed class ElectricalNetwork
                 racing.Add(part);
                 break;
             }
+            if (changed) logicSwitched = true;
             if (!changed)
             {
                 foreach (var part in logicParts) part.Unsettled = false;
@@ -345,8 +409,8 @@ public sealed class ElectricalNetwork
         {
             stamper.Clear();
             foreach (var part in parts) part.Stamp(stamper);
-            for (int i = 0; i < nodeCount; i++) stamper.G[i, i] += Gmin;
-            if (!LuSolve(stamper.G, stamper.I, next)) return false;
+            for (int i = 0; i < nodeCount; i++) stamper.Matrix.Add(i, i, Gmin);
+            if (!stamper.Matrix.Solve(stamper.I, next)) return false;
 
             double change = 0;
             for (int i = 0; i < nodeCount; i++)
@@ -365,52 +429,13 @@ public sealed class ElectricalNetwork
         foreach (var part in parts) part.Accept(dt);
     }
 
-    /// <summary>Copies the solution to the terminals' voltages.</summary>
-    private void Publish()
+    /// <summary>
+    /// Copies the solution to the terminals' voltages. While logic chips settle, only parts' terminals are needed;
+    /// a full board's 830 holes wait until the step is committed.
+    /// </summary>
+    private void Publish(bool holes = true)
     {
-        foreach (var (pin, n) in nodes) pin.Voltage = n >= 0 ? solution[n] : 0;
-    }
-
-    /// <summary>Gaussian elimination with partial pivoting; solves a·x = b in place. False if singular.</summary>
-    private bool LuSolve(double[,] a, double[] b, double[] x)
-    {
-        int n = nodeCount;
-        for (int i = 0; i < n; i++) pivots[i] = i;
-        for (int k = 0; k < n; k++)
-        {
-            int best = k;
-            double max = Math.Abs(a[k, k]);
-            for (int r = k + 1; r < n; r++)
-            {
-                double v = Math.Abs(a[r, k]);
-                if (v > max)
-                {
-                    max = v;
-                    best = r;
-                }
-            }
-            if (max < 1e-30) return false;
-            if (best != k)
-            {
-                for (int c = 0; c < n; c++) (a[k, c], a[best, c]) = (a[best, c], a[k, c]);
-                (b[k], b[best]) = (b[best], b[k]);
-            }
-            double pivot = a[k, k];
-            for (int r = k + 1; r < n; r++)
-            {
-                double f = a[r, k] / pivot;
-                if (f == 0) continue;
-                for (int c = k; c < n; c++) a[r, c] -= f * a[k, c];
-                b[r] -= f * b[k];
-            }
-        }
-        for (int r = n - 1; r >= 0; r--)
-        {
-            double sum = b[r];
-            for (int c = r + 1; c < n; c++) sum -= a[r, c] * x[c];
-            x[r] = sum / a[r, r];
-            if (!double.IsFinite(x[r])) return false;
-        }
-        return true;
+        for (int i = 0, count = holes ? terminalPins.Length : partTerminalCount; i < count; i++)
+            terminalPins[i].Voltage = terminalNodes[i] is var n and >= 0 ? solution[n] : 0;
     }
 }
