@@ -101,7 +101,10 @@ from logic `wires`, so older files load unchanged.
   with Newton-Raphson for diodes and transistors (parts with `IsNonlinear`). Newton has converged when the voltages
   at the nonlinear parts' nodes stop moving, since only their stamps read the guess (`Stamper.V`); a part that reads
   it otherwise, such as the LCD backlight (piecewise linear), sets `Stamper.Limited` when its piece changes, which
-  forces another iteration. A step that does not converge is retried as two half steps.
+  forces another iteration. When Newton fails, `Iterate` falls back on Gmin stepping (every node tied to ground through
+  a large conductance, relaxed a decade at a time): a flasher's regenerative switch-over needs it, because the new
+  solution lies volts from the old one. A step that still does not converge is retried as two half steps.
+  `DidNotConverge` covers every step of the last `Advance`, so tests catch a failure anywhere in a tick.
   Results go to `Pin.Voltage`; each part's `Accept` reads its currents and sets `Warning`.
 - `SparseSolver` does the linear algebra. Entries are found by node pair, so parts stamp straight into them
   (`Pin.NetworkNode` is the node number). When the set of entries changes it picks a minimum-degree elimination order and

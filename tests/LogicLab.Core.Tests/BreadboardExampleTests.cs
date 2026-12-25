@@ -180,6 +180,27 @@ public class BreadboardExampleTests
         Assert.InRange(changes, 4, 16);
     }
 
+    /// <summary>
+    /// The switch-over must converge however the last bits of the arithmetic fall. Linux's maths library rounds
+    /// differently from Windows', so the plain example once failed there only; nudging the resistors by a few parts in
+    /// 10¹³ reproduces that on any machine (each of these failed before Gmin stepping).
+    /// </summary>
+    [Theory]
+    [InlineData(8)]
+    [InlineData(13)]
+    [InlineData(14)]
+    [InlineData(18)]
+    [InlineData(21)]
+    [InlineData(30)]
+    public void FlasherConvergesWhateverTheRounding(int nudge)
+    {
+        var circuit = ExampleCircuits.All.Single(e => e.Name == "Two-Transistor Flasher").Build();
+        foreach (var resistor in circuit.Components.OfType<Resistor>()) resistor.Resistance *= 1 + nudge * 1e-13;
+        var sim = new Simulator(circuit);
+        Assert.True(sim.Settle());
+        Run(sim, 3.5);
+    }
+
     private static int LitPattern(Circuit c) =>
         Enumerable.Range(0, 8).Sum(i => Part<LightEmittingDiode>(c, $"PA{i}").IsLit ? 1 << i : 0);
 

@@ -41,6 +41,7 @@ public sealed class ElectricalNetwork
     private double[] solution = [];
     private double[] next = [];
     private double[] saved = [];
+    private double[] start = [];
     private double nextStep = MaxStep;
     private double partStepLimit = double.PositiveInfinity;
     private bool logicSwitched, stepSplit;
@@ -73,7 +74,10 @@ public sealed class ElectricalNetwork
     /// <summary>The highest battery voltage, used to scale wire colours.</summary>
     public double SupplyVoltage { get; private set; } = 5;
 
-    /// <summary>True when the last solve did not converge (the result shown is the best guess).</summary>
+    /// <summary>
+    /// True when the last solve, or any step of the last <see cref="Advance"/>, did not converge (the result shown is
+    /// the best guess).
+    /// </summary>
     public bool DidNotConverge { get; private set; }
 
     public IReadOnlyList<ElectricalPart> Parts => parts;
@@ -104,6 +108,7 @@ public sealed class ElectricalNetwork
     {
         Build();
         if (parts.Count == 0 || seconds <= 0) return;
+        DidNotConverge = false;
         if (partStepLimit <= MaxStep)
         {
             // A part needs short steps throughout: take equal ones, as many as fit.
@@ -129,7 +134,6 @@ public sealed class ElectricalNetwork
         logicSwitched = stepSplit = false;
         foreach (var part in parts)
             if (part.IsDynamic) part.BeginStep(dt);
-        DidNotConverge = false;
         Step(dt);
     }
 
@@ -297,6 +301,7 @@ public sealed class ElectricalNetwork
         solution = new double[nodeCount];
         next = new double[nodeCount];
         saved = new double[nodeCount];
+        start = new double[nodeCount];
         stamper.Resize(nodeCount);
         // Warm start from the voltages of the previous topology.
         foreach (var (pin, n) in nodes)
@@ -405,16 +410,41 @@ public sealed class ElectricalNetwork
         return converged;
     }
 
-    /// <summary>Newton-Raphson from the current solution. Returns false if it did not converge.</summary>
+    /// <summary>
+    /// Newton-Raphson from the current solution, falling back on Gmin stepping. Returns false if it did not converge.
+    /// </summary>
     private bool Iterate()
     {
         stamper.Guess = solution;
         if (nodeCount == 0) return true;
+        Array.Copy(solution, start, nodeCount);
+        return Newton(Gmin) || nonlinear && GminStepping();
+    }
+
+    /// <summary>
+    /// SPICE's Gmin stepping, for when Newton cannot find the solution from where it starts. That happens when a
+    /// flasher's transistors switch over: the loop through the coupling capacitors is regenerative, so within one step
+    /// the solution near the old state vanishes and the new one lies volts away. Newton then circles where the old one
+    /// was. Tied to ground through a large conductance, every node has one easy solution; relaxing the conductance a
+    /// decade at a time, each solve starting from the last, walks it to the real one.
+    /// </summary>
+    private bool GminStepping()
+    {
+        Array.Copy(start, solution, nodeCount);
+        stamper.Guess = solution;
+        for (double g = 1e-2; g > Gmin * 1.5; g /= 10)
+            if (!Newton(g)) return false;
+        return Newton(Gmin);
+    }
+
+    /// <summary>Newton-Raphson iterations with <paramref name="gmin"/> from every node to ground.</summary>
+    private bool Newton(double gmin)
+    {
         for (int iteration = 0; iteration < MaxIterations; iteration++)
         {
             stamper.Clear();
             foreach (var part in parts) part.Stamp(stamper);
-            for (int i = 0; i < nodeCount; i++) stamper.Matrix.Add(i, i, Gmin);
+            for (int i = 0; i < nodeCount; i++) stamper.Matrix.Add(i, i, gmin);
             if (!stamper.Matrix.Solve(stamper.I, next)) return false;
 
             // Converged once the nonlinear parts' voltages stop moving: stamped there again they would give the same
