@@ -477,8 +477,9 @@ public static partial class ExampleCircuits
     /// 1.44 / ((1k + 2 × 47k) × 10 µF) ≈ 1.5 Hz. RESET goes to +, 10 nF steadies CTRL, and an LED shows the clock.
     /// Columns <paramref name="column"/> to <paramref name="column"/> + 3 must have rail holes, and so must
     /// <paramref name="column"/> + 7 (the LED). Returns the timer; its output is the strip of column + 2, rows F-J.
+    /// A smaller <paramref name="rb"/> and <paramref name="timing"/> capacitor make a faster clock.
     /// </summary>
-    private static Timer555 ClockModule(Builder b, Breadboard board, int column)
+    private static Timer555 ClockModule(Builder b, Breadboard board, int column, double rb = 47e3, double timing = 10e-6)
     {
         Pin Hole(string row, int columnOffset) => board.Hole($"{row}{column + columnOffset}")!;
         var timer = b.Plug(new Timer555(), board, $"F{column}");
@@ -487,8 +488,8 @@ public static partial class ExampleCircuits
         b.Jumper(Hole("J", 0), Hole("Y", 0), "Black");    // GND (pin 1) to −
         b.Jumper(Hole("J", 3), Hole("Z", 3), "Red");      // RESET (pin 4) to +
         b.Plug(new Resistor { Resistance = 1e3 }, board, $"W{column + 1}", rotation: 1, spacing: 4);          // RA: + to DIS
-        b.Plug(new Resistor { Resistance = 47e3 }, board, $"C{column + 1}", spacing: 1);                      // RB: DIS to THR
-        b.Plug(new Capacitor { Capacitance = 10e-6 }, board, $"A{column + 2}", rotation: 3, spacing: 2);      // + on THR, − on X
+        b.Plug(new Resistor { Resistance = rb }, board, $"C{column + 1}", spacing: 1);                        // RB: DIS to THR
+        b.Plug(new Capacitor { Capacitance = timing }, board, $"A{column + 2}", rotation: 3, spacing: 2);     // + on THR, − on X
         b.Plug(new Capacitor { Capacitance = 10e-9 }, board, $"A{column + 3}", rotation: 3, spacing: 2);      // CTRL to −
         b.Jumper(Hole("D", 2), Hole("G", 1), "Yellow");   // THR (pin 6) to TRIG (pin 2), across the channel
         // The clock LED: OUT (pin 3) through 220 Ω to an LED into the − rail.

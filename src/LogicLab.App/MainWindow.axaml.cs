@@ -12,6 +12,7 @@ using LogicLab.App.Rendering;
 using LogicLab.Core.Electronics;
 using LogicLab.Core.Examples;
 using LogicLab.Core.Serialization;
+using LogicLab.Core.Simulation;
 
 namespace LogicLab.App;
 
@@ -59,7 +60,7 @@ public partial class MainWindow : Window
         Canvas.ViewChanged += (_, _) => ZoomText.Text = $"{Canvas.Zoom * 100:0}%";
         Canvas.ComponentActivated += (_, component) =>
         {
-            if (component is Ht46r47 chip) OpenProgramEditor(chip);
+            if (component is ElectricalPart chip && ChipLanguage.For(chip) is not null) OpenProgramEditor(chip);
             else Properties.FocusFirstEditor();
         };
         Properties.EditProgramRequested += (_, chip) => OpenProgramEditor(chip);
@@ -128,7 +129,7 @@ public partial class MainWindow : Window
         lastTick = now;
 
         var sim = Current.Simulator;
-        if (running) sim.Run(dt * Speeds[Math.Clamp(SpeedBox.SelectedIndex, 0, Speeds.Length - 1)]);
+        if (running) RunWithinFrame(sim, dt * Speeds[Math.Clamp(SpeedBox.SelectedIndex, 0, Speeds.Length - 1)]);
         else if (Current.Circuit.HasPendingChanges) sim.Propagate();
 
         if (sim.Generation != lastGeneration)
@@ -142,6 +143,27 @@ public partial class MainWindow : Window
             lastStatus = now;
             UpdateSimStatus();
             Properties.RefreshLiveValues();
+        }
+    }
+
+    /// <summary>Real time one tick may spend simulating, so the window stays responsive.</summary>
+    private const double FrameBudgetSeconds = 0.010;
+
+    /// <summary>
+    /// Runs the simulation for <paramref name="seconds"/>, in slices, until the tick's budget of real time is spent. A
+    /// circuit too heavy to simulate in real time (a 6502 computer on breadboards) then runs slower than real time,
+    /// instead of freezing the window while it catches up.
+    /// </summary>
+    private static void RunWithinFrame(Simulator sim, double seconds)
+    {
+        long start = Stopwatch.GetTimestamp();
+        double slice = Math.Max(0.005, seconds / 8);
+        while (seconds > 1e-12)
+        {
+            double step = Math.Min(slice, seconds);
+            sim.Run(step);
+            seconds -= step;
+            if (Stopwatch.GetElapsedTime(start).TotalSeconds > FrameBudgetSeconds) break;
         }
     }
 
@@ -289,13 +311,26 @@ public partial class MainWindow : Window
         var categories = new List<MenuItem>();
         foreach (var group in ExampleCircuits.All.GroupBy(e => e.Category))
         {
+            // Examples without a folder go straight in the category's menu; a folder becomes a submenu where its first
+            // example would be.
             var items = new List<MenuItem>();
+            var folders = new Dictionary<string, List<MenuItem>>();
             foreach (var example in group)
             {
-                var item = new MenuItem { Header = example.Name };
+                var item = new MenuItem { Header = example.ShortName };
                 ToolTip.SetTip(item, example.Description);
                 item.Click += (_, _) => OpenExample(example);
-                items.Add(item);
+                if (example.Folder is null)
+                {
+                    items.Add(item);
+                    continue;
+                }
+                if (!folders.TryGetValue(example.Folder, out var folder))
+                {
+                    folders[example.Folder] = folder = [];
+                    items.Add(new MenuItem { Header = example.Folder, ItemsSource = folder });
+                }
+                folder.Add(item);
             }
             categories.Add(new MenuItem { Header = group.Key, ItemsSource = items });
         }
@@ -565,7 +600,7 @@ public partial class MainWindow : Window
     // ---- Chip programs --------------------------------------------------------------------------
 
     /// <summary>Opens (or brings forward) the program editor for a microcontroller on the current workspace.</summary>
-    internal ProgramEditorWindow OpenProgramEditor(Ht46r47 chip)
+    internal ProgramEditorWindow OpenProgramEditor(ElectricalPart chip)
     {
         var key = (Current, chip.Id);
         if (programEditors.TryGetValue(key, out var existing))

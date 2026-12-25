@@ -31,6 +31,7 @@ internal static class PartRenderer
             case TactileButton b: DrawButton(ctx, b); break;
             case SlideSwitch s: DrawSlideSwitch(ctx, s, flip); break;
             case Voltmeter m: DrawVoltmeter(ctx, m, flip); break;
+            case Lcd1602 lcd: LcdRenderer.DrawSchematic(ctx, lcd, settings, flip); break;
             case DipPart chip: DrawDipSchematic(ctx, chip, settings, flip); break;
         }
         if (part.Warning is not null) DrawWarningBadge(ctx, part, flip);

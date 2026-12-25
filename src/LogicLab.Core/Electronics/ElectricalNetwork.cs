@@ -49,6 +49,9 @@ public sealed class ElectricalNetwork
     private int partTerminalCount;
     private bool nonlinear;
 
+    /// <summary>The nodes nonlinear parts touch: the only ones whose voltages the stamps depend on.</summary>
+    private int[] nonlinearNodes = [];
+
     public ElectricalNetwork(Circuit circuit)
     {
         this.circuit = circuit;
@@ -206,7 +209,7 @@ public sealed class ElectricalNetwork
         logicParts = parts.Where(p => p.HasLogic).ToList();
         IsDynamic = parts.Any(p => p.IsDynamic);
         partStepLimit = parts.Select(p => p.MaxTimeStep).DefaultIfEmpty(double.PositiveInfinity).Min();
-        nonlinear = parts.Any(p => p is DiodeBase or Transistor);
+        nonlinear = parts.Any(p => p.IsNonlinear);
         nodes.Clear();
 
         // Union-find: terminals joined by wires form one node.
@@ -287,6 +290,8 @@ public sealed class ElectricalNetwork
         terminalPins = [.. nodes.Keys.OrderBy(t => t.Owner is Breadboard)];
         terminalNodes = [.. terminalPins.Select(t => nodes[t])];
         partTerminalCount = terminalPins.Count(t => t.Owner is not Breadboard);
+        nonlinearNodes = [.. parts.Where(p => p.IsNonlinear).SelectMany(p => p.Terminals)
+            .Select(t => t.NetworkNode).Where(n => n >= 0).Distinct()];
 
         nodeCount = nodeOfSet.Count;
         solution = new double[nodeCount];
@@ -412,12 +417,15 @@ public sealed class ElectricalNetwork
             for (int i = 0; i < nodeCount; i++) stamper.Matrix.Add(i, i, Gmin);
             if (!stamper.Matrix.Solve(stamper.I, next)) return false;
 
+            // Converged once the nonlinear parts' voltages stop moving: stamped there again they would give the same
+            // equations. Other nodes (a timing capacitor charging) may move freely; they are already exact.
             double change = 0;
-            for (int i = 0; i < nodeCount; i++)
+            foreach (int i in nonlinearNodes)
                 change = Math.Max(change, Math.Abs(next[i] - solution[i]) / (1 + Math.Abs(next[i])));
             (solution, next) = (next, solution);
             stamper.Guess = solution;
-            if (!nonlinear || (!stamper.Limited && change < 1e-7)) return true;
+            // A piecewise-linear part sets Limited when it switches piece, even in an otherwise linear network.
+            if (!stamper.Limited && (!nonlinear || change < 1e-7)) return true;
         }
         return false;
     }

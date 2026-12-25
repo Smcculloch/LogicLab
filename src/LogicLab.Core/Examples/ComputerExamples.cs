@@ -1,0 +1,205 @@
+using LogicLab.Core.Electronics;
+using LogicLab.Core.Electronics.Computer;
+using LogicLab.Core.Model;
+
+namespace LogicLab.Core.Examples;
+
+// ---- The breadboard 6502 computer ---------------------------------------------------------------
+//
+// Ben Eater's 6502 computer, as he builds it in his video series: a W65C02S with a 555 clock, a 28C256 EEPROM for the
+// program, a 62256 RAM, a 65C22 VIA driving a 16x2 LCD, and one 74HC00 doing the address decoding. The memory map:
+//   $0000-$3FFF  RAM      (A15 low, A14 low)
+//   $6000-$7FFF  VIA      (A15 low, A14 high, A13 high; registers at $6000-$600F)
+//   $8000-$FFFF  EEPROM   (A15 high)
+
+public static partial class ExampleCircuits
+{
+    /// <summary>
+    /// Lays jumper wires for a crowded build: each wire goes from a free hole in one pin's strip to a free hole in
+    /// another's, never into a hole that a part covers or another wire already uses.
+    /// </summary>
+    private sealed class Router(Builder b)
+    {
+        private readonly HashSet<Pin> used = [];
+
+        /// <summary>A free hole joined to <paramref name="terminal"/> (a part's leg or a hole), nearest it first.</summary>
+        public Pin Free(Pin terminal)
+        {
+            var hole = HoleAt(terminal);
+            var board = (Breadboard)hole.Owner;
+            var at = hole.WorldPosition;
+            foreach (var candidate in board.StripOf(hole).OrderBy(h => (h.WorldPosition - at).Length))
+            {
+                if (used.Contains(candidate) || Covered(candidate)) continue;
+                used.Add(candidate);
+                return candidate;
+            }
+            throw new InvalidOperationException($"No free hole left in the strip of {hole.Name}.");
+        }
+
+        /// <summary>Joins the pins one to the next with jumpers of one colour.</summary>
+        public void Join(string color, params Pin[] pins)
+        {
+            for (int i = 0; i + 1 < pins.Length; i++) b.Jumper(Free(pins[i]), Free(pins[i + 1]), color);
+        }
+
+        /// <summary>Joins a pin to the nearest free hole of the + or − rail on its side of the board.</summary>
+        public void Rail(Pin terminal, bool plus)
+        {
+            var hole = HoleAt(terminal);
+            var board = (Breadboard)hole.Owner;
+            bool topHalf = string.CompareOrdinal(hole.Name[..1], "E") <= 0 || hole.Name[0] is 'W' or 'X';
+            char rail = (topHalf, plus) switch { (true, true) => 'W', (true, false) => 'X', (false, true) => 'Z', _ => 'Y' };
+            var at = hole.WorldPosition;
+            var target = board.Terminals
+                .Where(t => t.Name[0] == rail && !used.Contains(t) && !Covered(t))
+                .MinBy(t => Math.Abs(t.WorldPosition.X - at.X))
+                ?? throw new InvalidOperationException($"No free hole left on rail {rail}.");
+            used.Add(target);
+            b.Jumper(Free(terminal), target, plus ? "Red" : "Black");
+        }
+
+        private Pin HoleAt(Pin terminal) =>
+            terminal.Owner is Breadboard ? terminal
+            : Electronics.Breadboard.FindHole(b.Circuit, terminal.WorldPosition) ?? throw new InvalidOperationException($"{terminal.Name} is not in a hole.");
+
+        /// <summary>True when a part sits over the hole or has a leg in it, or a wire already goes into it.</summary>
+        private bool Covered(Pin hole)
+        {
+            var p = hole.WorldPosition;
+            foreach (var c in b.Circuit.Components)
+            {
+                if (c is not ElectricalPart { PlugsIn: true } part) continue;
+                var r = c.Bounds;
+                if (p.X > r.X + 1 && p.X < r.Right - 1 && p.Y > r.Y + 1 && p.Y < r.Bottom - 1) return true;
+                foreach (var leg in part.Legs)
+                    if ((part.LocalToWorld(leg.Local.X, leg.Local.Y) - p).Length < 1) return true;
+            }
+            return b.Circuit.Wires.Any(w => w.From == hole || w.To == hole);
+        }
+    }
+
+    /// <summary>
+    /// Carries + and − from the bottom rails of one board to the top rails of the board below, then round the left
+    /// edge to its bottom rails.
+    /// </summary>
+    private static void PowerBoardBelow(Builder b, Breadboard above, Breadboard below)
+    {
+        int first = Enumerable.Range(1, below.Columns).First(below.RailHasColumn);
+        int last = Enumerable.Range(1, below.Columns).Last(below.RailHasColumn);
+        b.Jumper(above.Hole($"Z{last}")!, below.Hole($"W{last}")!, "Red");
+        b.Jumper(above.Hole($"Y{last - 1}")!, below.Hole($"X{last - 1}")!, "Black");
+        Point2 At(string hole, double x) => new(x, below.Hole(hole)!.WorldPosition.Y);
+        double outer = below.X - 12, inner = below.X - 6;
+        b.Jumper(below.Hole($"W{first}")!, below.Hole($"Z{first}")!, "Red", At($"W{first}", outer), At($"Z{first}", outer));
+        b.Jumper(below.Hole($"X{first}")!, below.Hole($"Y{first}")!, "Black", At($"X{first}", inner), At($"Y{first}", inner));
+    }
+
+    private static readonly int[] CpuAddressPins = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25];
+    private static readonly int[] CpuDataPins = [33, 32, 31, 30, 29, 28, 27, 26];
+    private static readonly int[] MemoryAddressPins = [10, 9, 8, 7, 6, 5, 4, 3, 25, 24, 21, 23, 2, 26, 1];
+    private static readonly int[] MemoryDataPins = [11, 12, 13, 15, 16, 17, 18, 19];
+
+    /// <summary>
+    /// The whole computer on three boards: clock, processor and reset button on the top one; EEPROM, RAM and the
+    /// address decoder in the middle; the VIA and the LCD at the bottom. The EEPROM holds <paramref name="rom"/>.
+    /// </summary>
+    private static Circuit Computer6502(RomExample rom)
+    {
+        var b = new Builder(CircuitStyle.Breadboard);
+        var top = b.Board(BreadboardSize.Full, 0, 0);
+        var middle = b.Board(BreadboardSize.Full, 0, 230);
+        var bottom = b.Board(BreadboardSize.Full, 0, 460);
+        PowerTheRails(b, top, 5);
+        PowerBoardBelow(b, top, middle);
+        PowerBoardBelow(b, middle, bottom);
+        var r = new Router(b);
+
+        // The clock: a 555 at about 1 kHz (1 kΩ, 6.8 kΩ, 100 nF), its LED blinking too fast to see.
+        var clock = ClockModule(b, top, 46, rb: 6.8e3, timing: 100e-9);
+
+        // The processor, notch to the left, pins 1-20 in row H and 21-40 in row D.
+        var cpu = b.Plug(new W65C02Chip(), top, "H3", label: "CPU");
+        Pin Cpu(int n) => cpu.PinNumber(n);
+        r.Rail(Cpu(8), plus: true);     // VDD
+        r.Rail(Cpu(21), plus: false);   // VSS
+        foreach (int pin in new[] { 2, 4, 6, 36, 38 }) r.Rail(Cpu(pin), plus: true); // RDY, IRQB, NMIB, BE, SOB high
+
+        // Reset: a 1 kΩ pull-up holds RESB high; the button pulls it low.
+        b.Plug(new TactileButton(), top, "E27", leg: 2, rotation: 1, label: "Reset");
+        b.Plug(new Resistor { Resistance = 1e3 }, top, "J29", rotation: 1, spacing: 3);
+        r.Rail(top.Hole("A27")!, plus: false);
+
+        // Program and data memory, and the address decoder.
+        var eeprom = b.Plug(new Eeprom28C256 { Program = rom.Source }, middle, "H3", label: "ROM");
+        var ram = b.Plug(new Sram62256(), middle, "H22", label: "RAM");
+        var nand = b.Plug(new Ic7400(), middle, "F42", label: "Decoder");
+        Pin Rom(int n) => eeprom.PinNumber(n);
+        Pin Ram(int n) => ram.PinNumber(n);
+        Pin Nand(int n) => nand.PinNumber(n);
+        foreach (var chip in new DipPart[] { eeprom, ram, nand })
+        {
+            r.Rail(chip.Supply, plus: true);
+            r.Rail(chip.Ground, plus: false);
+        }
+        r.Rail(Rom(22), plus: false);   // OE̅ low: the EEPROM may always output when selected
+        r.Rail(Rom(27), plus: true);    // WE̅ high: never written
+
+        // The interface adapter and the display.
+        var via = b.Plug(new W65C22Chip(), bottom, "H3", label: "VIA");
+        var lcd = b.Plug(new Lcd1602(), bottom, "J30");
+        Pin Via(int n) => via.PinNumber(n);
+        Pin Lcd(int n) => lcd.PinNumber(n);
+        r.Rail(via.Supply, plus: true);
+        r.Rail(via.Ground, plus: false);
+        r.Rail(Via(40), plus: true);    // CA1 unused: tie it high rather than leave a CMOS input floating
+
+        // Buses: the address lines to both memories (A0-A3 also pick the VIA's register), the data lines to all four.
+        for (int bit = 0; bit < 15; bit++)
+        {
+            var pins = new List<Pin> { Cpu(CpuAddressPins[bit]), Rom(MemoryAddressPins[bit]), Ram(MemoryAddressPins[bit]) };
+            if (bit < 4) pins.Add(Via(38 - bit));       // RS0-RS3
+            if (bit == 13) pins.Add(Via(24));           // CS1: A13 high
+            if (bit == 14)
+            {
+                pins.Add(Ram(22));                      // the RAM outputs only for $0000-$3FFF
+                pins.Add(Nand(9));                      // 3A: A14, for the VIA's select
+            }
+            r.Join("Yellow", [.. pins]);
+        }
+        for (int bit = 0; bit < 8; bit++)
+            r.Join("Blue", Cpu(CpuDataPins[bit]), Rom(MemoryDataPins[bit]), Ram(MemoryDataPins[bit]), Via(33 - bit));
+
+        // Address decoding with three NAND gates:
+        //   gate 1: NOT A15                   → EEPROM CE̅ (selected for $8000-$FFFF)
+        //   gate 2: NAND(PHI2, NOT A15)       → RAM CS̅ (selected for $0000-$7FFF, only while the clock is high)
+        //   gate 3: NAND(A14, NOT A15)        → VIA CS2̅ (selected for $4000-$7FFF; CS1 adds A13)
+        r.Join("Yellow", Cpu(25), Nand(1), Nand(2));
+        r.Join("Orange", Nand(3), Rom(20), Nand(5), Nand(10));
+        r.Join("Orange", Nand(6), Ram(20));
+        r.Join("Orange", Nand(8), Via(23));
+
+        // Control lines: the clock, read/write and reset.
+        r.Join("White", clock.PinNumber(3), Cpu(37), Nand(4), Via(25));
+        r.Join("Purple", Cpu(34), Ram(27), Via(22));
+        r.Join("Green", top.Hole("I29")!, Cpu(40), Via(34));
+
+        // The LCD: data on port B, RS/RW/E on PA5-PA7, contrast fully up, backlight on.
+        r.Rail(Lcd(1), plus: false);
+        r.Rail(Lcd(2), plus: true);
+        r.Rail(Lcd(3), plus: false);
+        r.Rail(Lcd(15), plus: true);
+        r.Rail(Lcd(16), plus: false);
+        for (int bit = 0; bit < 8; bit++) r.Join("Green", Via(10 + bit), Lcd(7 + bit));
+        for (int bit = 0; bit < 3; bit++) r.Join("Purple", Via(7 + bit), Lcd(4 + bit));
+
+        b.Note(top.X + top.Width + 40, middle.Y, "A 6502 computer, as Ben Eater builds it.\n\n" +
+                       "Top: the 555 clock (about 1 kHz), the W65C02S and its\nreset button.\n" +
+                       "Middle: the 28C256 EEPROM ($8000-$FFFF) holding the\nprogram, the 62256 RAM ($0000-$3FFF) and a 74HC00\ndecoding the address.\n" +
+                       "Bottom: the 65C22 VIA ($6000) driving the 16x2 LCD.\n\n" +
+                       "Click the CPU to watch its registers and bus. Double-click\nthe EEPROM to change the program, then press Reset.", 11);
+        return b.Circuit;
+    }
+
+    private static Circuit ComputerHelloWorld() => Computer6502(ExampleRoms.HelloWorld);
+}

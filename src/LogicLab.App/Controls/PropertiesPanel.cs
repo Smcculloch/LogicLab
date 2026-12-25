@@ -51,7 +51,7 @@ public sealed class PropertiesPanel : UserControl
     private void OnWorkspaceChanged(object? sender, EventArgs e) => QueueRebuild();
 
     /// <summary>Raised by the chip's "Edit program…" button.</summary>
-    public event EventHandler<Ht46r47>? EditProgramRequested;
+    public event EventHandler<ElectricalPart>? EditProgramRequested;
 
     /// <summary>Moves keyboard focus to the first editor (double-click on a component).</summary>
     public void FocusFirstEditor()
@@ -114,6 +114,8 @@ public sealed class PropertiesPanel : UserControl
 
         if (c is ElectricalPart part) stack.Children.Add(WarningCard(part));
         if (c is Ht46r47 chip) ShowProgram(chip);
+        if (c is Eeprom28C256 rom) ShowRom(rom);
+        if (c is W65C02Chip cpu) ShowProcessor(cpu);
 
         var editors = new StackPanel { Spacing = 12 };
         foreach (var property in c.GetProperties())
@@ -415,6 +417,100 @@ public sealed class PropertiesPanel : UserControl
         UpdateVariables();
         liveUpdates.Add(UpdateVariables);
         stack.Children.Add(variablesCard);
+    }
+
+    /// <summary>The EEPROM's program: whether it assembled, the source with the line the 6502 is on, and the editor button.</summary>
+    private void ShowRom(Eeprom28C256 rom)
+    {
+        var program = rom.Assembled;
+        var body = new StackPanel { Spacing = 10 };
+        var listing = new ProgramListing { IsAssembly = true, Source = rom.Program, ErrorLines = program.Errors.Select(e => e.Line) };
+        body.Children.Add(new Border
+        {
+            Child = new ScrollViewer
+            {
+                Content = listing,
+                MaxHeight = 300,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            },
+            CornerRadius = new CornerRadius(6),
+            ClipToBounds = true,
+            BorderBrush = Paint.TooltipPen.Brush,
+            BorderThickness = new Thickness(1),
+        });
+        if (program.IsValid)
+        {
+            int reset = rom.Contents[0x7FFC] | rom.Contents[0x7FFD] << 8;
+            body.Children.Add(new TextBlock { Text = $"{program.ByteCount} bytes · starts at ${reset:X4}", FontSize = 11, Classes = { "dim" } });
+        }
+        else
+        {
+            var errors = new StackPanel { Spacing = 3 };
+            foreach (var error in program.Errors.Take(4))
+                errors.Children.Add(new TextBlock { Text = $"Line {error.Line}: {error.Message}", FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Foreground = Paint.ErrorBrush });
+            if (program.Errors.Count > 4)
+                errors.Children.Add(new TextBlock { Text = $"…and {program.Errors.Count - 4} more.", FontSize = 11.5, Classes = { "dim" } });
+            body.Children.Add(errors);
+        }
+        var edit = ActionButton("Edit program…", () => EditProgramRequested?.Invoke(this, rom));
+        edit.Classes.Add("primary");
+        body.Children.Add(edit);
+        firstEditor ??= edit;
+
+        // Follow the processor: the line whose bytes it fetched last.
+        void Update()
+        {
+            var cpu = Workspace.Circuit.Components.OfType<W65C02Chip>().FirstOrDefault(c => c.IsPowered);
+            listing.CurrentLine = cpu?.CurrentInstruction is { } now && program.LineAt(now.Address) is int line ? line : 0;
+        }
+        Update();
+        liveUpdates.Add(Update);
+        stack.Children.Add(Card("PROGRAM", body));
+    }
+
+    /// <summary>The 6502's registers, the instruction it is running, and its last bus cycles (a bus monitor).</summary>
+    private void ShowProcessor(W65C02Chip chip)
+    {
+        var status = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.Medium };
+        var registers = new TextBlock { FontSize = 12, FontFamily = TextCache.MonoFont };
+        stack.Children.Add(Card("PROCESSOR", new StackPanel { Spacing = 8, Children = { status, registers } }));
+
+        var monitor = new TextBlock { FontSize = 11.5, FontFamily = TextCache.MonoFont };
+        stack.Children.Add(Card("BUS MONITOR", new StackPanel
+        {
+            Spacing = 6,
+            Children =
+            {
+                new TextBlock { Text = "The last clock cycles, newest at the bottom: address, read or write, data. ▸ marks an instruction fetch.", FontSize = 11, Classes = { "dim" }, TextWrapping = TextWrapping.Wrap },
+                monitor,
+            },
+        }));
+
+        void Update()
+        {
+            var cpu = chip.Cpu;
+            string text = !chip.IsPowered ? "No power"
+                : cpu.ResetLine ? "Held in reset (RESB is low)"
+                : cpu.IsStopped ? "Stopped (STP): only a reset starts it again"
+                : cpu.IsWaiting ? "Waiting for an interrupt (WAI)"
+                : chip.CurrentInstruction is { } now ? $"${now.Address:X4}  {now.Text}"
+                : "Starting";
+            if (status.Text != text) status.Text = text;
+            status.Foreground = chip.IsPowered && !cpu.ResetLine && !cpu.IsStopped ? Paint.HighBrush : Paint.TextDimBrush;
+
+            string flags = string.Concat("NV1BDIZC".Select((f, i) => (cpu.P >> (7 - i) & 1) != 0 ? f : '·'));
+            string regs = $"A  ${cpu.A:X2}   X  ${cpu.X:X2}   Y  ${cpu.Y:X2}\nSP ${cpu.S:X2}   PC ${cpu.PC:X4}\nP  {flags}";
+            if (registers.Text != regs) registers.Text = regs;
+
+            var lines = chip.History.TakeLast(16).Select(r =>
+                $"{(r.Sync ? '▸' : ' ')} ${r.Address:X4}  {(r.IsRead ? 'r' : 'W')}  ${r.Data:X2}  {Convert.ToString(r.Data, 2).PadLeft(8, '0')}");
+            string log = string.Join("\n", lines);
+            if (log.Length == 0) log = "(no clock cycles yet)";
+            if (monitor.Text != log) monitor.Text = log;
+        }
+        Update();
+        liveUpdates.Add(Update);
     }
 
     private Control ChipPinTable(DipPart chip)

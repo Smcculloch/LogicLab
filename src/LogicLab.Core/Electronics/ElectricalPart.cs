@@ -201,6 +201,12 @@ public abstract class ElectricalPart : Component
     internal virtual bool HasLogic => false;
 
     /// <summary>
+    /// True for parts whose current is not proportional to their voltage (junctions): the network then iterates
+    /// (Newton-Raphson) until they agree with the voltages.
+    /// </summary>
+    internal virtual bool IsNonlinear => false;
+
+    /// <summary>
     /// Called after each solve, with <see cref="Pin.Voltage"/> up to date: read the input levels, work out the outputs
     /// and return true if any output's drive changed, so the circuit must be solved again. With
     /// <paramref name="oneOutput"/> set, change at most one output (the network does this to break a race between two
@@ -237,7 +243,10 @@ public sealed class Stamper
     /// <summary>Time step in seconds; 0 when solving with time standing still.</summary>
     public double Dt { get; internal set; }
 
-    /// <summary>Set by nonlinear parts when they had to limit a junction voltage, so the solve is not yet converged.</summary>
+    /// <summary>
+    /// Set by nonlinear parts when they had to limit a junction voltage, and by piecewise-linear parts when they switched
+    /// piece, so the solve is not yet converged.
+    /// </summary>
     internal bool Limited { get; set; }
 
     /// <summary>Starts a new topology of <paramref name="n"/> nodes.</summary>

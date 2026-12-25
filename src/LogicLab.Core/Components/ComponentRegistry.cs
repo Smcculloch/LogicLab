@@ -36,6 +36,7 @@ public static class ComponentRegistry
     public const string CategorySwitches = "Switches";
     public const string CategoryLogicChips = "Logic Chips";
     public const string CategoryMicrocontrollers = "Microcontrollers";
+    public const string CategoryComputer = "6502 Computer";
     public const string CategoryMeters = "Meters";
 
     private static readonly List<ComponentInfo> all = Build();
@@ -144,6 +145,11 @@ public static class ComponentRegistry
         Add(CategoryLogicChips, bb, "74595 Shift Register", $"8-bit shift register with output latch (16-pin DIP): SRCLK shifts SER in, RCLK shows the bits on QA-QH. Three pins drive eight LEDs. {power16}", () => new Ic74595());
         Add(CategoryLogicChips, bb, "555 Timer", "NE555 timer (8-pin DIP). With two resistors and a capacitor it blinks: about 1.44 / ((RA + 2·RB)·C) times a second. VCC is pin 8, GND pin 1; tie RESET (pin 4) to +.", () => new Timer555());
         Add(CategoryMicrocontrollers, bb, "HT46R47", "Holtek 8-bit microcontroller (18-pin DIP). Click it to see its program; double-click to reprogram it. Needs 2.2-5.5 V on VDD (pin 12) and VSS (pin 9).", () => new Ht46r47());
+        Add(CategoryComputer, bb, "W65C02S CPU", "The 6502 microprocessor (40-pin DIP), as in Ben Eater's computer. Each PHI2 clock cycle it reads or writes one byte: A0-A15 address, D0-D7 data, RWB high to read. RESB (low) resets it and it starts at the address in $FFFC. VDD is pin 8, VSS pin 21; tie RDY, IRQB, NMIB and BE high.", () => new W65C02Chip());
+        Add(CategoryComputer, bb, "28C256 EEPROM", "32 KiB EEPROM (28-pin DIP) holding the program. Double-click it to write the program in 6502 assembly. CE, OE (low) read it. VCC is pin 28, GND pin 14.", () => new Eeprom28C256());
+        Add(CategoryComputer, bb, "62256 RAM", "32 KiB static RAM (28-pin DIP): CS and WE low write, CS and OE low read. It forgets everything without power. VCC is pin 28, GND pin 14.", () => new Sram62256());
+        Add(CategoryComputer, bb, "W65C22S VIA", "Versatile Interface Adapter (40-pin DIP): two 8-bit ports, timers and interrupts, as registers the 6502 reads and writes. Selected by CS1 high and CS2 low; RS0-RS3 pick the register. VDD is pin 20, VSS pin 1.", () => new W65C22Chip());
+        Add(CategoryComputer, bb, "16x2 LCD", "Character display with an HD44780 controller and a 16-pin header: VSS, VDD, V0 (contrast: tie to −), RS, RW, E, D0-D7, and the backlight A (+) and K (−).", () => new Lcd1602());
         Add(CategoryMeters, bb, "Voltmeter", "Shows the voltage of its + probe relative to COM.", () => new Voltmeter());
 
         return list;

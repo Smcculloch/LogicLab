@@ -13,6 +13,8 @@ public abstract class DiodeBase : ElectricalPart
 
     protected DiodeBase(string typeId) : base(typeId) { }
 
+    internal override bool IsNonlinear => true;
+
     public Pin Anode => Terminals[0];
     public Pin Cathode => Terminals[1];
 
@@ -346,6 +348,8 @@ public sealed class Transistor : ElectricalPart
     public bool IsConducting => Math.Abs(CollectorCurrent) > 1e-4;
 
     private static double Vt => Junctions.ThermalVoltage;
+
+    internal override bool IsNonlinear => true;
 
     // Two transistors in a loop (a flasher) switch over regeneratively: no solution lies near the old state, and Newton
     // has to land on the far side. Short steps throughout give it the best chance, so transistor circuits keep them.

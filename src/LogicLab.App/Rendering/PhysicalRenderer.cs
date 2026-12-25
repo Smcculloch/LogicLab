@@ -157,6 +157,7 @@ internal static class PhysicalRenderer
             case Transistor t: DrawTransistor(ctx, t, flip); break;
             case TactileButton b: DrawButton(ctx, b); break;
             case SlideSwitch s: DrawSlideSwitch(ctx, s); break;
+            case Lcd1602 lcd: LcdRenderer.DrawModule(ctx, lcd, flip); break;
             case DipPart chip: DrawDip(ctx, chip, flip); break;
             case Battery b: DrawBatteryHolder(ctx, b, flip); break;
             case Voltmeter m: DrawMultimeter(ctx, m, flip); break;

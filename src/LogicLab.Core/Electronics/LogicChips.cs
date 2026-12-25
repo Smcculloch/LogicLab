@@ -10,7 +10,12 @@ namespace LogicLab.Core.Electronics;
 /// </summary>
 public enum LogicFamily { HC, LS }
 
-public enum IcPinKind { Input, Output, Supply, Ground }
+/// <summary>
+/// What a chip's pin does. A <see cref="Bidirectional"/> pin (a data bus) reads its level like an input and drives it
+/// like an output when the chip chooses to; the rest of the time it lets go. An <see cref="Analog"/> pin is handled by
+/// the chip's own stamp (an LCD's contrast input); a <see cref="NotConnected"/> pin goes nowhere inside.
+/// </summary>
+public enum IcPinKind { Input, Output, Supply, Ground, Bidirectional, Analog, NotConnected }
 
 /// <summary>
 /// One pin of a logic chip, as its datasheet describes it. <paramref name="Section"/> groups the pins of one gate or
@@ -19,10 +24,11 @@ public enum IcPinKind { Input, Output, Supply, Ground }
 public sealed record IcPin(string Name, IcPinKind Kind, string Description, int Section = 0);
 
 /// <summary>
-/// A 74-series logic chip in a DIP package. Each input pin reads its voltage (from the chip's GND pin) as high or low
-/// at the family's thresholds, keeping its last level in between; each output pulls its pin towards VCC or GND through
-/// the family's output resistance, or lets go (high impedance). Subclasses describe their pins and implement
-/// <see cref="Evaluate"/> with <see cref="In"/>, <see cref="Rising"/>, <see cref="Out"/> and <see cref="Release"/>.
+/// A digital chip in a DIP package: a 74-series logic chip, or a memory or microprocessor with its own
+/// <see cref="Spec"/>. Each input pin reads its voltage (from the chip's GND pin) as high or low at the thresholds,
+/// keeping its last level in between; each output pulls its pin towards VCC or GND through the output resistance, or
+/// lets go (high impedance). Subclasses describe their pins and implement <see cref="Evaluate"/> with <see cref="In"/>,
+/// <see cref="Rising"/>, <see cref="Falling"/>, <see cref="Out"/> and <see cref="Release"/>.
 /// Electrical figures are typical datasheet values at 4.5-5 V.
 /// </summary>
 public abstract class LogicIc : DipPart
@@ -30,16 +36,24 @@ public abstract class LogicIc : DipPart
     private enum Drive : byte { Off, Low, High }
 
     /// <summary>
-    /// A family's electrical behaviour: supply range, the supply below which the chip does nothing, output stage (high
+    /// A chip's electrical behaviour: supply range, the supply below which the chip does nothing, output stage (high
     /// side: a drop below VCC and a resistance; low side: a resistance), the most current an output should carry,
-    /// the supply current (as a resistance) and the pull-up a TTL input has inside.
+    /// the supply current (as a resistance), the pull-up a TTL input has inside, and the input thresholds: fractions
+    /// of the supply for CMOS levels, or volts for TTL-compatible inputs.
     /// </summary>
-    private sealed record FamilySpec(
+    protected internal sealed record LogicSpec(
         double MinSupply, double MaxSupply, double PowerOn, double HighDrop, double HighResistance, double LowResistance,
-        double MaxCurrent, double QuiescentResistance, double InputPullUp);
+        double MaxCurrent, double QuiescentResistance, double InputPullUp,
+        double LowThreshold, double HighThreshold, bool ThresholdsScale);
 
-    private static readonly FamilySpec Hc = new(2, 6, 1.5, 0, 50, 50, 0.025, 1e6, 0);
-    private static readonly FamilySpec Ls = new(4.75, 5.25, 3, 1.4, 100, 25, 0.03, 2e3, 20e3);
+    private static readonly LogicSpec Hc = new(2, 6, 1.5, 0, 50, 50, 0.025, 1e6, 0, 0.3, 0.7, true);
+    private static readonly LogicSpec Ls = new(4.75, 5.25, 3, 1.4, 100, 25, 0.03, 2e3, 20e3, 0.8, 2.0, false);
+
+    /// <summary>
+    /// A 5 V CMOS chip with TTL-compatible inputs (high above 2 V, low below 0.8 V), as memories and the 65xx family
+    /// are, so 74LS outputs drive them reliably.
+    /// </summary>
+    protected static readonly LogicSpec CmosTtlInputs = new(4.5, 5.5, 2.5, 0, 50, 50, 0.025, 50e3, 0, 0.8, 2.0, false);
 
     private static readonly PropertyDescriptor FamilyProperty = new("Family", "Logic family", PropertyKind.Choice)
     {
@@ -74,6 +88,12 @@ public abstract class LogicIc : DipPart
 
     public override string PartNumber => (Family == LogicFamily.HC ? "74HC" : "74LS") + number;
 
+    /// <summary>
+    /// True for 74-series chips, which come in both families (the "Family" property). Chips with one datasheet of their
+    /// own (memories, microprocessors) override <see cref="Spec"/> and <see cref="PartNumber"/> and return false.
+    /// </summary>
+    protected virtual bool HasFamily => true;
+
     public override Pin Supply => Terminals[supply];
     public override Pin Ground => Terminals[ground];
 
@@ -82,7 +102,8 @@ public abstract class LogicIc : DipPart
 
     public IReadOnlyList<IcPin> Pinout => pins;
 
-    private FamilySpec Spec => Family == LogicFamily.HC ? Hc : Ls;
+    /// <summary>The chip's electrical behaviour; by default that of its family.</summary>
+    protected virtual LogicSpec Spec => Family == LogicFamily.HC ? Hc : Ls;
 
     /// <summary>Works out the outputs from the inputs (and any stored state). Pins are numbered as in the datasheet.</summary>
     protected new abstract void Evaluate();
@@ -96,6 +117,12 @@ public abstract class LogicIc : DipPart
     /// <summary>True when an input has just gone from low to high (a rising clock edge).</summary>
     protected bool Rising(int pin) => level[pin - 1] && !previous[pin - 1];
 
+    /// <summary>True when an input has just gone from high to low (a falling clock edge).</summary>
+    protected bool Falling(int pin) => !level[pin - 1] && previous[pin - 1];
+
+    /// <summary>True while the chip drives the pin (high or low) rather than letting it go.</summary>
+    protected bool IsDriving(int pin) => drive[pin - 1] != Drive.Off;
+
     /// <summary>Drives an output pin high or low.</summary>
     protected new void Out(int pin, bool high) => next[pin - 1] = high ? Drive.High : Drive.Low;
 
@@ -103,7 +130,7 @@ public abstract class LogicIc : DipPart
     protected void Release(int pin) => next[pin - 1] = Drive.Off;
 
     /// <summary>Reads a group of input pins as a binary number, the first pin being bit 0.</summary>
-    protected int Read(params int[] bits)
+    protected int Read(params ReadOnlySpan<int> bits)
     {
         int value = 0;
         for (int i = 0; i < bits.Length; i++)
@@ -112,9 +139,15 @@ public abstract class LogicIc : DipPart
     }
 
     /// <summary>Drives a group of output pins with a binary number, the first pin being bit 0.</summary>
-    protected void Write(int value, params int[] bits)
+    protected void Write(int value, params ReadOnlySpan<int> bits)
     {
         for (int i = 0; i < bits.Length; i++) Out(bits[i], (value >> i & 1) != 0);
+    }
+
+    /// <summary>Lets go of a group of pins.</summary>
+    protected void Release(ReadOnlySpan<int> pins)
+    {
+        foreach (int pin in pins) Release(pin);
     }
 
     // ---- Electrical behaviour ---------------------------------------------------------------
@@ -123,7 +156,19 @@ public abstract class LogicIc : DipPart
     /// Below <c>Low</c> an input reads low, above <c>High</c> high; in between it keeps its last level. CMOS thresholds
     /// scale with the supply (30 % and 70 %); TTL's are fixed at 0.8 V and 2 V.
     /// </summary>
-    private (double Low, double High) Thresholds(double vcc) => Family == LogicFamily.HC ? (0.3 * vcc, 0.7 * vcc) : (0.8, 2.0);
+    private (double Low, double High) Thresholds(double vcc)
+    {
+        var spec = Spec;
+        return spec.ThresholdsScale ? (spec.LowThreshold * vcc, spec.HighThreshold * vcc) : (spec.LowThreshold, spec.HighThreshold);
+    }
+
+    private static bool Reads(IcPinKind kind) => kind is IcPinKind.Input or IcPinKind.Bidirectional;
+
+    /// <summary>
+    /// True when an input pin is pulled up inside the chip, so it reads high left unconnected rather than floating.
+    /// TTL inputs are; some CMOS chips (an LCD controller's data lines) have pull-ups on particular pins.
+    /// </summary>
+    protected virtual bool HasPullUp(int pin) => Spec.InputPullUp > 0;
 
     internal override bool HasLogic => true;
 
@@ -144,7 +189,7 @@ public abstract class LogicIc : DipPart
         var (low, high) = Thresholds(vcc);
         for (int i = 0; i < pins.Length; i++)
         {
-            if (pins[i].Kind != IcPinKind.Input) continue;
+            if (!Reads(pins[i].Kind)) continue;
             double v = Across(Terminals[i], Ground);
             if (v > high) level[i] = true;
             else if (v < low) level[i] = false;
@@ -207,7 +252,10 @@ public abstract class LogicIc : DipPart
         };
     }
 
-    internal override void Accept(double dt) => Warning = FindProblem();
+    internal override void Accept(double dt) => Warning = FindProblem() ?? (powered ? ChipProblem() : null);
+
+    /// <summary>A problem particular to the chip (a program that does not assemble, say), checked after the wiring.</summary>
+    protected virtual string? ChipProblem() => null;
 
     private string? FindProblem()
     {
@@ -219,8 +267,10 @@ public abstract class LogicIc : DipPart
         if (vcc > spec.MaxSupply + 0.25)
             return $"{Units.Format(vcc, "V")} is too much: a {PartNumber} runs on {Units.Format(spec.MinSupply, "V")}-{Units.Format(spec.MaxSupply, "V")}.";
         if (!powered) return null;
-        if (Family == LogicFamily.LS && vcc < 4.5)
+        if (HasFamily && Family == LogicFamily.LS && vcc < 4.5)
             return $"74LS chips need 5 V (4.75-5.25 V); on {Units.Format(vcc, "V")} they may not work reliably. Use a 5 V supply, or set the family to 74HC.";
+        if (!HasFamily && vcc < spec.MinSupply - 0.25)
+            return $"A {PartNumber} needs {Units.Format(spec.MinSupply, "V")}-{Units.Format(spec.MaxSupply, "V")}; on {Units.Format(vcc, "V")} it may not work reliably.";
         if (Unsettled)
             return "Its outputs never settle: they feed back to its inputs in a loop that keeps flipping them (a real chip would oscillate very fast).";
 
@@ -236,19 +286,21 @@ public abstract class LogicIc : DipPart
         for (int n = 1; n <= pins.Length; n++)
         {
             double v = Across(Terminals[n - 1], Ground);
-            if (pins[n - 1].Kind == IcPinKind.Input && Terminals[n - 1].IsJoined && v > low + 0.05 && v < high - 0.05)
+            bool reading = pins[n - 1].Kind == IcPinKind.Input || pins[n - 1].Kind == IcPinKind.Bidirectional && drive[n - 1] == Drive.Off;
+            if (reading && Terminals[n - 1].IsJoined && v > low + 0.05 && v < high - 0.05)
                 return $"Pin {n} ({pins[n - 1].Name}) is at {Units.Format(v, "V")}: neither low (below {Units.Format(low, "V")}) nor high (above {Units.Format(high, "V")}), so it reads at random. " +
-                       (Family == LogicFamily.LS
+                       (spec.InputPullUp > 0
                            ? "A TTL input pulls itself up: a pull-down resistor must be small (1 kΩ or less)."
-                           : "Check what drives it: a resistor divider or a weak pull-up?");
+                           : pins[n - 1].Kind == IcPinKind.Bidirectional
+                               ? "Are two chips driving the bus at once, one high and one low?"
+                               : "Check what drives it: a resistor divider or a weak pull-up?");
         }
 
-        if (Family == LogicFamily.HC)
         {
             for (int n = 1; n <= pins.Length; n++)
             {
                 var pin = pins[n - 1];
-                if (pin.Kind == IcPinKind.Input && !Terminals[n - 1].IsJoined && SectionIsUsed(pin.Section))
+                if (pin.Kind == IcPinKind.Input && !HasPullUp(n) && !Terminals[n - 1].IsJoined && SectionIsUsed(pin.Section))
                     return $"Pin {n} ({pin.Name}) is not connected. A CMOS input left floating picks up noise and can read either way: " +
                            "tie it to + or − (through a resistor if a button drives it).";
             }
@@ -260,7 +312,7 @@ public abstract class LogicIc : DipPart
     private bool SectionIsUsed(int section)
     {
         for (int i = 0; i < pins.Length; i++)
-            if (pins[i].Kind == IcPinKind.Output && (section == 0 || pins[i].Section == section) && Terminals[i].IsJoined)
+            if (pins[i].Kind is IcPinKind.Output or IcPinKind.Bidirectional && (section == 0 || pins[i].Section == section) && Terminals[i].IsJoined)
                 return true;
         return false;
     }
@@ -289,8 +341,17 @@ public abstract class LogicIc : DipPart
                     IcPinKind.Supply => "Supply (+)",
                     IcPinKind.Ground => "Ground (−)",
                     _ when !powered => $"{pin.Description} (chip off)",
-                    IcPinKind.Input when Family == LogicFamily.HC && !Terminals[n - 1].IsJoined => $"{pin.Description}: floating",
+                    IcPinKind.NotConnected => "Not connected inside",
+                    IcPinKind.Analog => $"{pin.Description}",
+                    IcPinKind.Input when !HasPullUp(n) && !Terminals[n - 1].IsJoined => $"{pin.Description}: floating",
                     IcPinKind.Input => $"{pin.Description}: {(level[n - 1] ? "high" : "low")}",
+                    IcPinKind.Bidirectional => drive[n - 1] switch
+                    {
+                        Drive.High => $"{pin.Description}: driving high",
+                        Drive.Low => $"{pin.Description}: driving low",
+                        _ when !Terminals[n - 1].IsJoined => $"{pin.Description}: not connected",
+                        _ => $"{pin.Description}: reading {(level[n - 1] ? "high" : "low")}",
+                    },
                     _ => drive[n - 1] switch
                     {
                         Drive.High => $"{pin.Description}: high",
@@ -315,15 +376,15 @@ public abstract class LogicIc : DipPart
     public override IEnumerable<PropertyDescriptor> GetProperties()
     {
         foreach (var p in base.GetProperties()) yield return p;
-        yield return FamilyProperty;
+        if (HasFamily) yield return FamilyProperty;
     }
 
     public override string GetProperty(string name) =>
-        name == FamilyProperty.Name ? (Family == LogicFamily.HC ? "74HC" : "74LS") : base.GetProperty(name);
+        HasFamily && name == FamilyProperty.Name ? (Family == LogicFamily.HC ? "74HC" : "74LS") : base.GetProperty(name);
 
     public override void SetProperty(string name, string value)
     {
-        if (name == FamilyProperty.Name) Family = value == "74LS" ? LogicFamily.LS : LogicFamily.HC;
+        if (HasFamily && name == FamilyProperty.Name) Family = value == "74LS" ? LogicFamily.LS : LogicFamily.HC;
         else base.SetProperty(name, value);
     }
 
@@ -362,6 +423,8 @@ public abstract class LogicIc : DipPart
 
     protected static IcPin Input(string name, string description, int section = 0) => new(name, IcPinKind.Input, description, section);
     protected static IcPin Output(string name, string description, int section = 0) => new(name, IcPinKind.Output, description, section);
+    protected static IcPin Both(string name, string description, int section = 0) => new(name, IcPinKind.Bidirectional, description, section);
+    protected static IcPin NoConnection => new("NC", IcPinKind.NotConnected, "Not connected");
     protected static IcPin Vcc => new("VCC", IcPinKind.Supply, "Supply (+)");
     protected static IcPin Gnd => new("GND", IcPinKind.Ground, "Ground (−)");
 

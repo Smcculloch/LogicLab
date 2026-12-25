@@ -3,7 +3,7 @@
 A drag-and-drop logic and electronics sandbox. Build circuits from logic gates and chips (adders, ALU,
 multiplexers, flip-flops, registers, counters, RAM), wire them up, and watch signals flow in real time.
 Or build breadboard circuits from batteries, resistors, LEDs, transistors, 7400-series logic chips, a 555
-timer and a programmable HT46R47 microcontroller, and watch the voltages.
+timer, a programmable HT46R47 microcontroller, or a whole 6502 computer, and watch the voltages.
 
 Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs on Windows, Linux and macOS.
 
@@ -38,6 +38,13 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   blinks at the rate its formula predicts. Select a chip to see what each pin does and whether it is high or
   low; chips warn about a missing or reversed supply, an output overloaded or shorted, an input stuck halfway,
   and gates wired into a loop that never settles.
+- **A 6502 computer on breadboards**, as in Ben Eater's video series: the W65C02S processor, a 28C256 EEPROM, a
+  62256 RAM, the W65C22S interface adapter (VIA) and a 16x2 character LCD with an HD44780 controller, plus the
+  74HC00 that decodes the addresses. Every chip works from the voltages on its pins, one bus cycle per clock.
+  Double-click the EEPROM to write its program in 6502 assembly (vasm syntax, as in the videos): it assembles
+  as you type, and the panel follows the line the processor is running. Select the processor to see its
+  registers and a bus monitor (address, read or write, data) for the last clock cycles. The LCD draws its
+  characters dot by dot from the controller's own font, with contrast and backlight.
 - **Breadboard projects** (File > New Breadboard Project, Ctrl+Shift+N): lay a circuit out on real
   solderless breadboards and build it hole for hole on the bench. Boards come in the classic sizes (mini 170,
   starter 270, half 400 and full 830 holes, with power rails), and parts are drawn as the real thing at real
@@ -80,19 +87,25 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     which needs 220 Ω in the button's path,
     transistor switch, capacitor fade-out, two-transistor
     flasher, HT46R47 light chaser (a select resistor on AN0 picks the pattern, as on a kit)
-  - *Breadboard Projects*: kit exercise 1 laid out hole for hole as in the kit, on its 270-hole board, and the
+  - *Breadboard Projects*, in folders (HT46R47 Kit, Logic Chips, Ben Eater's First Videos, Transistors vs Chip,
+    6502 Computer): kit exercise 1 laid out hole for hole as in the kit, on its 270-hole board, and the
     ordinary-LED version with a 220 Ω resistor in place of the B15-B19 jumper; and two games from the
     electronic games advent calendar, with the HT46R47 and its clock, reset and decoupling parts in the same
     holes as on the kit: *Heads or Tails* (a red and a green LED flicker until the button stops them on one
     colour) and *Slot Machine* (four LEDs spin like reels until the button stops them). The kit's chip comes
     with its games built in; here the chip runs a ChipBASIC program that plays the same game (select the chip
     to read it). In each, the 3 × AA holder lies on its side beside the board, its leads running straight to
-    the + and − rows. Three logic chip projects on a 400 or 830-hole board, with power on the rails: an *AND
-    gate* (a 74HC08 with two buttons and an LED), a *555 blinker* (the first part of Ben Eater's clock module)
-    and a *binary counter* (that 555 ticking a 74LS161, its outputs counting 0 to 15 on four LEDs). And
+    the + and − rows. Two logic chip projects on a 400 or 830-hole board, with power on the rails: an *AND
+    gate* (a 74HC08 with two buttons and an LED) and a *binary counter* (a 555 ticking a 74LS161, its outputs
+    counting 0 to 15 on four LEDs). The circuits from *Ben Eater's first videos*: the 555 as an *astable*
+    (blinking), a *monostable* (one pulse per button press) and a *bistable* (set and reset buttons), the
+    complete *clock module* they make with a 74HC04, 74HC08 and 74HC32 (automatic or stepped by hand, with a
+    halt switch), an *SR latch* from two NOR gates, a *D latch* and a *D flip-flop* (the latch with an RC
+    edge detector on its clock button). And
     *Transistors vs Chip* for NOT, AND, OR, NAND and NOR: each gate built from transistors as in Ben Eater's
     early videos, beside the 74HC chip that does the same job, both driven by the same slide switches (click
-    to flip; they stay put, so you can set both inputs at once), so their LEDs always agree
+    to flip; they stay put, so you can set both inputs at once), so their LEDs always agree. And the *6502
+    computer* on three boards, printing "Hello, world!" on its LCD
 
 ## Install
 
@@ -143,7 +156,7 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | Breadboard project | Ctrl+Shift+N. Drop parts onto a board (their legs plug into the holes); drag from hole to hole for a jumper; right-click a jumper (or select it) to change its colour; drag a selected jumper to bend it, drag a bend to move it, double-click a bend to remove it; hover a hole to see its strip |
 | Remove a wire | Drag its input end into empty space, or select it and press Del |
 | Operate | Click switches, DIP switches and buttons. Click the left or right half of a potentiometer to turn it |
-| Program a chip | Select the HT46R47 to see its program; double-click it to edit. In the editor, Ctrl+S programs the chip |
+| Program a chip | Select the HT46R47 or the 28C256 EEPROM to see its program; double-click it to edit. In the editor, Ctrl+S programs the chip |
 | Select | Click, Ctrl+click, or drag a box on empty space |
 | Scroll | Mouse wheel or two-finger touchpad swipe (Shift+wheel scrolls sideways); drag the scroll bars or click their track; right-drag, middle-drag or Space+drag; arrow keys when nothing is selected |
 | Zoom | Ctrl+wheel or touchpad pinch |
@@ -174,4 +187,5 @@ in DIP order and implement `Evaluate()` with `In`, `Rising` and `Out`. Register 
 
 ## License
 
-[MIT](LICENSE) © Stephen McCulloch
+[MIT](LICENSE) © Stephen McCulloch. The LCD's character font is derived from wokwi-elements (MIT); see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

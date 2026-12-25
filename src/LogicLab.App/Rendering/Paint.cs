@@ -74,6 +74,7 @@ public static class Paint
         ComponentRegistry.CategorySwitches => Color.Parse("#2EE58E"),
         ComponentRegistry.CategoryLogicChips => Color.Parse("#B07CFF"),
         ComponentRegistry.CategoryMicrocontrollers => Color.Parse("#4C8DFF"),
+        ComponentRegistry.CategoryComputer => Color.Parse("#FF8A4C"),
         ComponentRegistry.CategoryMeters => Color.Parse("#FFB547"),
         _ => Color.Parse("#90A6C4"),
     };
@@ -174,6 +175,14 @@ public static class Paint
     public static readonly IBrush MeterLcd = Vertical("#B7C79F", "#93A57C");
     public static readonly ImmutableSolidColorBrush MeterLcdText = new(Color.Parse("#1F2A18"));
     public static readonly ImmutableSolidColorBrush ChipPrint = new(Color.Parse("#D5D9DF"));
+
+    // The 16x2 LCD module: green circuit board, metal bezel, yellow-green glass lit by the backlight, dark dots.
+    public static readonly IBrush LcdBoard = Vertical("#2E7D4F", "#1D5A37");
+    public static readonly ImmutableSolidColorBrush LcdPad = new(Color.Parse("#C9A64B"));
+    public static readonly IBrush LcdBezel = Vertical("#5A5F66", "#33363B");
+    public static readonly Color LcdGlassDark = Color.Parse("#4A5530");
+    public static readonly Color LcdGlassLit = Color.Parse("#B9D84A");
+    public static readonly Color LcdDot = Color.Parse("#17200C");
 
     /// <summary>Insulation colour of a jumper wire (see <see cref="LogicLab.Core.Model.JumperColors"/>).</summary>
     public static Color JumperColor(string? name) => name switch

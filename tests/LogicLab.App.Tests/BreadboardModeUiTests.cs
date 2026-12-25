@@ -285,10 +285,16 @@ public class BreadboardModeUiTests
 
     [AvaloniaTheory]
     [InlineData("Chip: AND Gate", "64-chip-and-gate")]
-    [InlineData("Chip: 555 Blinker", "65-chip-555-blinker")]
+    [InlineData("Ben Eater: 555 Astable", "65-chip-555-blinker")]
     [InlineData("Chip: Binary Counter", "66-chip-binary-counter")]
     [InlineData("Transistors vs Chip: AND", "67-transistors-vs-chip-and")]
     [InlineData("Transistors vs Chip: NOR", "68-transistors-vs-chip-nor")]
+    [InlineData("Ben Eater: 555 Monostable", "70-ben-555-monostable")]
+    [InlineData("Ben Eater: 555 Bistable", "71-ben-555-bistable")]
+    [InlineData("Ben Eater: Clock Module", "72-ben-clock-module")]
+    [InlineData("Ben Eater: SR Latch", "73-ben-sr-latch")]
+    [InlineData("Ben Eater: D Latch", "74-ben-d-latch")]
+    [InlineData("Ben Eater: D Flip-Flop", "75-ben-d-flip-flop")]
     public void LogicChipProjectsRunInTheWindow(string example, string snapshot)
     {
         var w = Ui.Open();
@@ -306,13 +312,69 @@ public class BreadboardModeUiTests
         var texts = w.Properties.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
         Assert.Contains("PINS", texts);
         Assert.Contains(texts, t => t.StartsWith("Supply (+)"));
-        CloseUp(w, circuit.Components.OfType<Board>().Single());
+        CloseUp(w, circuit.Components.OfType<Board>().First());
         w.Snapshot(snapshot + "-chip");
         if (circuit.Components.OfType<Transistor>().FirstOrDefault() is { } transistor)
         {
             CloseUp(w, transistor.Bounds.Center + new Point2(60, 40));
             w.Snapshot(snapshot + "-transistors");
         }
+    }
+
+    [AvaloniaFact]
+    public void TheComputerRunsInTheWindow()
+    {
+        var w = Ui.Open();
+        OpenKit(w, "6502 Computer: Hello, World");
+        w.Canvas.FitToContent();
+        var circuit = w.Circuit();
+        var lcd = circuit.Components.OfType<Lcd1602>().Single();
+        for (int i = 0; i < 100 && lcd.Line(0).TrimEnd() != "Hello, world!"; i++) Advance(w, 0.3);
+        Assert.Equal("Hello, world!", lcd.Line(0).TrimEnd());
+        Assert.All(circuit.Components.OfType<ElectricalPart>(), p => Assert.True(p.Warning is null, $"{p.TypeId}: {p.Warning}"));
+        w.Snapshot("69-computer");
+        CloseUp(w, lcd.Bounds.Center, 2.5);
+        w.Snapshot("69-computer-lcd");
+
+        // The processor shows its registers and a bus monitor.
+        var cpu = circuit.Components.OfType<W65C02Chip>().Single();
+        CloseUp(w, cpu.Bounds.Center, 2);
+        w.Click(w.At(cpu.Bounds.Center));
+        Assert.Equal([cpu], w.Canvas.Selection);
+        var texts = w.Properties.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Assert.Contains("BUS MONITOR", texts);
+        Assert.Contains(texts, t => t.Contains("JMP $", StringComparison.Ordinal));
+        w.Snapshot("69-computer-cpu");
+
+        // The EEPROM shows its program, and double-clicking it opens the 6502 editor.
+        var rom = circuit.Components.OfType<Eeprom28C256>().Single();
+        CloseUp(w, rom.Bounds.Center, 2);
+        w.Click(w.At(rom.Bounds.Center));
+        texts = w.Properties.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Assert.Contains("PROGRAM", texts);
+        var editor = w.OpenProgramEditor(rom);
+        Ui.Pump();
+        Assert.Contains("28C256", editor.Title);
+        Assert.Equal(rom.Program, editor.Editor.Text);
+        editor.CloseWithoutAsking();
+    }
+
+    [AvaloniaFact]
+    public void BreadboardProjectsAreInFolders()
+    {
+        var w = Ui.Open();
+        var categories = w.ExamplesMenu.ItemsSource!.OfType<MenuItem>().ToList();
+        var projects = categories.Single(m => (string?)m.Header == "Breadboard Projects").ItemsSource!.OfType<MenuItem>().ToList();
+        Assert.Equal(["HT46R47 Kit", "Logic Chips", "Ben Eater's First Videos", "Transistors vs Chip", "6502 Computer"],
+            projects.Select(m => m.Header as string));
+        var ben = projects.Single(m => (string?)m.Header == "Ben Eater's First Videos").ItemsSource!.OfType<MenuItem>().ToList();
+        Assert.Contains(ben, m => (string?)m.Header == "D Flip-Flop");
+
+        // Choosing one opens it under its full name.
+        ben.Single(m => (string?)m.Header == "SR Latch").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        Ui.Pump();
+        Assert.Contains(w.Circuit().Components, c => c is Ic7402);
+        Assert.Equal("Ben Eater: SR Latch", w.Canvas.Workspace.DisplayName);
     }
 
     [AvaloniaFact]

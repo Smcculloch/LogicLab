@@ -12,13 +12,15 @@ using LogicLab.Core.Electronics.Programming;
 namespace LogicLab.App;
 
 /// <summary>
-/// Editor for a microcontroller's program. Compiles as you type; "Program chip" burns the program into the chip
-/// on the workspace (an undoable edit), which restarts it from the top, like re-plugging a freshly programmed chip.
+/// Editor for a programmable chip's program: the HT46R47's ChipBASIC or the EEPROM's 6502 assembly (see
+/// <see cref="ChipLanguage"/>). Compiles as you type; "Program chip" burns the program into the chip on the workspace
+/// (an undoable edit).
 /// </summary>
 public sealed class ProgramEditorWindow : Window
 {
     private readonly Workspace workspace;
     private readonly Guid chipId;
+    private readonly ChipLanguage language;
     private readonly TextBox editor;
     private readonly TextBlock compileStatus = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock caretText = new() { FontSize = 12, Classes = { "dim" }, VerticalAlignment = VerticalAlignment.Center };
@@ -27,10 +29,11 @@ public sealed class ProgramEditorWindow : Window
     private readonly DispatcherTimer compileTimer;
     private bool closingConfirmed;
 
-    public ProgramEditorWindow(Workspace workspace, Ht46r47 chip)
+    public ProgramEditorWindow(Workspace workspace, ElectricalPart chip)
     {
         this.workspace = workspace;
         chipId = chip.Id;
+        language = ChipLanguage.For(chip) ?? throw new ArgumentException($"{chip.TypeId} has no program", nameof(chip));
 
         Title = TitleFor(chip);
         Width = 1040;
@@ -41,7 +44,7 @@ public sealed class ProgramEditorWindow : Window
 
         editor = new TextBox
         {
-            Text = chip.Program,
+            Text = chip.GetProperty("Program"),
             AcceptsReturn = true,
             AcceptsTab = true,
             TextWrapping = TextWrapping.NoWrap,
@@ -70,7 +73,7 @@ public sealed class ProgramEditorWindow : Window
         });
 
         programButton = new Button { Content = "Program chip", Classes = { "primary" }, CornerRadius = new CornerRadius(7), Padding = new Thickness(14, 6) };
-        ToolTip.SetTip(programButton, "Write this program into the chip (Ctrl+S). The chip restarts from the first line.");
+        ToolTip.SetTip(programButton, language.ProgramHint);
         programButton.Click += (_, _) => ProgramChip();
         var closeButton = new Button { Content = "Close", CornerRadius = new CornerRadius(7), Padding = new Thickness(14, 6) };
         closeButton.Click += (_, _) => Close();
@@ -78,13 +81,13 @@ public sealed class ProgramEditorWindow : Window
         var examples = new ComboBox
         {
             PlaceholderText = "Load an example program…",
-            ItemsSource = ExamplePrograms.All.Select(e => e.Name).ToList(),
+            ItemsSource = language.Examples.Select(e => e.Name).ToList(),
             MinWidth = 280,
         };
         examples.SelectionChanged += async (_, _) =>
         {
             if (examples.SelectedIndex < 0) return;
-            var example = ExamplePrograms.All[examples.SelectedIndex];
+            var example = language.Examples[examples.SelectedIndex];
             examples.SelectedIndex = -1;
             if (IsDirty && editor.Text != example.Source)
             {
@@ -107,14 +110,14 @@ public sealed class ProgramEditorWindow : Window
             Spacing = 14,
             Children =
             {
-                new TextBlock { Text = "HT46R47 program", FontSize = 17, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = $"{language.ChipName} program", FontSize = 17, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
                 examples,
             },
         });
 
         errorList.SelectionChanged += (_, _) =>
         {
-            if (errorList.SelectedItem is ListBoxItem { Tag: CompileError error }) GoTo(error.Line, error.Column);
+            if (errorList.SelectedItem is ListBoxItem { Tag: ProgramError error }) GoTo(error.Line, error.Column);
         };
 
         var status = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -136,7 +139,7 @@ public sealed class ProgramEditorWindow : Window
             Child = new ScrollViewer
             {
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = BuildReference(),
+                Content = language.BuildReference(),
             },
         };
 
@@ -165,29 +168,29 @@ public sealed class ProgramEditorWindow : Window
     internal TextBox Editor => editor;
 
     /// <summary>The chip being edited, found again by id (undo replaces the circuit's objects).</summary>
-    private Ht46r47? Chip => workspace.Circuit.Components.FirstOrDefault(c => c.Id == chipId) as Ht46r47;
+    private ElectricalPart? Chip => workspace.Circuit.Components.FirstOrDefault(c => c.Id == chipId) as ElectricalPart;
 
-    private static string TitleFor(Ht46r47 chip) =>
-        string.IsNullOrWhiteSpace(chip.Label) ? "HT46R47 program - LogicLab" : $"HT46R47 \"{chip.Label}\" program - LogicLab";
+    private string TitleFor(ElectricalPart chip) =>
+        string.IsNullOrWhiteSpace(chip.Label) ? $"{language.ChipName} program - LogicLab" : $"{language.ChipName} \"{chip.Label}\" program - LogicLab";
 
     /// <summary>The editor's text differs from the program in the chip (which undo can also change).</summary>
-    private bool IsDirty => Chip is { } chip && (editor.Text ?? "") != chip.Program;
+    private bool IsDirty => Chip is { } chip && (editor.Text ?? "") != chip.GetProperty("Program");
 
     private void Recompile()
     {
-        var program = ChipProgram.Compile(editor.Text ?? "");
+        var check = language.Check(editor.Text ?? "");
         errorList.Items.Clear();
-        foreach (var error in program.Errors)
+        foreach (var error in check.Errors)
             errorList.Items.Add(new ListBoxItem { Content = $"Line {error.Line}, col {error.Column}:  {error.Message}", Tag = error, Foreground = Paint.ErrorBrush });
-        errorList.IsVisible = program.Errors.Count > 0;
-        if (program.IsValid)
+        errorList.IsVisible = check.Errors.Count > 0;
+        if (check.Errors.Count == 0)
         {
-            compileStatus.Text = $"✓ Compiles: {program.Code.Count} instructions, {program.Variables.Count(v => !v.StartsWith('('))} variables";
+            compileStatus.Text = $"✓ {check.Summary}";
             compileStatus.Foreground = Paint.HighBrush;
         }
         else
         {
-            compileStatus.Text = $"✖ {program.Errors.Count} error{(program.Errors.Count == 1 ? "" : "s")}. The chip can still be programmed, but it will not run until they are fixed.";
+            compileStatus.Text = $"✖ {check.Errors.Count} error{(check.Errors.Count == 1 ? "" : "s")}. {language.ErrorConsequence}";
             compileStatus.Foreground = Paint.ErrorBrush;
         }
     }
@@ -227,14 +230,14 @@ public sealed class ProgramEditorWindow : Window
     {
         if (Chip is not { } chip)
         {
-            _ = Dialogs.Info(this, "Chip not found", "This HT46R47 is no longer on the workspace, so there is nothing to program.");
+            _ = Dialogs.Info(this, "Chip not found", $"This {language.ChipName} is no longer on the workspace, so there is nothing to program.");
             return false;
         }
         string text = editor.Text ?? "";
-        if (chip.Program != text)
+        if (chip.GetProperty("Program") != text)
             workspace.Edit(() => workspace.Circuit.SetProperty(chip, "Program", text));
         else
-            chip.Restart();
+            language.Reprogrammed(chip);
         workspace.Circuit.MarkDirty(chip);
         Title = TitleFor(chip);
         return true;
@@ -282,50 +285,5 @@ public sealed class ProgramEditorWindow : Window
         if (closingConfirmed || !HasUnprogrammedChanges) return;
         e.Cancel = true;
         if (await ConfirmCloseAsync()) CloseWithoutAsking();
-    }
-
-    // ---- Language reference -----------------------------------------------------------------
-
-    private static Control BuildReference()
-    {
-        var panel = new StackPanel { Spacing = 6 };
-        void Heading(string text) => panel.Children.Add(new TextBlock { Text = text, Classes = { "section" }, Margin = new Thickness(0, 8, 0, 0) });
-        void Text(string text) => panel.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#C4CEDD")) });
-        void Code(string text) => panel.Children.Add(new Border
-        {
-            Background = Paint.CodeBackground,
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(8, 5),
-            Child = new TextBlock { Text = text, FontFamily = TextCache.MonoFont, FontSize = 11.5, Foreground = Paint.TextBrush },
-        });
-
-        panel.Children.Add(new TextBlock { Text = "ChipBASIC", FontSize = 16, FontWeight = FontWeight.SemiBold });
-        Text("A small BASIC for the HT46R47. Each instruction takes 1 µs, like the real chip at 4 MHz. Upper and lower case are the same.");
-
-        Heading("PINS AND PORTS");
-        Text("Pins: PA0-PA7, PB0-PB3, PD0. Ports: PA (8 bits), PB (4 bits), PD (1 bit). Every pin starts as an input.");
-        Code("high PA0         ' output 1 (VDD)\nlow PA0          ' output 0 (VSS)\ntoggle PA0\nPA = 0b00001111   ' write a whole port\ninput PB1        ' floating input\npullup PB1       ' input with pull-up\nif PB1 = 0 then …  ' read a pin (0/1)\nx = PA            ' read a port");
-
-        Heading("TIME");
-        Code("wait 500     ' milliseconds\nwaitus 50    ' microseconds\nt = millis() ' ms since start");
-
-        Heading("ANALOG AND PWM");
-        Text("adc(0)-adc(3) measure AN0-AN3 (PB0-PB3): 0 at VSS up to 511 at VDD. pwm sets the duty cycle on PD0.");
-        Code("level = adc(0)\npwm 128      ' 50 % (0-255)\npwm 0        ' off");
-
-        Heading("VARIABLES AND MATHS");
-        Text("Variables are whole numbers and need no declaring. Operators: + - * / mod (or %), & | ^ ~ << >>, = <> < > <= >=, and or not.");
-        Code("const SPEED = 100\ncount = count + 1\ntable steps = 1, 2, 4, 8\nPA = steps(i)\nx = random(10)  ' 0-9\nx = abs(y) : z = min(a, b)");
-
-        Heading("DECISIONS AND LOOPS");
-        Code("if x > 5 then\n  …\nelseif x = 0 then\n  …\nelse\n  …\nend if\n\nfor i = 0 to 7 step 1\n  …\nnext\n\nwhile x < 10\n  …\nwend\n\ndo\n  …\nloop until x = 0\n\nbreak   ' leave a loop");
-
-        Heading("SUBROUTINES AND LABELS");
-        Text("The chip's stack has six levels, so subroutines can call each other at most six deep.");
-        Code("gosub flash\n…\nsub flash\n  high PA0 : wait 50 : low PA0\nend sub\n\nagain:\n  goto again\nhalt   ' stop here\nend    ' end of program");
-
-        Heading("COMMENTS");
-        Code("' comment\n// comment\nrem comment");
-        return panel;
     }
 }

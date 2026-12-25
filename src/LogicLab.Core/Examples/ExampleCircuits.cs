@@ -3,7 +3,17 @@ using LogicLab.Core.Model;
 
 namespace LogicLab.Core.Examples;
 
-public sealed record Example(string Name, string Category, string Description, Func<Circuit> Build);
+/// <summary>
+/// A ready-made circuit. Examples with a <paramref name="Folder"/> sit in a submenu of their category, where they are
+/// listed by <see cref="ShortName"/>.
+/// </summary>
+public sealed record Example(string Name, string Category, string Description, Func<Circuit> Build, string? Folder = null)
+{
+    /// <summary>The name inside its folder: "Ben Eater: D Latch" is "D Latch" in the Ben Eater folder.</summary>
+    public string ShortName => Folder is not null && Name.IndexOf(": ", StringComparison.Ordinal) is var colon and >= 0
+        ? Name[(colon + 2)..]
+        : Name;
+}
 
 /// <summary>Ready-made circuits available from File > Examples, grouped by category.</summary>
 public static partial class ExampleCircuits
@@ -14,6 +24,13 @@ public static partial class ExampleCircuits
     public const string UsingChips = "Using Chips";
     public const string Breadboard = "Breadboard Electronics";
     public const string BreadboardProjects = "Breadboard Projects";
+
+    // Folders inside Breadboard Projects.
+    public const string KitFolder = "HT46R47 Kit";
+    public const string ChipsFolder = "Logic Chips";
+    public const string BenEaterFolder = "Ben Eater's First Videos";
+    public const string GatesFolder = "Transistors vs Chip";
+    public const string ComputerFolder = "6502 Computer";
 
     public static IReadOnlyList<Example> All { get; } =
     [
@@ -45,18 +62,25 @@ public static partial class ExampleCircuits
         new("Two-Transistor Flasher", Breadboard, "The classic astable multivibrator: two transistors and two capacitors take turns lighting the LEDs.", Flasher),
         new("HT46R47 Light Chaser", Breadboard, "A programmed microcontroller runs eight LEDs; a select resistor on AN0 picks the pattern, like on a kit.", LightChaser),
 
-        new("Kit Exercise 1", BreadboardProjects, "The kit's first circuit, hole for hole on the kit's 270-hole breadboard: a kit LED, 100 kΩ, and a button that bypasses it.", KitFirstCircuitOnBreadboard),
-        new("Kit Exercise 1 (Fixed)", BreadboardProjects, "Kit exercise 1 with an ordinary LED: a 220 Ω resistor replaces the B15–B19 jumper, so a press is safe.", KitFirstCircuitOnBreadboardFixed),
-        new("Kit Game: Heads or Tails", BreadboardProjects, "The games kit's chip on the breadboard: a red and a green LED flicker until the button stops them on one colour.", KitHeadsOrTails),
-        new("Kit Game: Slot Machine", BreadboardProjects, "Four LEDs spin like slot-machine reels until the button stops them; all four off wins.", KitSlotMachine),
-        new("Chip: AND Gate", BreadboardProjects, "A 74HC08 logic chip on a breadboard: two buttons and an LED that lights only while both are pressed.", ChipAndGate),
-        new("Chip: 555 Blinker", BreadboardProjects, "A 555 timer blinking an LED about 1.5 times a second: the first part of Ben Eater's clock module.", ChipTimerBlinker),
-        new("Chip: Binary Counter", BreadboardProjects, "A 555 clock ticking a 74LS161 counter: four LEDs count 0 to 15 in binary.", ChipBinaryCounter),
-        new("Transistors vs Chip: NOT", BreadboardProjects, "Ben Eater style: a NOT gate (inverter) from one transistor, beside a 74HC04. One switch drives both; their LEDs agree.", TransistorsVersusChipNot),
-        new("Transistors vs Chip: AND", BreadboardProjects, "Ben Eater style: an AND gate from two transistors in series (the LED in their path), beside a 74HC08. Switches drive both; their LEDs agree.", TransistorsVersusChipAnd),
-        new("Transistors vs Chip: OR", BreadboardProjects, "Ben Eater style: an OR gate from two transistors side by side (the LED in their path), beside a 74HC32. Switches drive both; their LEDs agree.", TransistorsVersusChipOr),
-        new("Transistors vs Chip: NAND", BreadboardProjects, "Ben Eater style: a NAND gate from two transistors in series, beside a 74HC00. Switches drive both; their LEDs agree.", TransistorsVersusChipNand),
-        new("Transistors vs Chip: NOR", BreadboardProjects, "Ben Eater style: a NOR gate from two transistors side by side, beside a 74HC02. Switches drive both; their LEDs agree.", TransistorsVersusChipNor),
+        new("Kit Exercise 1", BreadboardProjects, "The kit's first circuit, hole for hole on the kit's 270-hole breadboard: a kit LED, 100 kΩ, and a button that bypasses it.", KitFirstCircuitOnBreadboard, KitFolder),
+        new("Kit Exercise 1 (Fixed)", BreadboardProjects, "Kit exercise 1 with an ordinary LED: a 220 Ω resistor replaces the B15–B19 jumper, so a press is safe.", KitFirstCircuitOnBreadboardFixed, KitFolder),
+        new("Kit Game: Heads or Tails", BreadboardProjects, "The games kit's chip on the breadboard: a red and a green LED flicker until the button stops them on one colour.", KitHeadsOrTails, KitFolder),
+        new("Kit Game: Slot Machine", BreadboardProjects, "Four LEDs spin like slot-machine reels until the button stops them; all four off wins.", KitSlotMachine, KitFolder),
+        new("Chip: AND Gate", BreadboardProjects, "A 74HC08 logic chip on a breadboard: two buttons and an LED that lights only while both are pressed.", ChipAndGate, ChipsFolder),
+        new("Chip: Binary Counter", BreadboardProjects, "A 555 clock ticking a 74LS161 counter: four LEDs count 0 to 15 in binary.", ChipBinaryCounter, ChipsFolder),
+        new("Ben Eater: 555 Astable", BreadboardProjects, "Clock module part 1: a 555 timer that blinks an LED about 1.5 times a second on its own.", ChipTimerBlinker, BenEaterFolder),
+        new("Ben Eater: 555 Monostable", BreadboardProjects, "Clock module part 2: each press of the button gives one clean pulse, a quarter of a second long, for stepping the clock by hand.", TimerMonostable, BenEaterFolder),
+        new("Ben Eater: 555 Bistable", BreadboardProjects, "Clock module part 3: a 555 as a flip-flop. Set turns the LED on and it stays on until Reset.", TimerBistable, BenEaterFolder),
+        new("Ben Eater: Clock Module", BreadboardProjects, "Clock module part 4: the three 555s and a 74HC04, 74HC08 and 74HC32 make one clock: automatic or stepped by hand, with a halt switch.", ClockModuleComplete, BenEaterFolder),
+        new("Ben Eater: SR Latch", BreadboardProjects, "Two cross-coupled NOR gates (a 74HC02) remember one bit: Set turns Q on, Reset turns it off, and it stays put in between.", SrLatchOnBreadboard, BenEaterFolder),
+        new("Ben Eater: D Latch", BreadboardProjects, "An SR latch with two AND gates and an inverter in front: while Enable is held, Q follows the D switch; let go and it keeps its value.", DLatchOnBreadboard, BenEaterFolder),
+        new("Ben Eater: D Flip-Flop", BreadboardProjects, "The D latch with an RC edge detector on its clock button: Q takes D only at the moment the button goes down.", DFlipFlopOnBreadboard, BenEaterFolder),
+        new("Transistors vs Chip: NOT", BreadboardProjects, "Ben Eater style: a NOT gate (inverter) from one transistor, beside a 74HC04. One switch drives both; their LEDs agree.", TransistorsVersusChipNot, GatesFolder),
+        new("Transistors vs Chip: AND", BreadboardProjects, "Ben Eater style: an AND gate from two transistors in series (the LED in their path), beside a 74HC08. Switches drive both; their LEDs agree.", TransistorsVersusChipAnd, GatesFolder),
+        new("Transistors vs Chip: OR", BreadboardProjects, "Ben Eater style: an OR gate from two transistors side by side (the LED in their path), beside a 74HC32. Switches drive both; their LEDs agree.", TransistorsVersusChipOr, GatesFolder),
+        new("Transistors vs Chip: NAND", BreadboardProjects, "Ben Eater style: a NAND gate from two transistors in series, beside a 74HC00. Switches drive both; their LEDs agree.", TransistorsVersusChipNand, GatesFolder),
+        new("Transistors vs Chip: NOR", BreadboardProjects, "Ben Eater style: a NOR gate from two transistors side by side, beside a 74HC02. Switches drive both; their LEDs agree.", TransistorsVersusChipNor, GatesFolder),
+        new("6502 Computer: Hello, World", BreadboardProjects, "Ben Eater's 6502 computer on three boards: CPU, EEPROM, RAM, VIA and a 16x2 LCD that says hello.", ComputerHelloWorld, ComputerFolder),
     ];
 
     private sealed partial class Builder

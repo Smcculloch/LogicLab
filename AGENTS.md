@@ -42,26 +42,35 @@ Don't "unify" them.
 - `Serialization/CircuitSerializer.cs`: the JSON `.logic` format (also used for undo snapshots and the clipboard).
 - `Editing/UndoHistory.cs`: snapshot-based undo/redo of serialized strings.
 - `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
-  (`BreadboardExamples.cs` holds the breadboard ones; the class is `partial`).
+  (`BreadboardExamples.cs` holds the breadboard ones, `BenEaterExamples.cs` the clock module and latches,
+  `ComputerExamples.cs` the 6502 computer; the class is `partial`).
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
   pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips);
-  `Timer555`; `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA").
+  `Timer555`; `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA"). The 6502 computer's
+  chips are `LogicIc`s too: `ComputerChips` (`W65C02Chip`, `W65C22Chip`), `MemoryChips` (`Eeprom28C256`,
+  `Sram62256`) and `LcdModule` (`Lcd1602`, a 16-pin header rather than a DIP).
+- `Electronics/Computer/`: the pure logic inside them, with no breadboard knowledge: `W65C02` (the CPU, one bus cycle
+  per `Clock`), `W65C22` (VIA), `Hd44780` + `LcdFont` (LCD controller and its A00 character ROM),
+  `Assembler6502` (`AssembledProgram.Assemble`: vasm-style 6502 assembly for the EEPROM) and `ExampleRoms`.
 - `Electronics/Programming/`: the chip language ("ChipBASIC"). `ProgramCompiler` (lexer + recursive-descent parser →
   stack-machine `Instruction`s), `ChipProgram` (result + errors, `ChipIo` pin numbering), `ChipCpu` (interpreter,
   1 µs per instruction, 6-level call stack), `ExamplePrograms`.
 
 ### App (`src/LogicLab.App`)
 
-- `MainWindow.axaml(.cs)`: menus, toolbar, tabs, keyboard shortcuts, the simulation timer (15 ms `DispatcherTimer`; only the **active** tab simulates), file dialogs.
+- `MainWindow.axaml(.cs)`: menus, toolbar, tabs, keyboard shortcuts, the simulation timer (15 ms `DispatcherTimer`; only the **active** tab simulates; each tick
+  simulates for at most 10 ms of real time, so a heavy circuit runs slower than real time instead of freezing the window), file dialogs.
 - `Workspace.cs`: one open circuit with its simulator, undo history, file path and dirty flag. `Document.cs` is a tab (workspace + saved view).
 - `Controls/CircuitCanvas.cs`: the editor surface. Pan/zoom, hit testing, selection, wiring, drag, placement ghost, scroll bars, context menu, copy/paste, PNG export.
 - `Controls/PaletteView.cs` + `ComponentPreview.cs`: the Gates/Chips/Breadboard sidebar with search.
 - `Controls/PropertiesPanel.cs`: property editors generated from `PropertyDescriptor`s, live pin values, and the workspace help card.
   Breadboard parts get warning/measurement/terminal cards; the HT46R47 gets program (a `ProgramListing`), pins and
-  variables cards. Live values refresh through `RefreshLiveValues()` (every 100 ms from `MainWindow.OnTick`).
+  variables cards; the EEPROM a program card that follows the 6502, and the 6502 registers and a bus monitor. Live values refresh through `RefreshLiveValues()` (every 100 ms from `MainWindow.OnTick`).
 - `ProgramEditorWindow.cs`: the chip program editor (live compile, errors, examples, language reference). One per chip,
   owned by `MainWindow.OpenProgramEditor`; it finds its chip again by `Id`, since undo replaces the circuit's objects.
+  The chip keeps its source in a "Program" property; `ChipLanguage.cs` says how to compile it, its examples and its
+  reference card (ChipBASIC for the HT46R47, 6502 assembly for the EEPROM).
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
 - `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
 - `RecentFiles.cs`: MRU list in `%APPDATA%\LogicLab` / `~/.config/LogicLab`. Best effort: it never throws at the user.
@@ -89,7 +98,10 @@ number of wires and connects only to terminals (`Circuit.CanConnect`). In the fi
 from logic `wires`, so older files load unchanged.
 - `ElectricalNetwork` (owned by `Simulator`, exposed as `Simulator.Electrical`) groups joined terminals into nodes,
   joins all `Ground` symbols and all `SupplyRail` symbols, and solves `G·v = i` (modified nodal analysis, as in SPICE)
-  with Newton-Raphson for diodes and transistors. A step that does not converge is retried as two half steps.
+  with Newton-Raphson for diodes and transistors (parts with `IsNonlinear`). Newton has converged when the voltages
+  at the nonlinear parts' nodes stop moving, since only their stamps read the guess (`Stamper.V`); a part that reads
+  it otherwise, such as the LCD backlight (piecewise linear), sets `Stamper.Limited` when its piece changes, which
+  forces another iteration. A step that does not converge is retried as two half steps.
   Results go to `Pin.Voltage`; each part's `Accept` reads its currents and sets `Warning`.
 - `SparseSolver` does the linear algebra. Entries are found by node pair, so parts stamp straight into them
   (`Pin.NetworkNode` is the node number). When the set of entries changes it picks a minimum-degree elimination order and
@@ -119,6 +131,14 @@ from logic `wires`, so older files load unchanged.
   remembers the last level for every input, every round, so power-on and reloading never fabricate an edge), and
   keep state through `SaveChipState`/`LoadChipState`. A chip without enough supply is off: outputs released,
   nothing evaluated, and the next power-up runs `PowerOn`.
+- Chips with their own datasheet (memories, the 65xx parts, the LCD) override `Spec` (supply, thresholds, outputs),
+  `HasFamily => false` and `PartNumber`; wide packages return `RowSpan => 6`. Data buses use
+  `IcPinKind.Bidirectional` pins: read like inputs, driven with `Out`/`Write` only while the chip outputs, otherwise
+  `Release`d. Chips act on clock edges with `Rising`/`Falling`, so every chip sees the same instant: when PHI2 falls,
+  the 6502 latches the data bus in the same round as the memories still drive it, which is the bus's hold time.
+- The 6502 (`W65C02`) and the other models in `Electronics/Computer` must survive save/load at any cycle, mid
+  instruction included: their `SaveState`/`LoadState` round-trip exactly. Memory contents are saved deflated
+  (`MemoryIc.Pack`).
 - Breadboard parts and the schematic logic parts (gates, `Chip`) do not interact; there is no bridge between the
   two worlds (yet). Logic chips on the breadboard are breadboard parts.
 
@@ -191,7 +211,7 @@ and `Legs` if legs and terminals differ, then add a `case` to `PhysicalRenderer.
 `ElectronicsTests.cs` with the `Breadboard` helper against hand-calculated values (and in `BreadboardModeTests.cs` once
 plugged in; the test helper class is also called `Breadboard`, so alias the board type there). The chip program language lives in `Electronics/Programming`. A new statement or function needs the parser
 (`ProgramCompiler`), an `OpCode` and its case in `ChipCpu.Step`, a `ChipTests` test, and a line in the editor's
-reference (`ProgramEditorWindow.BuildReference`).
+reference (`ChipLanguage`'s ChipBASIC `BuildReference`).
 
 **Add a breadboard logic chip.** Subclass `LogicIc` in `LogicChips.cs`: pass the TypeId and the pins in DIP order
 (`IcPin` with kind, description and gate section; `Bar("CLR")` for an active-low name), implement `Evaluate()` with
@@ -201,8 +221,12 @@ its `Bench` (a 5 V battery, switches with pull-downs) and, for anything clocked,
 
 **Add a palette category.** Add a `Category*` const in `ComponentRegistry` and a colour in `Paint.CategoryColor`.
 
-**Add an example.** Add a builder method and an entry in `ExampleCircuits.All` (name, category, description).
-`ExampleTests.AllExamplesSettleWithUniqueNames` checks it settles. Add a behaviour test alongside the others.
+**Add an example.** Add a builder method and an entry in `ExampleCircuits.All` (name, category, description, and
+optionally a folder: a submenu of its category, where the menu shows `ShortName`, the name after its "Prefix: ").
+Every breadboard project sits in a folder. `ExampleTests.AllExamplesSettleWithUniqueNames` checks it settles. Add a
+behaviour test alongside the others. Breadboard builds with chips are easiest with the `Router` (in
+`ComputerExamples.cs`), which lays each jumper between free holes, and the blocks in `BenEaterExamples.cs` (buttons,
+switches, LEDs, 555s).
 
 **Add a shortcut or menu command.** The menu lives in `MainWindow.axaml` with handlers in `MainWindow.axaml.cs`, and keys are
 handled in `OnWindowKeyDown` (canvas keys in `CircuitCanvas.OnKeyDown`). Keep the help text in sync: the README

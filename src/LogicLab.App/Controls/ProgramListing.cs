@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using LogicLab.App.Rendering;
+using LogicLab.Core.Electronics.Computer;
 using LogicLab.Core.Electronics.Programming;
 
 namespace LogicLab.App.Controls;
@@ -22,13 +23,16 @@ public sealed class ProgramListing : Control
     private double contentWidth;
     private int currentLine;
 
+    /// <summary>True for 6502 assembly (comments after ';'), false for ChipBASIC. Set before <see cref="Source"/>.</summary>
+    public bool IsAssembly { get; init; }
+
     /// <summary>The source text shown.</summary>
     public string Source
     {
         set
         {
             lines = value.Replace("\r\n", "\n").Replace("\t", "    ").Split('\n');
-            spans = lines.Select(Colourize).ToArray();
+            spans = lines.Select(line => Colourize(line, IsAssembly)).ToArray();
             contentWidth = Gutter + 18 + lines.Max(l => l.Length) * CharWidth;
             InvalidateMeasure();
             InvalidateVisual();
@@ -84,7 +88,7 @@ public sealed class ProgramListing : Control
     private static double CharWidth => TextCache.Get("0", FontSize, Paint.TextBrush, mono: true).WidthIncludingTrailingWhitespace;
 
     /// <summary>Splits a line into coloured runs (by column): keywords, pin and port names, numbers and comments.</summary>
-    private static List<(int, string, IBrush)> Colourize(string line)
+    private static List<(int, string, IBrush)> Colourize(string line, bool assembly)
     {
         var result = new List<(int, string, IBrush)>();
         int i = 0;
@@ -109,21 +113,34 @@ public sealed class ProgramListing : Control
         while (i < line.Length)
         {
             char c = line[i];
-            bool comment = c == '\'' || (c == '/' && i + 1 < line.Length && line[i + 1] == '/')
+            bool comment = assembly ? c == ';' : c == '\'' || (c == '/' && i + 1 < line.Length && line[i + 1] == '/')
                 || (IsWordAt(line, i, "rem") && (i + 3 == line.Length || !char.IsLetterOrDigit(line[i + 3])) && line[..i].Trim().Length == 0);
+            if (assembly && c is '"' or '\'')
+            {
+                // A string or character: up to the matching quote.
+                int end = line.IndexOf(c, i + 1);
+                end = end < 0 ? line.Length : end + 1;
+                Flush();
+                Add(i, line[i..end], Paint.CodeNumber);
+                i = end;
+                continue;
+            }
             if (comment)
             {
                 Flush();
                 Add(i, line[i..], Paint.CodeComment);
                 return result;
             }
-            if (char.IsLetter(c) || c == '_')
+            if (char.IsLetter(c) || c == '_' || assembly && c == '.')
             {
                 int start = i;
+                i++;
                 while (i < line.Length && (char.IsLetterOrDigit(line[i]) || line[i] == '_')) i++;
                 string word = line[start..i];
                 string lower = word.ToLowerInvariant();
-                IBrush? brush = ChipProgram.Keywords.Contains(lower) ? Paint.CodeKeyword
+                IBrush? brush = assembly
+                    ? AssembledProgram.Mnemonics.Contains(lower) || AssembledProgram.Directives.Contains(lower) ? Paint.CodeKeyword : null
+                    : ChipProgram.Keywords.Contains(lower) ? Paint.CodeKeyword
                     : ChipIo.PinIndex(word) >= 0 || ChipIo.PortIndex(word) >= 0 ? Paint.CodePin
                     : null;
                 if (brush is null)
@@ -137,9 +154,10 @@ public sealed class ProgramListing : Control
                 }
                 continue;
             }
-            if (char.IsDigit(c))
+            if (char.IsDigit(c) || assembly && c is '$' or '%' && i + 1 < line.Length && char.IsAsciiHexDigit(line[i + 1]))
             {
                 int start = i;
+                i++;
                 while (i < line.Length && char.IsLetterOrDigit(line[i])) i++;
                 Flush();
                 Add(start, line[start..i], Paint.CodeNumber);

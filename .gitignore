@@ -7,3 +7,4 @@ publish/
 TestResults/
 .saves/
 .data/
+.claude/worktrees/

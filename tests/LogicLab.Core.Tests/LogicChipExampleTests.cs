@@ -71,7 +71,7 @@ public class LogicChipExampleTests
     [Fact]
     public void TimerBlinkerBlinksAboutOneAndAHalfTimesASecond()
     {
-        var (c, sim) = Load("Chip: 555 Blinker");
+        var (c, sim) = Load("Ben Eater: 555 Astable");
         var timer = c.Components.OfType<Timer555>().Single();
         var led = c.Components.OfType<LightEmittingDiode>().Single();
         AssertFullyPlugged(c);
