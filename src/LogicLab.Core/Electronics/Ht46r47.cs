@@ -4,18 +4,16 @@ using LogicLab.Core.Model;
 namespace LogicLab.Core.Electronics;
 
 /// <summary>A programmable chip on the breadboard: it runs a program and drives its pins as voltages.</summary>
-public abstract class Microcontroller : ElectricalPart
+public abstract class Microcontroller(string typeId, IReadOnlyList<string> pinNames) : DipPart(typeId, pinNames)
 {
-    protected Microcontroller(string typeId) : base(typeId) { }
+    /// <summary>The ground pin (VSS).</summary>
+    public Pin Vss => Ground;
 
-    /// <summary>The ground pin, used as the reference when nothing else is grounded.</summary>
-    public abstract Pin Vss { get; }
+    /// <summary>The supply pin (VDD).</summary>
+    public Pin Vdd => Supply;
 }
 
 public enum ChipStatus { NoPower, Reset, Running, Waiting, Halted, Finished, Error, ProgramError }
-
-/// <summary>One row of the chip's pin table in the properties panel.</summary>
-public readonly record struct ChipPinState(int Number, string Name, string Function, double Voltage);
 
 /// <summary>
 /// Holtek HT46R47: 8-bit OTP microcontroller in an 18-pin DIP with 13 I/O lines (PA0-PA7, PB0-PB3, PD0), a 4-channel
@@ -60,41 +58,11 @@ public sealed class Ht46r47 : Microcontroller
     /// <summary>A pin's drive changed since the last solve, so inputs read now would be out of date.</summary>
     private bool stale;
 
-    public Ht46r47() : base("HT46R47")
-    {
-        Width = 160;
-        Height = 220;
-        for (int n = 1; n <= 18; n++)
-        {
-            bool left = n <= 9;
-            double y = 40 + 20 * (left ? n - 1 : 18 - n);
-            AddTerminal(PinNames[n - 1], left ? 0 : Width, y, left ? PinSide.Left : PinSide.Right);
-        }
-        Program = ExamplePrograms.Default.Source;
-    }
+    public Ht46r47() : base("HT46R47", PinNames) => Program = ExamplePrograms.Default.Source;
 
-    /// <summary>
-    /// The 18-pin DIP package as it sits across the breadboard's centre channel, notch to the left: pins 1-9 run left
-    /// to right along the front row and 10-18 right to left along the back row, the rows 0.3 inch (3 holes) apart.
-    /// </summary>
-    protected override void LayOut()
-    {
-        for (int n = 1; n <= 18; n++)
-        {
-            var pin = Terminals[n - 1];
-            bool first = n <= 9;
-            if (IsPhysical)
-                PlacePin(pin, Pitch * (first ? n : 19 - n), first ? 40 : 10, first ? PinSide.Bottom : PinSide.Top);
-            else
-                PlacePin(pin, first ? 0 : 160, 40 + 20 * (first ? n - 1 : 18 - n), first ? PinSide.Left : PinSide.Right);
-        }
-        (Width, Height) = IsPhysical ? (100.0, 50.0) : (160.0, 220.0);
-    }
-
-    protected override Rect2 PhysicalBody => new(4, 15, 92, 20);
-
-    public Pin Vdd => Terminals[11];
-    public override Pin Vss => Terminals[8];
+    public override string PartNumber => "HT46R47";
+    public override Pin Supply => Terminals[11];
+    public override Pin Ground => Terminals[8];
     public Pin Res => Terminals[10];
 
     public ChipCpu Cpu => cpu;
@@ -115,8 +83,6 @@ public sealed class Ht46r47 : Microcontroller
     public ChipProgram Compiled { get; private set; } = null!;
 
     public ChipStatus Status { get; private set; } = ChipStatus.NoPower;
-
-    public double SupplyVoltage => Across(Vdd, Vss);
 
     /// <summary>The terminal for an I/O line.</summary>
     public Pin IoPin(int io) => Terminals[IoTerminal[io]];
@@ -301,7 +267,7 @@ public sealed class Ht46r47 : Microcontroller
 
     public bool IsExecuting => Status is ChipStatus.Running or ChipStatus.Waiting or ChipStatus.Halted or ChipStatus.Error;
 
-    public IEnumerable<ChipPinState> PinStates
+    public override IEnumerable<ChipPinState> PinStates
     {
         get
         {

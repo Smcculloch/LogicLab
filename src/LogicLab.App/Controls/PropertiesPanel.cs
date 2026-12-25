@@ -159,10 +159,10 @@ public sealed class PropertiesPanel : UserControl
                 },
             }));
         }
-        else if (c is Ht46r47 mcu)
+        else if (c is DipPart chipPart)
         {
-            stack.Children.Add(Card("PINS", ChipPinTable(mcu)));
-            stack.Children.Add(Card("MEASUREMENTS", ReadingList(mcu)));
+            stack.Children.Add(Card("PINS", ChipPinTable(chipPart)));
+            stack.Children.Add(Card("MEASUREMENTS", ReadingList(chipPart)));
         }
         else if (c is ElectricalPart electrical)
         {
@@ -417,7 +417,7 @@ public sealed class PropertiesPanel : UserControl
         stack.Children.Add(variablesCard);
     }
 
-    private Control ChipPinTable(Ht46r47 chip)
+    private Control ChipPinTable(DipPart chip)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("20,58,*,Auto") };
         var rows = new List<(Ellipse Dot, TextBlock Function, TextBlock Volts)>();

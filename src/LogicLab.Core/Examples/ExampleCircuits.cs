@@ -49,6 +49,14 @@ public static partial class ExampleCircuits
         new("Kit Exercise 1 (Fixed)", BreadboardProjects, "Kit exercise 1 with an ordinary LED: a 220 Ω resistor replaces the B15–B19 jumper, so a press is safe.", KitFirstCircuitOnBreadboardFixed),
         new("Kit Game: Heads or Tails", BreadboardProjects, "The games kit's chip on the breadboard: a red and a green LED flicker until the button stops them on one colour.", KitHeadsOrTails),
         new("Kit Game: Slot Machine", BreadboardProjects, "Four LEDs spin like slot-machine reels until the button stops them; all four off wins.", KitSlotMachine),
+        new("Chip: AND Gate", BreadboardProjects, "A 74HC08 logic chip on a breadboard: two buttons and an LED that lights only while both are pressed.", ChipAndGate),
+        new("Chip: 555 Blinker", BreadboardProjects, "A 555 timer blinking an LED about 1.5 times a second: the first part of Ben Eater's clock module.", ChipTimerBlinker),
+        new("Chip: Binary Counter", BreadboardProjects, "A 555 clock ticking a 74LS161 counter: four LEDs count 0 to 15 in binary.", ChipBinaryCounter),
+        new("Transistors vs Chip: NOT", BreadboardProjects, "Ben Eater style: a NOT gate (inverter) from one transistor, beside a 74HC04. One switch drives both; their LEDs agree.", TransistorsVersusChipNot),
+        new("Transistors vs Chip: AND", BreadboardProjects, "Ben Eater style: an AND gate from two transistors in series (the LED in their path), beside a 74HC08. Switches drive both; their LEDs agree.", TransistorsVersusChipAnd),
+        new("Transistors vs Chip: OR", BreadboardProjects, "Ben Eater style: an OR gate from two transistors side by side (the LED in their path), beside a 74HC32. Switches drive both; their LEDs agree.", TransistorsVersusChipOr),
+        new("Transistors vs Chip: NAND", BreadboardProjects, "Ben Eater style: a NAND gate from two transistors in series, beside a 74HC00. Switches drive both; their LEDs agree.", TransistorsVersusChipNand),
+        new("Transistors vs Chip: NOR", BreadboardProjects, "Ben Eater style: a NOR gate from two transistors side by side, beside a 74HC02. Switches drive both; their LEDs agree.", TransistorsVersusChipNor),
     ];
 
     private sealed partial class Builder

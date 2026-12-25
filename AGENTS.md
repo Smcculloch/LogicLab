@@ -44,8 +44,9 @@ Don't "unify" them.
 - `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
   (`BreadboardExamples.cs` holds the breadboard ones; the class is `partial`).
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver);
-  parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `Ht46r47` (microcontroller);
-  `Units` (parse/format "4.7k", "100n", "13.2 mA").
+  parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
+  pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips);
+  `Timer555`; `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA").
 - `Electronics/Programming/`: the chip language ("ChipBASIC"). `ProgramCompiler` (lexer + recursive-descent parser →
   stack-machine `Instruction`s), `ChipProgram` (result + errors, `ChipIo` pin numbering), `ChipCpu` (interpreter,
   1 µs per instruction, 6-level call stack), `ExamplePrograms`.
@@ -98,7 +99,19 @@ from logic `wires`, so older files load unchanged.
 - The `Ht46r47` runs its `ChipCpu` inside `BeginStep`, so pins change at step boundaries. Inputs read the
   voltages of the previous solve. When the program changes a pin's drive and then reads an input, the CPU ends its
   time slice early (`IChipIo.IsStale`) and catches up afterwards, so reads always see the hardware's response.
-- Breadboard parts and logic parts do not interact; there is no bridge between the two worlds (yet).
+- **Logic chips** (`LogicIc`, `Timer555`) are digital inside, analogue at the pins. `ElectricalNetwork.Solve` runs a
+  settling loop: solve, publish the voltages, then call `UpdateLogic` on every part with `HasLogic`. Each reads its
+  input levels (with hysteresis between the family's thresholds), computes its outputs, and returns true if any
+  output changed, which triggers another solve, up to `MaxLogicRounds`. From halfway on, a part changes only one
+  output per round (as the schematic simulator does) to break symmetric races; a part still changing at the end is
+  `Unsettled` and warns. Outputs are stamped as a voltage source behind a resistance, so an LED on a pin draws a
+  real current. Capacitors commit their charge once per step, after the loop, so re-solving costs no time.
+- A logic chip must compute only from its input levels and its own state, detect edges with `Rising(pin)` (which
+  remembers the last level for every input, every round, so power-on and reloading never fabricate an edge), and
+  keep state through `SaveChipState`/`LoadChipState`. A chip without enough supply is off: outputs released,
+  nothing evaluated, and the next power-up runs `PowerOn`.
+- Breadboard parts and the schematic logic parts (gates, `Chip`) do not interact; there is no bridge between the
+  two worlds (yet). Logic chips on the breadboard are breadboard parts.
 
 **Breadboard projects.** `Circuit.Style` is `Schematic` (the default) or `Breadboard`, saved as `"style": "breadboard"`
 (files without it load as schematics). `Circuit.Add` and the setter call `Component.ApplyStyle`, so in a breadboard
@@ -169,6 +182,12 @@ and `Legs` if legs and terminals differ, then add a `case` to `PhysicalRenderer.
 plugged in; the test helper class is also called `Breadboard`, so alias the board type there). The chip program language lives in `Electronics/Programming`. A new statement or function needs the parser
 (`ProgramCompiler`), an `OpCode` and its case in `ChipCpu.Step`, a `ChipTests` test, and a line in the editor's
 reference (`ProgramEditorWindow.BuildReference`).
+
+**Add a breadboard logic chip.** Subclass `LogicIc` in `LogicChips.cs`: pass the TypeId and the pins in DIP order
+(`IcPin` with kind, description and gate section; `Bar("CLR")` for an active-low name), implement `Evaluate()` with
+`In`/`Rising` and `Out`/`Release`, and register it in the Breadboard group with category `CategoryLogicChips`. The DIP
+layout, drawing, pin table, families, warnings and save/load then come for free. Test it in `LogicChipTests.cs` with
+its `Bench` (a 5 V battery, switches with pull-downs) and, for anything clocked, a save/load round trip.
 
 **Add a palette category.** Add a `Category*` const in `ComponentRegistry` and a colour in `Paint.CategoryColor`.
 

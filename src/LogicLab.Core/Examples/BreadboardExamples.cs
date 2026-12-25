@@ -441,4 +441,291 @@ public static partial class ExampleCircuits
             b.Plug(KitLed(colors[i]), board, $"J{8 + i}", rotation: 1, spacing: 2);
         return b.Circuit;
     }
+
+    // ---- Logic chips ---------------------------------------------------------------------------------
+    //
+    // Ben Eater-style builds on the bigger boards, which have a red (+) and a blue (−) rail along each edge: W (+) and
+    // X (−) along the top, Y (−) and Z (+) along the bottom.
+
+    /// <summary>
+    /// A battery beside the board's right end, its holder turned so the leads face the board with + above −, wired to
+    /// the top rails (+ to W, − to X) in the last rail column. The top and bottom rails are joined by two jumpers bent
+    /// round the board's left end, so + and − run along both edges, as on a real board wired for chips.
+    /// </summary>
+    private static Battery PowerTheRails(Builder b, Breadboard board, double volts)
+    {
+        int first = Enumerable.Range(1, board.Columns).First(board.RailHasColumn);
+        int last = Enumerable.Range(1, board.Columns).Last(board.RailHasColumn);
+        Pin Hole(string name) => board.Hole(name)!;
+        Point2 At(string hole, double x) => new(x, Hole(hole).WorldPosition.Y);
+
+        var battery = new Battery { Voltage = volts, Rotation = 3 };
+        battery.SetProperty("Leads", "\u2212 +");
+        b.At(battery, board.X + board.Width + 40, board.Y - 20, $"{volts:0.#} V");
+        b.Jumper(battery.Positive, Hole($"W{last}"), "Red");
+        b.Jumper(battery.Negative, Hole($"X{last}"), "Black");
+
+        double outer = board.X - 12, inner = board.X - 6;
+        b.Jumper(Hole($"W{first}"), Hole($"Z{first}"), "Red", At($"W{first}", outer), At($"Z{first}", outer));
+        b.Jumper(Hole($"X{first}"), Hole($"Y{first}"), "Black", At($"X{first}", inner), At($"Y{first}", inner));
+        return battery;
+    }
+
+    /// <summary>
+    /// Ben Eater's clock module, astable half: a 555 with pin 1 in F<paramref name="column"/>, 1 kΩ (RA) from + to
+    /// DIS, 47 kΩ (RB) from DIS to THR, 10 µF from THR to − and TRIG joined to THR, so it runs at
+    /// 1.44 / ((1k + 2 × 47k) × 10 µF) ≈ 1.5 Hz. RESET goes to +, 10 nF steadies CTRL, and an LED shows the clock.
+    /// Columns <paramref name="column"/> to <paramref name="column"/> + 3 must have rail holes, and so must
+    /// <paramref name="column"/> + 7 (the LED). Returns the timer; its output is the strip of column + 2, rows F-J.
+    /// </summary>
+    private static Timer555 ClockModule(Builder b, Breadboard board, int column)
+    {
+        Pin Hole(string row, int columnOffset) => board.Hole($"{row}{column + columnOffset}")!;
+        var timer = b.Plug(new Timer555(), board, $"F{column}");
+        // Pins 1-4 (GND, TRIG, OUT, RESET) in row F, pins 8-5 (VCC, DIS, THR, CTRL) in row E, from the left.
+        b.Jumper(Hole("A", 0), Hole("W", 0), "Red");      // VCC (pin 8) to +
+        b.Jumper(Hole("J", 0), Hole("Y", 0), "Black");    // GND (pin 1) to −
+        b.Jumper(Hole("J", 3), Hole("Z", 3), "Red");      // RESET (pin 4) to +
+        b.Plug(new Resistor { Resistance = 1e3 }, board, $"W{column + 1}", rotation: 1, spacing: 4);          // RA: + to DIS
+        b.Plug(new Resistor { Resistance = 47e3 }, board, $"C{column + 1}", spacing: 1);                      // RB: DIS to THR
+        b.Plug(new Capacitor { Capacitance = 10e-6 }, board, $"A{column + 2}", rotation: 3, spacing: 2);      // + on THR, − on X
+        b.Plug(new Capacitor { Capacitance = 10e-9 }, board, $"A{column + 3}", rotation: 3, spacing: 2);      // CTRL to −
+        b.Jumper(Hole("D", 2), Hole("G", 1), "Yellow");   // THR (pin 6) to TRIG (pin 2), across the channel
+        // The clock LED: OUT (pin 3) through 220 Ω to an LED into the − rail.
+        b.Plug(new Resistor { Resistance = 220 }, board, $"H{column + 2}", spacing: 5);
+        b.Plug(new LightEmittingDiode { Color = "Blue" }, board, $"J{column + 7}", rotation: 1, spacing: 2);
+        return timer;
+    }
+
+    /// <summary>
+    /// Logic gates on a breadboard: a 74HC08 (four AND gates) with two buttons on gate 1's inputs and an LED on its
+    /// output. Each input has a 10 kΩ pull-down so it reads low until its button joins it to +.
+    /// </summary>
+    private static Circuit ChipAndGate()
+    {
+        var b = new Builder();
+        b.Circuit.Style = CircuitStyle.Breadboard;
+        var board = b.Board(BreadboardSize.Half, 0, 0);
+        Pin Hole(string name) => board.Hole(name)!;
+        PowerTheRails(b, board, 5);
+        b.Note(0, 220, "An AND gate on a chip. Hold button A, button B, then both:\n" +
+                       "the LED lights only while A AND B are pressed. The 74HC08\n" +
+                       "has four AND gates; this uses gate 1 (pins 1, 2 in, pin 3 out).\n" +
+                       "Power goes to pin 14 (+) and pin 7 (−). Each input has a\n" +
+                       "10 kΩ pull-down, so it reads low until its button is pressed.", 11);
+
+        b.Plug(new Ic7408(), board, "F14");
+        b.Jumper(Hole("A14"), Hole("W14"), "Red");     // VCC (pin 14) to +
+        b.Jumper(Hole("J20"), Hole("Y20"), "Black");   // GND (pin 7) to −
+
+        // Buttons across the channel: each joins column c to column c + 2 while pressed.
+        foreach (var (column, input) in new[] { (3, "G14"), (8, "H15") })
+        {
+            b.Plug(new TactileButton(), board, $"E{column}", leg: 2, rotation: 1);
+            b.Jumper(Hole($"A{column}"), Hole($"W{column}"), "Red");                               // one side to +
+            b.Plug(new Resistor { Resistance = 10e3 }, board, $"J{column + 2}", rotation: 1, spacing: 2); // pull-down to Y
+            b.Jumper(Hole($"I{column + 2}"), Hole(input), "Yellow");                               // the other side to the input
+        }
+
+        // Output 1Y (pin 3, F16) through 330 Ω to the LED, its cathode in the − rail.
+        b.Plug(new Resistor { Resistance = 330 }, board, "H16", spacing: 6);
+        b.Plug(new LightEmittingDiode { Color = "Red" }, board, "J22", rotation: 1, spacing: 2);
+        return b.Circuit;
+    }
+
+    /// <summary>The astable 555 on its own, blinking an LED: the first half of Ben Eater's clock module.</summary>
+    private static Circuit ChipTimerBlinker()
+    {
+        var b = new Builder();
+        b.Circuit.Style = CircuitStyle.Breadboard;
+        var board = b.Board(BreadboardSize.Half, 0, 0);
+        PowerTheRails(b, board, 5);
+        ClockModule(b, board, 14);
+        b.Note(0, 220, "A 555 timer blinking an LED about 1.5 times a second: the first\n" +
+                       "part of Ben Eater's clock module. The 10 µF capacitor charges\n" +
+                       "through 1 kΩ + 47 kΩ to ⅔ of the supply, then the 555 empties it\n" +
+                       "through 47 kΩ to ⅓, and so on. Try 4.7 µF (twice as fast) or a\n" +
+                       "bigger resistor in place of 47 kΩ (slower).", 11);
+        return b.Circuit;
+    }
+
+    /// <summary>
+    /// A 555 clock driving a 74HC161 counter, its four outputs on LEDs: the bits count up in binary, the rightmost
+    /// LED being bit 0 (QA).
+    /// </summary>
+    private static Circuit ChipBinaryCounter()
+    {
+        var b = new Builder();
+        b.Circuit.Style = CircuitStyle.Breadboard;
+        var board = b.Board(BreadboardSize.Full, 0, 0);
+        Pin Hole(string name) => board.Hole(name)!;
+        PowerTheRails(b, board, 5);
+        ClockModule(b, board, 16);
+        b.Note(0, 220, "A binary counter: the 555 clock (left) ticks a 74LS161 (right), and its\n" +
+                       "outputs count 0 to 15 in binary on the four red LEDs, bit 0 on the right.\n" +
+                       "CLR, LOAD, ENP and ENT are tied high so it just counts, and the load\n" +
+                       "inputs A-D are tied low. A 74LS output can only push about 15 mA into an\n" +
+                       "LED, so Ben Eater leaves out the resistors; a 74HC chip would need them.", 11);
+
+        b.Plug(new Ic74161 { Family = LogicFamily.LS }, board, "F30");
+        // Pins 1-8 in row F: CLR̅ F30, CLK F31, A-D F32-F35, ENP F36, GND F37.
+        // Pins 16-9 in row E: VCC E30, RCO E31, QA E32, QB E33, QC E34, QD E35, ENT E36, LOAD̅ E37.
+        b.Jumper(Hole("A30"), Hole("W30"), "Red");     // VCC to +
+        b.Jumper(Hole("J37"), Hole("Y37"), "Black");   // GND to −
+        b.Jumper(Hole("J30"), Hole("Z30"), "Red");     // CLR̅ high: not clearing
+        b.Jumper(Hole("J36"), Hole("Z36"), "Red");     // ENP high
+        b.Jumper(Hole("A36"), Hole("W36"), "Red");     // ENT high
+        b.Jumper(Hole("A37"), Hole("W37"), "Red");     // LOAD̅ high: count, don't load
+        b.Jumper(Hole("I32"), Hole("I33"), "Black");   // A joined to B...
+        foreach (var column in new[] { 33, 34, 35 })
+            b.Jumper(Hole($"J{column}"), Hole($"Y{column}"), "Black"); // ...and A-D low
+        b.Jumper(Hole("G18"), Hole("G31"), "Yellow");  // the clock (555 pin 3) into CLK
+
+        // QD's LED leans from its own strip into X34, clear of the ENT jumper; QC, QB and QA are carried right by
+        // jumpers, so bit 0 ends up on the right.
+        b.Plug(new LightEmittingDiode(), board, "A35", rotation: 3, spacing: 2, offset: -1);
+        foreach (var (row, from, to) in new[] { ("B", 34, 39), ("C", 33, 42), ("D", 32, 45) })
+        {
+            b.Jumper(Hole($"{row}{from}"), Hole($"{row}{to}"), "Green");
+            b.Plug(new LightEmittingDiode(), board, $"A{to}", rotation: 3, spacing: 2);
+        }
+        return b.Circuit;
+    }
+
+    // ---- Transistor gates beside their chips -------------------------------------------------------
+    //
+    // Ben Eater's first logic videos build gates from transistors. Each of these projects puts one such gate (left) and
+    // the 74HC chip that does the same job (right) on one board, both driven by the same two slide switches (middle),
+    // so their LEDs always agree.
+
+    /// <summary>The five basic gates, as transistor circuits and as 7400-series chips.</summary>
+    internal enum BasicGate { Not, And, Or, Nand, Nor }
+
+    private static Circuit TransistorsVersusChip(BasicGate gate)
+    {
+        var b = new Builder();
+        b.Circuit.Style = CircuitStyle.Breadboard;
+        var board = b.Board(BreadboardSize.Full, 0, 0);
+        Pin Hole(string name) => board.Hole(name)!;
+        void Jumper(string from, string to, string color) => b.Jumper(Hole(from), Hole(to), color);
+        PowerTheRails(b, board, 5);
+        bool twoInputs = gate != BasicGate.Not;
+
+        // ---- Inputs: slide switches that join + to the input strip, with a 10 kΩ pull-down to − for "off". A's strip is
+        // column 28 (bottom half), B's column 34. A's jumpers are yellow, B's blue.
+        b.Plug(new SlideSwitch(), board, "F27", label: "A");
+        Jumper("J27", "Z27", "Red");
+        b.Plug(new Resistor { Resistance = 10e3 }, board, "J28", rotation: 1, spacing: 2);
+        if (twoInputs)
+        {
+            b.Plug(new SlideSwitch(), board, "F33", label: "B");
+            Jumper("J33", "Z33", "Red");
+            b.Plug(new Resistor { Resistance = 10e3 }, board, "J34", rotation: 1, spacing: 2);
+        }
+
+        // ---- The transistor gate, in the top half. Each base is fed through 10 kΩ standing across the channel.
+        b.Plug(new Transistor(pnp: false), board, "C7", label: "Q1");   // E C5, B C6, C C7
+        b.Plug(new Resistor { Resistance = 10e3 }, board, "E6", rotation: 1, spacing: 3);
+        Jumper("G28", "G6", "Yellow");
+        if (twoInputs)
+        {
+            b.Plug(new Transistor(pnp: false), board, "C13", label: "Q2");        // E C11, B C12, C C13
+            b.Plug(new Resistor { Resistance = 10e3 }, board, "E12", rotation: 1, spacing: 3);
+            Jumper("I34", "I12", "Blue");
+        }
+        var led = new LightEmittingDiode { Color = "Red" };
+        switch (gate)
+        {
+            case BasicGate.And or BasicGate.Or:
+                // The LED and 330 Ω hang from + to the transistors, which complete its path to −: in series (AND) both
+                // must be on, side by side (OR) either will do. A base current never flows through the LED this way.
+                b.Plug(led, board, "W9", rotation: 1, spacing: 3);
+                b.Plug(new Resistor { Resistance = 330 }, board, "B7", spacing: 2);
+                Jumper("A11", "X11", "Black");
+                if (gate == BasicGate.And) Jumper("D5", "D13", "Orange");
+                else
+                {
+                    Jumper("D7", "D13", "Orange");
+                    Jumper("A5", "X5", "Black");
+                }
+                break;
+            case BasicGate.Not or BasicGate.Nand or BasicGate.Nor:
+                // The output is the collector, pulled up by 470 Ω: a transistor that turns on pulls it (and the LED)
+                // down to −.
+                b.Plug(led, board, "A7", rotation: 3, spacing: 2);
+                if (gate == BasicGate.Nor)
+                {
+                    Jumper("A5", "X5", "Black");
+                    Jumper("A11", "X11", "Black");
+                    Jumper("D7", "D13", "Orange");
+                    b.Plug(new Resistor { Resistance = 470 }, board, "B13", spacing: 3);
+                    Jumper("A16", "W16", "Red");
+                }
+                else
+                {
+                    if (gate == BasicGate.Nand)
+                    {
+                        Jumper("D5", "D13", "Orange");
+                        Jumper("A11", "X11", "Black");
+                    }
+                    else Jumper("A5", "X5", "Black");
+                    b.Plug(new Resistor { Resistance = 470 }, board, "B7", spacing: 3);
+                    Jumper("A10", "W10", "Red");
+                }
+                break;
+        }
+
+        // ---- The chip, gate 1 of four (of six for the 7404), with its output through 330 Ω to an LED.
+        DipPart chip = gate switch
+        {
+            BasicGate.Not => new Ic7404(),
+            BasicGate.And => new Ic7408(),
+            BasicGate.Or => new Ic7432(),
+            BasicGate.Nand => new Ic7400(),
+            _ => new Ic7402(),
+        };
+        b.Plug(chip, board, "F40");
+        Jumper("A40", "W40", "Red");     // VCC (pin 14)
+        Jumper("J46", "Y46", "Black");   // GND (pin 7)
+        var (inA, inB, output) = gate switch
+        {
+            BasicGate.Not => (40, 0, 41),
+            BasicGate.Nor => (41, 42, 40), // the 7402 has its outputs first
+            _ => (40, 41, 42),
+        };
+        Jumper("H28", $"H{inA}", "Yellow");
+        if (twoInputs) Jumper("G34", $"G{inB}", "Blue");
+        b.Plug(new Resistor { Resistance = 330 }, board, $"I{output}", spacing: 48 - output);
+        b.Plug(new LightEmittingDiode { Color = "Red" }, board, "J48", rotation: 1, spacing: 2);
+
+        b.Note(0, 220, GateNote(gate, chip), 11);
+        return b.Circuit;
+    }
+
+    private static string GateNote(BasicGate gate, DipPart chip)
+    {
+        string name = gate.ToString().ToUpperInvariant();
+        string how = gate switch
+        {
+            BasicGate.Not => "Q1 turns on when A is 1 and pulls the LED's end of the 470 Ω\n" +
+                             "resistor down to −, so the LED goes out: the output is NOT A.",
+            BasicGate.And => "The LED's current runs through Q1 and Q2 in series to −, so it\n" +
+                             "lights only when both are on: A AND B.",
+            BasicGate.Or => "The LED's current can run through Q1 or Q2 (side by side) to −,\n" +
+                            "so either one lights it: A OR B.",
+            BasicGate.Nand => "Q1 and Q2 in series pull the output down only when both are\n" +
+                              "on, so the LED goes out only for A AND B: NOT (A AND B).",
+            _ => "Q1 and Q2 side by side: either one pulls the output down, so\n" +
+                 "the LED lights only when neither is on: NOT (A OR B).",
+        };
+        string inputs = gate == BasicGate.Not ? "Click switch A to flip the input" : "Click switches A and B to set the inputs";
+        return $"{name} from transistors (left) and from a {chip.PartNumber} chip (right).\n" +
+               $"{inputs} (on = 1); both LEDs follow the truth table.\n" + how;
+    }
+
+    private static Circuit TransistorsVersusChipNot() => TransistorsVersusChip(BasicGate.Not);
+    private static Circuit TransistorsVersusChipAnd() => TransistorsVersusChip(BasicGate.And);
+    private static Circuit TransistorsVersusChipOr() => TransistorsVersusChip(BasicGate.Or);
+    private static Circuit TransistorsVersusChipNand() => TransistorsVersusChip(BasicGate.Nand);
+    private static Circuit TransistorsVersusChipNor() => TransistorsVersusChip(BasicGate.Nor);
 }

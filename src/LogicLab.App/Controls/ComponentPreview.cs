@@ -50,7 +50,7 @@ public sealed class ComponentPreview : Control
             DrawChipIcon(ctx, chip.Title, chip.Inputs.Count, chip.Outputs.Count, size);
             return;
         }
-        if (sample is Microcontroller mcu && style == CircuitStyle.Schematic)
+        if (sample is DipPart mcu && style == CircuitStyle.Schematic)
         {
             DrawChipIcon(ctx, info!.DisplayName, (mcu.Terminals.Count + 1) / 2, mcu.Terminals.Count / 2, size);
             return;

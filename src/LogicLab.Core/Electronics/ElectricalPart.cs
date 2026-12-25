@@ -187,6 +187,20 @@ public abstract class ElectricalPart : Component
     /// <summary>Time is about to advance by <paramref name="dt"/> seconds (only called for dynamic parts).</summary>
     internal virtual void BeginStep(double dt) { }
 
+    /// <summary>True for parts with digital logic inside (logic chips, the 555's flip-flop): see <see cref="UpdateLogic"/>.</summary>
+    internal virtual bool HasLogic => false;
+
+    /// <summary>
+    /// Called after each solve, with <see cref="Pin.Voltage"/> up to date: read the input levels, work out the outputs
+    /// and return true if any output's drive changed, so the circuit must be solved again. With
+    /// <paramref name="oneOutput"/> set, change at most one output (the network does this to break a race between two
+    /// outputs that keep flipping each other, as the logic simulator does).
+    /// </summary>
+    internal virtual bool UpdateLogic(bool oneOutput) => false;
+
+    /// <summary>Set by the network when this part's outputs were still changing after many rounds: a loop that never settles.</summary>
+    internal bool Unsettled { get; set; }
+
     /// <summary>
     /// The solve finished and <see cref="Pin.Voltage"/> holds the result. Work out currents, readings and warnings;
     /// commit any state (capacitor charge). <paramref name="dt"/> is 0 for a solve with time standing still.

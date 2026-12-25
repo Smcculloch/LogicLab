@@ -37,11 +37,13 @@ public class BreadboardModeUiTests
     }
 
     /// <summary>Zooms in on a board, for a detailed snapshot.</summary>
-    private static void CloseUp(MainWindow w, Board board, double zoom = 3)
+    private static void CloseUp(MainWindow w, Board board, double zoom = 3) => CloseUp(w, board.Bounds.Center + new Point2(40, 0), zoom);
+
+    /// <summary>Zooms in on a point, for a detailed snapshot.</summary>
+    private static void CloseUp(MainWindow w, Point2 center, double zoom = 3)
     {
         var size = w.Canvas.Bounds.Size;
-        var center = board.Bounds.Center;
-        w.Canvas.SetView(new() { Zoom = zoom, PanX = size.Width / 2 - (center.X + 40) * zoom, PanY = size.Height / 2 - center.Y * zoom });
+        w.Canvas.SetView(new() { Zoom = zoom, PanX = size.Width / 2 - center.X * zoom, PanY = size.Height / 2 - center.Y * zoom });
         Ui.Pump();
     }
 
@@ -279,5 +281,47 @@ public class BreadboardModeUiTests
         Assert.Contains("PROGRAM", texts);
         CloseUp(w, circuit.Components.OfType<Board>().Single());
         w.Snapshot(snapshot + "-held");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Chip: AND Gate", "64-chip-and-gate")]
+    [InlineData("Chip: 555 Blinker", "65-chip-555-blinker")]
+    [InlineData("Chip: Binary Counter", "66-chip-binary-counter")]
+    [InlineData("Transistors vs Chip: AND", "67-transistors-vs-chip-and")]
+    [InlineData("Transistors vs Chip: NOR", "68-transistors-vs-chip-nor")]
+    public void LogicChipProjectsRunInTheWindow(string example, string snapshot)
+    {
+        var w = Ui.Open();
+        OpenKit(w, example);
+        w.Canvas.FitToContent();
+        var circuit = w.Circuit();
+        Advance(w, 1.5);
+        Assert.All(circuit.Components.OfType<ElectricalPart>(), p => Assert.True(p.Warning is null, $"{p.TypeId}: {p.Warning}"));
+        w.Snapshot(snapshot);
+
+        // Selecting a chip shows its pins, each with what it is doing.
+        var chip = circuit.Components.OfType<DipPart>().OrderByDescending(c => c.PinCount).First();
+        w.Click(w.At(chip.Bounds.Center));
+        Assert.Equal([chip], w.Canvas.Selection);
+        var texts = w.Properties.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Assert.Contains("PINS", texts);
+        Assert.Contains(texts, t => t.StartsWith("Supply (+)"));
+        CloseUp(w, circuit.Components.OfType<Board>().Single());
+        w.Snapshot(snapshot + "-chip");
+        if (circuit.Components.OfType<Transistor>().FirstOrDefault() is { } transistor)
+        {
+            CloseUp(w, transistor.Bounds.Center + new Point2(60, 40));
+            w.Snapshot(snapshot + "-transistors");
+        }
+    }
+
+    [AvaloniaFact]
+    public void LogicChipsAreInTheBreadboardPalette()
+    {
+        var w = Ui.Open();
+        NewProject(w);
+        var previews = w.Palette.GetVisualDescendants().OfType<ComponentPreview>().Select(p => p.TypeId).ToList();
+        foreach (var typeId in new[] { "IC7400", "IC7474", "IC74161", "IC74595", "NE555" })
+            Assert.Contains(typeId, previews);
     }
 }

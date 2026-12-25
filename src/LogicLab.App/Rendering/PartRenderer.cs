@@ -31,7 +31,7 @@ internal static class PartRenderer
             case TactileButton b: DrawButton(ctx, b); break;
             case SlideSwitch s: DrawSlideSwitch(ctx, s, flip); break;
             case Voltmeter m: DrawVoltmeter(ctx, m, flip); break;
-            case Ht46r47 chip: DrawMicrocontroller(ctx, chip, settings, flip); break;
+            case DipPart chip: DrawDipSchematic(ctx, chip, settings, flip); break;
         }
         if (part.Warning is not null) DrawWarningBadge(ctx, part, flip);
     }
@@ -228,9 +228,9 @@ internal static class PartRenderer
         TextCache.Draw(ctx, "COM", new Point(60, 40), 8, Paint.TextDimBrush, weight: FontWeight.SemiBold, flip: flip);
     }
 
-    // ---- Microcontroller --------------------------------------------------------------------
+    // ---- Chips (microcontroller, logic chips) ------------------------------------------------
 
-    private static void DrawMicrocontroller(DrawingContext ctx, Ht46r47 chip, RenderSettings settings, bool flip)
+    private static void DrawDipSchematic(DrawingContext ctx, DipPart chip, RenderSettings settings, bool flip)
     {
         double w = chip.Width, h = chip.Height;
         const double leg = 12;
@@ -244,10 +244,12 @@ internal static class PartRenderer
         ctx.DrawEllipse(Paint.BackgroundBrush, Paint.ThinOutlinePen, new Point(w / 2, 2), 8, 8); // pin-1 notch
         ctx.DrawEllipse(Paint.PinLowFill, Paint.ThinOutlinePen, new Point(leg + 9, 14), 3, 3); // pin-1 dot
 
-        TextCache.Draw(ctx, "HT46R47", new Point(w / 2, 20), 11, Paint.TextBrush, weight: FontWeight.Bold, flip: flip);
-        var (statusText, statusBrush) = chip.Status switch
+        TextCache.Draw(ctx, chip.PartNumber, new Point(w / 2, 20), 11, Paint.TextBrush, weight: FontWeight.Bold, flip: flip);
+        var (statusText, statusBrush) = chip is not Ht46r47 mcu
+            ? (chip is LogicIc { IsPowered: false } ? "no power" : "", (IBrush)Paint.TextDimBrush)
+            : mcu.Status switch
         {
-            ChipStatus.Running or ChipStatus.Waiting => ($"▶ line {chip.Cpu.CurrentLine}", (IBrush)Paint.HighBrush),
+            ChipStatus.Running or ChipStatus.Waiting => ($"▶ line {mcu.Cpu.CurrentLine}", (IBrush)Paint.HighBrush),
             ChipStatus.Halted => ("■ halted", Paint.TextDimBrush),
             ChipStatus.Finished => ("■ finished", Paint.TextDimBrush),
             ChipStatus.Reset => ("RESET", Paint.WarningBrush),
@@ -263,7 +265,7 @@ internal static class PartRenderer
         {
             bool left = pin.LocalX == 0;
             int number = pin.Index + 1;
-            bool high = vdd > 0.5 && pin.Voltage - chip.Vss.Voltage > 0.7 * vdd && number is not (12 or 11);
+            bool high = vdd > 0.5 && pin != chip.Supply && pin.Voltage - chip.Ground.Voltage > 0.7 * vdd;
             var nameBrush = high ? Paint.HighBrush : Paint.TextDimBrush;
             TextCache.Draw(ctx, number.ToString(), new Point(left ? leg + 5 : w - leg - 5, pin.LocalY), 7.5, Paint.TextDimBrush,
                 left ? TextAlign.Left : TextAlign.Right, mono: true, flip: flip);

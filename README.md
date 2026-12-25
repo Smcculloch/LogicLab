@@ -2,8 +2,8 @@
 
 A drag-and-drop logic and electronics sandbox. Build circuits from logic gates and chips (adders, ALU,
 multiplexers, flip-flops, registers, counters, RAM), wire them up, and watch signals flow in real time.
-Or build breadboard circuits from batteries, resistors, LEDs, transistors and a programmable HT46R47
-microcontroller, and watch the voltages.
+Or build breadboard circuits from batteries, resistors, LEDs, transistors, 7400-series logic chips, a 555
+timer and a programmable HT46R47 microcontroller, and watch the voltages.
 
 Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs on Windows, Linux and macOS.
 
@@ -29,11 +29,21 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   it is running highlighted, its pins and its variables. Double-click it (or press *Edit program…*) to open
   the program editor, which checks your program as you type and includes example programs and a language
   reference. *Program chip* writes the program into the chip, and can be undone.
+- **Logic chips on the breadboard**: the 7400 (NAND), 7402 (NOR), 7404 (NOT), 7408 (AND), 7432 (OR) and
+  7486 (XOR) gate chips, the 7474 dual D flip-flop, the 74161 4-bit counter, the 74595 shift register and the
+  NE555 timer, each a real DIP with the datasheet pinout. They need power on their VCC and GND pins and work
+  from the voltages on their pins, so they share the breadboard with resistors, LEDs and transistors. Pick
+  the *Logic family*: 74HC (CMOS, 2-6 V; an input left unconnected is flagged) or 74LS (TTL, as in Ben
+  Eater's builds: 5 V, an open input reads high, and an output can only pull an LED up to about 2 V). The 555
+  blinks at the rate its formula predicts. Select a chip to see what each pin does and whether it is high or
+  low; chips warn about a missing or reversed supply, an output overloaded or shorted, an input stuck halfway,
+  and gates wired into a loop that never settles.
 - **Breadboard projects** (File > New Breadboard Project, Ctrl+Shift+N): lay a circuit out on real
   solderless breadboards and build it hole for hole on the bench. Boards come in the classic sizes (mini 170,
   starter 270, half 400 and full 830 holes, with power rails), and parts are drawn as the real thing at real
   size (one hole = 0.1 inch): resistors with colour bands, 5 mm LEDs that glow, TO-92 transistors, capacitors,
-  trimmer pots, tactile buttons, slide switches and the HT46R47 as an 18-pin DIP across the centre channel.
+  trimmer pots, tactile buttons, slide switches, and the logic chips and HT46R47 as DIPs across the centre
+  channel.
   A leg in a hole connects to every hole in that strip, just like the metal clips underneath, so moving a part
   re-wires it. Hover a hole to see its strip; drag from hole to hole for a jumper wire in the colour
   of your choice, and bend it to route it around parts or along the board's edge. The battery holder sits
@@ -75,7 +85,12 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     colour) and *Slot Machine* (four LEDs spin like reels until the button stops them). The kit's chip comes
     with its games built in; here the chip runs a ChipBASIC program that plays the same game (select the chip
     to read it). In each, the 3 × AA holder lies on its side beside the board, its leads running straight to
-    the + and − rows
+    the + and − rows. Three logic chip projects on a 400 or 830-hole board, with power on the rails: an *AND
+    gate* (a 74HC08 with two buttons and an LED), a *555 blinker* (the first part of Ben Eater's clock module)
+    and a *binary counter* (that 555 ticking a 74LS161, its outputs counting 0 to 15 on four LEDs). And
+    *Transistors vs Chip* for NOT, AND, OR, NAND and NOR: each gate built from transistors as in Ben Eater's
+    early videos, beside the 74HC chip that does the same job, both driven by the same slide switches (click
+    to flip; they stay put, so you can set both inputs at once), so their LEDs always agree
 
 ## Install
 
@@ -151,6 +166,9 @@ screenshots of the window.
 Subclass `Chip` (or `SequentialChip` for memory) in `src/LogicLab.Core/Components`, implement
 `Evaluate()` using `In`/`InBits` and `Out`/`OutBits`, and register it in `ComponentRegistry`.
 It then appears in the Chips menu, renders automatically and saves/loads with no further work.
+
+A breadboard logic chip subclasses `LogicIc` in `src/LogicLab.Core/Electronics/LogicChips.cs`: list its pins
+in DIP order and implement `Evaluate()` with `In`, `Rising` and `Out`. Register it in the Breadboard group.
 
 ## License
 

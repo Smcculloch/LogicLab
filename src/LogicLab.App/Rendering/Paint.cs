@@ -72,6 +72,7 @@ public static class Paint
         ComponentRegistry.CategoryPassive => Color.Parse("#D9B77E"),
         ComponentRegistry.CategorySemiconductors => Color.Parse("#2EE6FF"),
         ComponentRegistry.CategorySwitches => Color.Parse("#2EE58E"),
+        ComponentRegistry.CategoryLogicChips => Color.Parse("#B07CFF"),
         ComponentRegistry.CategoryMicrocontrollers => Color.Parse("#4C8DFF"),
         ComponentRegistry.CategoryMeters => Color.Parse("#FFB547"),
         _ => Color.Parse("#90A6C4"),

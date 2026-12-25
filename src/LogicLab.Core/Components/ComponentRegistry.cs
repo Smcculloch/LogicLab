@@ -34,6 +34,7 @@ public static class ComponentRegistry
     public const string CategoryPassive = "Resistors & Capacitors";
     public const string CategorySemiconductors = "LEDs, Diodes & Transistors";
     public const string CategorySwitches = "Switches";
+    public const string CategoryLogicChips = "Logic Chips";
     public const string CategoryMicrocontrollers = "Microcontrollers";
     public const string CategoryMeters = "Meters";
 
@@ -130,6 +131,18 @@ public static class ComponentRegistry
         Add(CategorySemiconductors, bb, "PNP Transistor", "S8550. Pulling B below E switches on a current from E to C. On the real part, flat side facing you, the legs are E B C.", () => new Transistor(pnp: true));
         Add(CategorySwitches, bb, "Push Button", "Tactile button: connects its two terminals only while held down.", () => new TactileButton());
         Add(CategorySwitches, bb, "Slide Switch", "On/off switch. Click to flip it.", () => new SlideSwitch());
+        const string power14 = "VCC is pin 14, GND pin 7.";
+        const string power16 = "VCC is pin 16, GND pin 8.";
+        Add(CategoryLogicChips, bb, "7400 NAND", $"Four 2-input NAND gates (14-pin DIP): Y is low only when A and B are both high. {power14} Set the family to 74HC or 74LS.", () => new Ic7400());
+        Add(CategoryLogicChips, bb, "7402 NOR", $"Four 2-input NOR gates (14-pin DIP): Y is high only when A and B are both low. Each gate's output comes first. {power14}", () => new Ic7402());
+        Add(CategoryLogicChips, bb, "7404 NOT", $"Six inverters (14-pin DIP): Y is the opposite of A. {power14}", () => new Ic7404());
+        Add(CategoryLogicChips, bb, "7408 AND", $"Four 2-input AND gates (14-pin DIP): Y is high when A and B are both high. {power14}", () => new Ic7408());
+        Add(CategoryLogicChips, bb, "7432 OR", $"Four 2-input OR gates (14-pin DIP): Y is high when A or B (or both) is high. {power14}", () => new Ic7432());
+        Add(CategoryLogicChips, bb, "7486 XOR", $"Four 2-input XOR gates (14-pin DIP): Y is high when A and B differ. {power14}", () => new Ic7486());
+        Add(CategoryLogicChips, bb, "7474 D Flip-Flop", $"Two D flip-flops (14-pin DIP): on a rising clock edge Q takes D. PRE and CLR (active low) set and clear at once. {power14}", () => new Ic7474());
+        Add(CategoryLogicChips, bb, "74161 Counter", $"4-bit binary counter (16-pin DIP): counts on each rising clock edge while ENP and ENT are high; LOAD (low) loads A-D, CLR (low) clears. {power16}", () => new Ic74161());
+        Add(CategoryLogicChips, bb, "74595 Shift Register", $"8-bit shift register with output latch (16-pin DIP): SRCLK shifts SER in, RCLK shows the bits on QA-QH. Three pins drive eight LEDs. {power16}", () => new Ic74595());
+        Add(CategoryLogicChips, bb, "555 Timer", "NE555 timer (8-pin DIP). With two resistors and a capacitor it blinks: about 1.44 / ((RA + 2·RB)·C) times a second. VCC is pin 8, GND pin 1; tie RESET (pin 4) to +.", () => new Timer555());
         Add(CategoryMicrocontrollers, bb, "HT46R47", "Holtek 8-bit microcontroller (18-pin DIP). Click it to see its program; double-click to reprogram it. Needs 2.2-5.5 V on VDD (pin 12) and VSS (pin 9).", () => new Ht46r47());
         Add(CategoryMeters, bb, "Voltmeter", "Shows the voltage of its + probe relative to COM.", () => new Voltmeter());
 

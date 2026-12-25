@@ -78,6 +78,8 @@ public class BreadboardUiTests
         Assert.Same(chip, Assert.Single(w.Canvas.Selection));
         var listing = w.Properties.GetVisualDescendants().OfType<ProgramListing>().Single();
         Advance(w, 0.05);
+        // Pumping may let the app's own timer run the chip on, so refresh right before comparing.
+        w.Properties.RefreshLiveValues();
         Assert.Equal(chip.Cpu.CurrentLine, listing.CurrentLine);
         Assert.True(listing.CurrentLine > 0);
         Assert.Contains(w.Properties.GetVisualDescendants().OfType<Button>(), b => b.Content as string == "Edit program…");

@@ -14,6 +14,9 @@ public sealed class ElectricalNetwork
     private const double Gmin = 1e-12;
     private const int MaxIterations = 80;
 
+    /// <summary>Most rounds of logic chips reacting to a solve before the network gives up and reports a loop.</summary>
+    private const int MaxLogicRounds = 64;
+
     /// <summary>Longest time step; shorter steps follow capacitors and microcontroller timing more closely.</summary>
     public const double MaxStep = 100e-6;
 
@@ -25,6 +28,7 @@ public sealed class ElectricalNetwork
     private readonly Stamper stamper;
     private long builtVersion = -1;
     private List<ElectricalPart> parts = [];
+    private List<ElectricalPart> logicParts = [];
     private int nodeCount;
     private double[] solution = [];
     private double[] next = [];
@@ -64,7 +68,7 @@ public sealed class ElectricalNetwork
         Build();
         if (parts.Count == 0) return;
         Prepare(0);
-        DidNotConverge = !Iterate();
+        DidNotConverge = !Solve();
         Commit(0);
     }
 
@@ -89,7 +93,7 @@ public sealed class ElectricalNetwork
     {
         Array.Copy(solution, saved, nodeCount);
         Prepare(dt);
-        bool converged = Iterate();
+        bool converged = Solve();
         if (converged || depth >= 4)
         {
             if (!converged) DidNotConverge = true;
@@ -140,6 +144,7 @@ public sealed class ElectricalNetwork
         builtPlacement = placement;
 
         parts = circuit.Components.OfType<ElectricalPart>().ToList();
+        logicParts = parts.Where(p => p.HasLogic).ToList();
         IsDynamic = parts.Any(p => p.IsDynamic);
         nonlinear = parts.Any(p => p is DiodeBase or Transistor);
         nodes.Clear();
@@ -284,7 +289,7 @@ public sealed class ElectricalNetwork
     private IEnumerable<Pin> ReferenceCandidates()
     {
         foreach (var battery in parts.OfType<Battery>()) yield return battery.Negative;
-        foreach (var chip in parts.OfType<Microcontroller>()) yield return chip.Vss;
+        foreach (var chip in parts.OfType<DipPart>()) yield return chip.Ground;
     }
 
     // ---- Solving ----------------------------------------------------------------------------
@@ -293,6 +298,42 @@ public sealed class ElectricalNetwork
     {
         SupplyVoltage = parts.OfType<Battery>().Select(b => b.Voltage).DefaultIfEmpty(5).Max();
         stamper.Dt = dt;
+    }
+
+    /// <summary>
+    /// Solves, then lets the logic chips react: each reads its inputs from the new voltages, and if any output changed
+    /// the circuit is solved again, until nothing changes. A button press thus ripples through a chain of gates within
+    /// one step, and nothing is committed (capacitor charge) until the chips have settled. Every chip reacts to the same
+    /// solve, like the logic simulator's waves; past halfway, one output changes per round to break a race. A loop that
+    /// still has not settled after <see cref="MaxLogicRounds"/> marks the chips involved as <see cref="ElectricalPart.Unsettled"/>.
+    /// Returns false if a solve did not converge.
+    /// </summary>
+    private bool Solve()
+    {
+        bool converged = Iterate();
+        if (logicParts.Count == 0) return converged;
+        var racing = new HashSet<ElectricalPart>();
+        for (int round = 0; round < MaxLogicRounds; round++)
+        {
+            Publish();
+            bool late = round >= MaxLogicRounds / 2, changed = false;
+            foreach (var part in logicParts)
+            {
+                if (!part.UpdateLogic(late)) continue;
+                changed = true;
+                if (!late) continue;
+                racing.Add(part);
+                break;
+            }
+            if (!changed)
+            {
+                foreach (var part in logicParts) part.Unsettled = false;
+                return converged;
+            }
+            converged = Iterate() && converged;
+        }
+        foreach (var part in logicParts) part.Unsettled = racing.Contains(part);
+        return converged;
     }
 
     /// <summary>Newton-Raphson from the current solution. Returns false if it did not converge.</summary>
@@ -320,8 +361,14 @@ public sealed class ElectricalNetwork
     /// <summary>Publishes the solution to the terminals and lets each part read its currents and commit its state.</summary>
     private void Commit(double dt)
     {
-        foreach (var (pin, n) in nodes) pin.Voltage = n >= 0 ? solution[n] : 0;
+        Publish();
         foreach (var part in parts) part.Accept(dt);
+    }
+
+    /// <summary>Copies the solution to the terminals' voltages.</summary>
+    private void Publish()
+    {
+        foreach (var (pin, n) in nodes) pin.Voltage = n >= 0 ? solution[n] : 0;
     }
 
     /// <summary>Gaussian elimination with partial pivoting; solves a·x = b in place. False if singular.</summary>

@@ -157,7 +157,7 @@ internal static class PhysicalRenderer
             case Transistor t: DrawTransistor(ctx, t, flip); break;
             case TactileButton b: DrawButton(ctx, b); break;
             case SlideSwitch s: DrawSlideSwitch(ctx, s); break;
-            case Ht46r47 chip: DrawDip(ctx, chip, flip); break;
+            case DipPart chip: DrawDip(ctx, chip, flip); break;
             case Battery b: DrawBatteryHolder(ctx, b, flip); break;
             case Voltmeter m: DrawMultimeter(ctx, m, flip); break;
             default: PartRenderer.Draw(ctx, part, settings, flip); return;
@@ -308,7 +308,7 @@ internal static class PhysicalRenderer
         ctx.DrawRectangle(Paint.KnobWhite, null, knob.Deflate(0.5), 1, 1);
     }
 
-    private static void DrawDip(DrawingContext ctx, Ht46r47 chip, bool flip)
+    private static void DrawDip(DrawingContext ctx, DipPart chip, bool flip)
     {
         var body = ToRect(chip.Body);
         foreach (var pin in chip.Terminals)
@@ -321,10 +321,17 @@ internal static class PhysicalRenderer
         // The notch marks the pin-1 end; the dot sits next to pin 1.
         ctx.DrawEllipse(Paint.BoardChannel, null, new Point(body.Left, body.Center.Y), 3.2, 3.2);
         ctx.DrawEllipse(Solid(Color.Parse("#4A4E55")), null, new Point(body.Left + 5, body.Bottom - 4.5), 1.6, 1.6);
-        TextCache.Draw(ctx, "HT46R47", new Point(body.Center.X, body.Center.Y - 3), 6.5, Paint.ChipPrint, weight: FontWeight.SemiBold, flip: flip);
-        var (status, brush) = chip.Status switch
+        // The part number, shrunk to fit a short 8-pin body.
+        double size = Math.Min(6.5, body.Width / (chip.PartNumber.Length * 0.62));
+        if (chip is not Ht46r47 mcu)
         {
-            ChipStatus.Running or ChipStatus.Waiting => ($"▶ line {chip.Cpu.CurrentLine}", (IBrush)Paint.HighBrush),
+            TextCache.Draw(ctx, chip.PartNumber, body.Center, size, Paint.ChipPrint, weight: FontWeight.SemiBold, flip: flip);
+            return;
+        }
+        TextCache.Draw(ctx, chip.PartNumber, new Point(body.Center.X, body.Center.Y - 3), size, Paint.ChipPrint, weight: FontWeight.SemiBold, flip: flip);
+        var (status, brush) = mcu.Status switch
+        {
+            ChipStatus.Running or ChipStatus.Waiting => ($"▶ line {mcu.Cpu.CurrentLine}", (IBrush)Paint.HighBrush),
             ChipStatus.Reset => ("RESET", Paint.WarningBrush),
             ChipStatus.Error or ChipStatus.ProgramError => ("✖ error", Solid(Paint.NegativeVolts)),
             ChipStatus.Halted or ChipStatus.Finished => ("■ stopped", Paint.TextDimBrush),
