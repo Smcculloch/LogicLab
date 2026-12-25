@@ -314,7 +314,7 @@ public partial class MainWindow : Window
             // Examples without a folder go straight in the category's menu; a folder becomes a submenu where its first
             // example would be.
             var items = new List<MenuItem>();
-            var folders = new Dictionary<string, List<MenuItem>>();
+            var folders = new Dictionary<string, (MenuItem Menu, List<MenuItem> Items)>();
             foreach (var example in group)
             {
                 var item = new MenuItem { Header = example.ShortName };
@@ -327,11 +327,14 @@ public partial class MainWindow : Window
                 }
                 if (!folders.TryGetValue(example.Folder, out var folder))
                 {
-                    folders[example.Folder] = folder = [];
-                    items.Add(new MenuItem { Header = example.Folder, ItemsSource = folder });
+                    folders[example.Folder] = folder = (new MenuItem { Header = example.Folder }, []);
+                    items.Add(folder.Menu);
                 }
-                folder.Add(item);
+                folder.Items.Add(item);
             }
+            // Only now, with each folder's list complete: a menu item decides whether it has a submenu when it is given
+            // its items, and a plain list does not tell it about items added later.
+            foreach (var (menu, folderItems) in folders.Values) menu.ItemsSource = folderItems;
             categories.Add(new MenuItem { Header = group.Key, ItemsSource = items });
         }
         ExamplesMenu.ItemsSource = categories;

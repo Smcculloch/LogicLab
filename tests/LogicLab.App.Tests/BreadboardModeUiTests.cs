@@ -367,11 +367,24 @@ public class BreadboardModeUiTests
         var projects = categories.Single(m => (string?)m.Header == "Breadboard Projects").ItemsSource!.OfType<MenuItem>().ToList();
         Assert.Equal(["HT46R47 Kit", "Logic Chips", "Ben Eater's First Videos", "Transistors vs Chip", "6502 Computer"],
             projects.Select(m => m.Header as string));
-        var ben = projects.Single(m => (string?)m.Header == "Ben Eater's First Videos").ItemsSource!.OfType<MenuItem>().ToList();
+        var folder = projects.Single(m => (string?)m.Header == "Ben Eater's First Videos");
+        var ben = folder.ItemsSource!.OfType<MenuItem>().ToList();
         Assert.Contains(ben, m => (string?)m.Header == "D Flip-Flop");
 
+        // Open the menus as a user does, down to the folder: each level must be a submenu that shows its items.
+        var file = w.GetVisualDescendants().OfType<MenuItem>().Single(m => (string?)m.Header == "_File");
+        var srLatch = ben.Single(m => (string?)m.Header == "SR Latch");
+        foreach (var level in new[] { file, w.ExamplesMenu, categories.Single(m => (string?)m.Header == "Breadboard Projects"), folder })
+        {
+            Assert.True(level.HasSubMenu, $"{level.Header} has no submenu");
+            level.Open();
+            Ui.Pump();
+            Assert.True(level.IsSubMenuOpen, $"{level.Header} did not open");
+        }
+        Assert.True(srLatch.IsEffectivelyVisible && srLatch.Bounds.Height > 0, "SR Latch is not shown");
+
         // Choosing one opens it under its full name.
-        ben.Single(m => (string?)m.Header == "SR Latch").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        srLatch.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
         Ui.Pump();
         Assert.Contains(w.Circuit().Components, c => c is Ic7402);
         Assert.Equal("Ben Eater: SR Latch", w.Canvas.Workspace.DisplayName);
