@@ -68,7 +68,14 @@ public sealed class NumberDisplay : ColoredDisplay
             Hint = "The top bit becomes the sign: 4 bits show -8 to 7 instead of 0 to 15.",
         };
 
-    public NumberDisplay() : base("NUMBER_DISPLAY", "Green") => Layout(4);
+    private static readonly PropertyDescriptor InputSideProperty =
+        new("InputSide", "Inputs on", PropertyKind.Choice)
+        {
+            Choices = Enum.GetNames<PinSide>(),
+            Hint = "The side the wires come in; the digits stay upright. Input 0 is at the top, or on the right when the inputs are along the top or bottom.",
+        };
+
+    public NumberDisplay() : base("NUMBER_DISPLAY", "Green") => SetBits(4);
 
     public int Bits { get; private set; }
     public string Base { get; private set; } = Decimal;
@@ -76,14 +83,48 @@ public sealed class NumberDisplay : ColoredDisplay
     /// <summary>Two's complement interpretation; only meaningful in decimal (hex and binary show the raw bit pattern).</summary>
     public bool Signed { get; private set; }
 
+    /// <summary>Which edge the inputs are on, before any rotation.</summary>
+    public PinSide InputSide { get; private set; }
+
     public int RawValue => InBits(0, Bits);
     public int DigitCount => DigitsFor(Bits, Base, Signed);
 
     /// <summary>What the display shows, right-aligned and padded to <see cref="DigitCount"/>.</summary>
     public string Text => Format(RawValue, Bits, Base, Signed);
 
+    /// <summary>The panel, which is everything but the strip the pins stick out into.</summary>
+    public Rect2 Panel => InputSide switch
+    {
+        PinSide.Top => new(0, PinLength, Width, Height - PinLength),
+        PinSide.Right => new(0, 0, Width - PinLength, Height),
+        PinSide.Bottom => new(0, 0, Width, Height - PinLength),
+        _ => new(PinLength, 0, Width - PinLength, Height),
+    };
+
+    /// <summary>The top left of the first digit.</summary>
+    public Point2 DigitOrigin
+    {
+        get
+        {
+            // Beside the pins is a column (or row) with their numbers.
+            double free = Width - PinLength - NumberColumn - Margin - DigitsWidth;
+            return InputSide switch
+            {
+                PinSide.Top => new((Width - DigitsWidth) / 2, PinLength + NumberColumn),
+                PinSide.Bottom => new((Width - DigitsWidth) / 2, Height - PinLength - NumberColumn - DigitHeight),
+                PinSide.Right => new(Margin + free / 2, (Height - DigitHeight) / 2 + 5),
+                _ => new(PinLength + NumberColumn + free / 2, (Height - DigitHeight) / 2 + 5),
+            };
+        }
+    }
+
+    private const double PinLength = 10, NumberColumn = 18, Margin = 14;
+
+    private bool IsUpright => InputSide is PinSide.Left or PinSide.Right;
+    private double DigitsWidth => DigitCount * (DigitWidth + DigitGap) - DigitGap;
+
     /// <summary>Digit size scales with the panel height.</summary>
-    public double DigitHeight => Math.Min(70, Height - 40);
+    public double DigitHeight => IsUpright ? Math.Min(70, Height - 40) : 70;
     public double DigitWidth => Math.Round(DigitHeight * 0.52);
     public const double DigitGap = 6;
 
@@ -109,20 +150,29 @@ public sealed class NumberDisplay : ColoredDisplay
         _ => Invariant((1 << bits) - 1).Length,
     };
 
-    private void Layout(int bits)
+    private void SetBits(int bits)
     {
         ClearPins();
         Bits = bits;
-        Height = Math.Max(90, 30 + bits * 20);
-        for (int i = 0; i < bits; i++)
-            AddInput($"D{i}", 0, 30 + 20 * i);
-        Resize();
+        for (int i = 0; i < bits; i++) AddInput($"D{i}", 0, 0);
+        LayOut();
     }
 
-    private void Resize()
+    /// <summary>Sizes the panel for its digits and puts the pins along their edge. The pins stay the same ones, so wires do too.</summary>
+    private void LayOut()
     {
-        double digits = DigitCount * (DigitWidth + DigitGap) - DigitGap;
-        Width = Math.Ceiling((10 + 18 + digits + 14) / 10) * 10;
+        if (IsUpright)
+        {
+            Height = Math.Max(90, 30 + Bits * 20);
+            Width = Math.Ceiling((PinLength + NumberColumn + DigitsWidth + Margin) / 10) * 10;
+            for (int i = 0; i < Bits; i++) PlacePin(Inputs[i], InputSide == PinSide.Left ? 0 : Width, 30 + 20 * i, InputSide);
+            return;
+        }
+        Height = 120;
+        Width = Math.Ceiling(Math.Max(2 * Margin + DigitsWidth, Bits * 20) / 20) * 20;
+        // Bit 0 on the right, as in the number itself.
+        double right = Width / 2 + (Bits - 1) * 10;
+        for (int i = 0; i < Bits; i++) PlacePin(Inputs[i], right - 20 * i, InputSide == PinSide.Top ? 0 : Height, InputSide);
     }
 
     public override IEnumerable<PropertyDescriptor> GetProperties()
@@ -131,6 +181,7 @@ public sealed class NumberDisplay : ColoredDisplay
         yield return BitsProperty;
         yield return BaseProperty;
         if (Base == Decimal) yield return SignedProperty;
+        yield return InputSideProperty;
     }
 
     public override string GetProperty(string name) => name switch
@@ -138,6 +189,7 @@ public sealed class NumberDisplay : ColoredDisplay
         "Bits" => Bits.ToString(),
         "Base" => Base,
         "Signed" => Signed ? "Yes" : "No",
+        "InputSide" => InputSide.ToString(),
         _ => base.GetProperty(name),
     };
 
@@ -147,16 +199,20 @@ public sealed class NumberDisplay : ColoredDisplay
         {
             case "Bits":
                 int bits = ParseInt(value, Bits, 1, MaxBits);
-                if (bits != Bits) Layout(bits);
+                if (bits != Bits) SetBits(bits);
                 break;
             case "Base":
                 if (Bases.Contains(value)) Base = value;
                 if (Base != Decimal) Signed = false;
-                Resize();
+                LayOut();
                 break;
             case "Signed":
                 Signed = value == "Yes" && Base == Decimal;
-                Resize();
+                LayOut();
+                break;
+            case "InputSide":
+                if (InputSideProperty.Choices.Contains(value)) InputSide = Enum.Parse<PinSide>(value);
+                LayOut();
                 break;
             default:
                 base.SetProperty(name, value);

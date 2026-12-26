@@ -76,6 +76,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   zoom, scrolling with scroll bars, box selection, copy/paste/duplicate, rotate, unlimited undo/redo.
 - **Displays**: wires always carry binary. The *Number Display* shows 1-8 bits as decimal (optionally signed two's complement),
   hexadecimal or binary, doing internally what a binary-to-BCD converter and digit decoders do in hardware.
+  Its inputs can be on any side (*Inputs on*), with the digits upright.
 - **Properties panel**: labels, gate input count (2-8), clock frequency, LED colour and built-in resistor,
   DIP width, lead spacing and offset, battery lead order, plus live pin values for the selection.
 - **Simulation**: event-driven with gate delay, so latches and feedback loops behave like hardware.

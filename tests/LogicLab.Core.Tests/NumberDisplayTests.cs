@@ -70,6 +70,77 @@ public class NumberDisplayTests
         Assert.Equal(4, copy.DigitCount); // "-128"
     }
 
+    [Fact]
+    public void InputsAreOnTheLeftUnlessToldOtherwise()
+    {
+        var display = new NumberDisplay();
+        Assert.Equal(PinSide.Left, display.InputSide);
+        Assert.Equal((120.0, 110.0), (display.Width, display.Height));
+        Assert.Equal([(0.0, 30.0), (0, 50), (0, 70), (0, 90)], display.Inputs.Select(p => (p.LocalX, p.LocalY)));
+    }
+
+    [Theory]
+    [InlineData(PinSide.Left)]
+    [InlineData(PinSide.Top)]
+    [InlineData(PinSide.Right)]
+    [InlineData(PinSide.Bottom)]
+    public void InputsCanBeOnAnySide(PinSide side)
+    {
+        foreach (string numberBase in NumberDisplay.Bases)
+            for (int bits = 1; bits <= NumberDisplay.MaxBits; bits++)
+            {
+                var display = new NumberDisplay();
+                // In another order each time: the number of digits must not depend on it, nor where the pins are.
+                display.SetProperty("InputSide", side.ToString());
+                display.SetProperty("Bits", bits.ToString());
+                display.SetProperty("Base", numberBase);
+
+                Assert.Equal(bits, display.Inputs.Count);
+                var body = new Rect2(0, 0, display.Width, display.Height);
+                foreach (var pin in display.Inputs)
+                {
+                    Assert.Equal(side, pin.Side);
+                    Assert.True(pin.LocalX % 10 == 0 && pin.LocalY % 10 == 0, "off the grid");
+                    double edge = side switch { PinSide.Left => pin.LocalX, PinSide.Top => pin.LocalY, PinSide.Right => body.Right - pin.LocalX, _ => body.Bottom - pin.LocalY };
+                    Assert.Equal(0, edge);
+                    Assert.True(body.Contains(new Point2(pin.LocalX, pin.LocalY)));
+                }
+                // Bit 0 at the top, or on the right like the last digit of a number.
+                if (side is PinSide.Left or PinSide.Right) Assert.Equal(display.Inputs.OrderBy(p => p.LocalY), display.Inputs);
+                else Assert.Equal(display.Inputs.OrderByDescending(p => p.LocalX), display.Inputs);
+                Assert.Equal(20 * (bits - 1), Math.Abs(display.Inputs[0].LocalX - display.Inputs[^1].LocalX) + Math.Abs(display.Inputs[0].LocalY - display.Inputs[^1].LocalY));
+
+                double digits = display.DigitCount * (display.DigitWidth + NumberDisplay.DigitGap) - NumberDisplay.DigitGap;
+                var (from, panel) = (display.DigitOrigin, display.Panel);
+                Assert.True(from.X >= panel.X + 10 && from.X + digits <= panel.Right - 10 && from.Y >= panel.Y + 10 && from.Y + display.DigitHeight <= panel.Bottom - 10, "digits outside the panel");
+            }
+    }
+
+    [Fact]
+    public void MovingTheInputsKeepsTheWiresAndSurvivesSaveLoad()
+    {
+        var bench = new Bench();
+        var display = bench.Add(new NumberDisplay());
+        var switches = bench.Switches(4);
+        for (int i = 0; i < 4; i++) bench.Wire(switches[i].Outputs[0], display.Inputs[i]);
+        bench.SetBits(switches, 13);
+        foreach (string side in new[] { "Top", "Right", "Bottom", "Left", "Bottom", "nowhere" })
+        {
+            bench.Circuit.SetProperty(display, "InputSide", side);
+            bench.Settle();
+            Assert.Equal("13", display.Text);
+            for (int i = 0; i < 4; i++) Assert.Same(switches[i], display.Inputs[i].Wires.Single().From.Owner);
+        }
+
+        var loaded = CircuitSerializer.Load(CircuitSerializer.FromJson(CircuitSerializer.ToJson(CircuitSerializer.ToDocument(bench.Circuit)))).Circuit;
+        var copy = loaded.Components.OfType<NumberDisplay>().Single();
+        Assert.Equal((PinSide.Bottom, display.Width, display.Height), (copy.InputSide, copy.Width, copy.Height));
+        Assert.Equal(display.Inputs.Select(p => (p.LocalX, p.LocalY)), copy.Inputs.Select(p => (p.LocalX, p.LocalY)));
+
+        copy.Rotation = 1; // turned clockwise, the bottom is on the left
+        Assert.All(copy.Inputs, p => Assert.Equal(PinSide.Left, p.WorldSide));
+    }
+
     /// <summary>
     /// A file saved when there was still a separate Hex Display: one shows the switches, one what a chip remembers, and
     /// there is one inside that chip.

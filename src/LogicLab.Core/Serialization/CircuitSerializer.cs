@@ -274,6 +274,7 @@ public static class CircuitSerializer
                 // In the order a display saves them, so a chip comes out the same as one saved since.
                 dto.Properties["Bits"] = "4";
                 dto.Properties["Base"] = NumberDisplay.Hexadecimal;
+                dto.Properties["InputSide"] = nameof(PinSide.Left);
                 any = true;
             }
             return any;

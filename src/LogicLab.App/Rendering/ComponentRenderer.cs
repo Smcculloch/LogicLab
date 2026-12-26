@@ -86,7 +86,7 @@ public static class ComponentRenderer
             if (c is ElectricalPart && c.Terminals.Any(t => t.WorldSide == PinSide.Top))
                 TextCache.Draw(ctx, c.Label, new Point(b.Right + 6, b.Center.Y), 11.5, Paint.TextBrush, TextAlign.Left, FontWeight.SemiBold);
             else
-                TextCache.Draw(ctx, c.Label, new Point(b.Center.X, b.Y - 16), 11.5, Paint.TextBrush, weight: FontWeight.SemiBold);
+                TextCache.Draw(ctx, c.Label, new Point(b.Center.X, LabelGoesBelow(c) ? b.Bottom + 14 : b.Y - 16), 11.5, Paint.TextBrush, weight: FontWeight.SemiBold);
         }
     }
 
@@ -108,6 +108,9 @@ public static class ComponentRenderer
             ctx.DrawEllipse(pin.Value ? Paint.HighBrush : Paint.PinLowFill, pin.Value ? Paint.PinHighPen : Paint.PinLowPen, p, 3.2, 3.2);
         }
     }
+
+    /// <summary>With its inputs along the top, a display's wires would run through a label there.</summary>
+    internal static bool LabelGoesBelow(Component c) => c is NumberDisplay { Inputs: [var first, ..] } && first.WorldSide == PinSide.Top;
 
     private static double StubLength(Component c, Pin pin) => c switch
     {
@@ -338,7 +341,8 @@ public static class ComponentRenderer
 
     private static void DrawNumberDisplay(DrawingContext ctx, NumberDisplay n, bool flip)
     {
-        DrawDisplayPanel(ctx, n);
+        var panel = n.Panel;
+        ctx.DrawRectangle(Paint.DisplayFill, Paint.ThinOutlinePen, new Rect(panel.X, panel.Y, panel.Width, panel.Height), 6, 6, Paint.ComponentShadow);
         var color = Paint.LedColor(n.Color);
         string badge = n.Base switch
         {
@@ -346,13 +350,13 @@ public static class ComponentRenderer
             NumberDisplay.Binary => "BIN",
             _ => n.Signed ? "DEC ±" : "DEC",
         };
-        TextCache.Draw(ctx, badge, new Point(n.Width - 8, 11), 8, Paint.TextDimBrush, TextAlign.Right, FontWeight.SemiBold, flip: flip);
+        // Out of the way of the pin numbers.
+        double badgeY = n.InputSide == PinSide.Top ? panel.Bottom - 10 : 11;
+        TextCache.Draw(ctx, badge, new Point(panel.Right - 8, badgeY), 8, Paint.TextDimBrush, TextAlign.Right, FontWeight.SemiBold, flip: flip);
 
         string text = n.Text;
         double dw = n.DigitWidth, dh = n.DigitHeight;
-        double total = text.Length * (dw + NumberDisplay.DigitGap) - NumberDisplay.DigitGap;
-        double x = 10 + 18 + ((n.Width - 10 - 18 - 14) - total) / 2;
-        double y = (n.Height - dh) / 2 + 5;
+        var (x, y) = (n.DigitOrigin.X, n.DigitOrigin.Y);
         // Rotated upside down, draw the digits in reverse so the number still reads left to right.
         for (int i = 0; i < text.Length; i++)
         {
@@ -368,8 +372,14 @@ public static class ComponentRenderer
                 DrawDigit(ctx, box, GlyphPattern(c), color);
             }
         }
+        var inward = n.InputSide.Outward();
         for (int i = 0; i < n.Inputs.Count; i++)
-            TextCache.Draw(ctx, i.ToString(), new Point(16, n.Inputs[i].LocalY), 7, Paint.TextDimBrush, mono: true, flip: flip);
+        {
+            // Text is placed by its left edge, or its right one, so a number has the same distance to its pin on both sides.
+            var at = new Point(n.Inputs[i].LocalX - 16 * inward.X, n.Inputs[i].LocalY - 17 * inward.Y);
+            var align = n.InputSide switch { PinSide.Left => TextAlign.Left, PinSide.Right => TextAlign.Right, _ => TextAlign.Center };
+            TextCache.Draw(ctx, i.ToString(), at, 7, Paint.TextDimBrush, align, mono: true, flip: flip);
+        }
     }
 
     /// <summary>Seven-segment pattern for a hex digit, a minus sign or a blank.</summary>

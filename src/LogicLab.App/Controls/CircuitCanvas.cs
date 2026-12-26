@@ -237,9 +237,11 @@ public sealed class CircuitCanvas : Control
         {
             var bb = c.Bounds;
             l = Math.Min(l, bb.X);
-            t = Math.Min(t, bb.Y - (string.IsNullOrEmpty(c.Label) ? 0 : 26));
+            double label = string.IsNullOrEmpty(c.Label) ? 0 : 26;
+            bool below = ComponentRenderer.LabelGoesBelow(c);
+            t = Math.Min(t, bb.Y - (below ? 0 : label));
             r = Math.Max(r, bb.Right);
-            b = Math.Max(b, bb.Bottom);
+            b = Math.Max(b, bb.Bottom + (below ? label : 0));
         }
         return new Rect2(l, t, r - l, b - t);
     }
