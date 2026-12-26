@@ -45,7 +45,8 @@ Don't "unify" them.
   (`BreadboardExamples.cs` holds the breadboard ones, `BenEaterExamples.cs` the clock module and latches,
   `EightBitExamples.cs` the modules of the 8-bit computer,
   `NeuronExamples.cs` the op-amp neural networks,
-  `ComputerExamples.cs` the 6502 computer; the class is `partial`).
+  `ComputerExamples.cs` the 6502 computer; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`),
+  `GateTutorials.cs` and `BreadboardTutorials.cs` hold the two beginners' courses.
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
   pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips), `RegisterChips` (the 74xx of the 8-bit computer);
@@ -237,6 +238,13 @@ behaviour test alongside the others. Breadboard builds with chips are easiest wi
 `ComputerExamples.cs`), which lays each jumper between free holes and keeps it off the others, and the blocks in `BenEaterExamples.cs` (buttons,
 switches, LEDs, 555s) and `EightBitExamples.cs` (number switches, rows of lights, registers, a bus). A strip has five
 holes, so chain a bus from chip to chip rather than starting every wire at one point.
+
+**Add or change a tutorial lesson.** A lesson is an entry in `GateLessons` or `BreadboardLessons` (its number is its
+position) and a builder that lays out its notes with `Page`: `Heading`, then `Step` (note left, circuit right) or
+`Columns` (below a board, with `Pointer`s above it), then `Answer`, which also names the next lesson. Notes are for someone
+who has never done this: plain words, one idea at a time, and nothing the simulator doesn't show. Every lesson has a test in
+`TutorialTests.cs` that does what the notes ask, checks each number they promise, and solves the exercise with the printed
+answer, hole for hole; change the two together. Another test checks that no note covers anything.
 
 **Add a shortcut or menu command.** The menu lives in `MainWindow.axaml` with handlers in `MainWindow.axaml.cs`, and keys are
 handled in `OnWindowKeyDown` (canvas keys in `CircuitCanvas.OnKeyDown`). Keep the help text in sync: the README

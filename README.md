@@ -5,6 +5,8 @@ multiplexers, flip-flops, registers, counters, RAM), wire them up, and watch sig
 Or build breadboard circuits from batteries, resistors, LEDs, transistors, 7400-series logic chips, a 555
 timer, a programmable HT46R47 microcontroller, or a whole 6502 computer, and watch the voltages.
 
+New to electronics or logic? Start with the two courses in File > Open Example > Tutorials.
+
 Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs on Windows, Linux and macOS.
 
 ## Features
@@ -78,6 +80,15 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   `%APPDATA%\LogicLab` on Windows, `~/.config/LogicLab` on Linux).
 - **Tabs**: open several projects at once; the tab strip appears as soon as a second one is open.
   Each tab keeps its own undo history and view; only the visible tab's clocks run.
+- **Tutorials** (File > Open Example > Tutorials): two courses of eleven lessons for a complete beginner. Each lesson
+  is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
+  answer is there in small print).
+  - *Logic Gates*: switches and lights, AND/OR/NOT, NAND/NOR/XOR, turning a sentence into gates, binary, adding,
+    choosing (multiplexers and decoders), remembering (latches), clocks and flip-flops, counters and registers,
+    and an adding machine
+  - *Breadboard*: how the holes are joined, lighting an LED, volts, amps and ohms, buttons and switches, a dimmer,
+    capacitors, the transistor, gates from transistors, gates on a chip, the 555 timer, and a counter you wire
+    yourself
 - **Examples** (File > Open Example), grouped by category:
   - *Basic Gates*: logic gates tour, NAND is universal, majority vote
   - *Combinational Circuits*: half adder, full adder, 2-bit adder, 4-bit ripple-carry adder, 1-bit comparator,

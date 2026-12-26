@@ -36,6 +36,9 @@ public static partial class ExampleCircuits
 
     public static IReadOnlyList<Example> All { get; } =
     [
+        .. Course(GateCourse, "Gates Tutorial", GateLessons),
+        .. Course(BreadboardCourse, "Breadboard Tutorial", BreadboardLessons),
+
         new("Logic Gates Tour", BasicGates, "Two switches drive every gate type side by side: flip them to see each truth table.", GatesTour),
         new("NAND Is Universal", BasicGates, "NOT, AND and OR built using nothing but NAND gates.", NandUniversal),
         new("Majority Vote", BasicGates, "The LED lights when at least two of three switches are on.", MajorityVote),
