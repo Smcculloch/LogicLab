@@ -16,7 +16,7 @@ public sealed class CircuitCanvas : Control
 {
     public const double Snap = 10;
     public const double GridSize = 20;
-    public const double MinZoom = 0.2;
+    public const double MinZoom = 0.1;
     public const double MaxZoom = 4;
 
     private enum Mode { None, Pan, Move, RubberBand, Wire, Place, ScrollBar, Bend }

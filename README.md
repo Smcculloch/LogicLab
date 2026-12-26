@@ -111,7 +111,10 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     a message
   - *Processor from Gates*: an 8-bit processor made of 579 gates in chips inside chips, down to the NANDs of each
     flip-flop, with a program counter, ALU, 256 bytes of data and 25 instructions. It runs three programs (Fibonacci
-    numbers, multiplying, prime numbers) from a ROM you can change; notes beside it explain how it works
+    numbers, multiplying, prime numbers) from a ROM you can change; notes beside it explain how it works. And a
+    6502 made of 2286 gates, with every instruction of the 65C02, interrupts and decimal mode, that does the same as
+    the breadboard's 6502 in every clock cycle: laid open with displays on its registers, counting Fibonacci numbers,
+    and as one chip in a small computer that looks for prime numbers, and another that throws dice
   - *Breadboard Electronics*: LED and resistor, kit exercise 1 (the HT46R47 kit's first circuit: a kit LED
     with 1 kΩ built in, a 100 kΩ resistor and a button that bypasses it) and a version with an ordinary LED,
     which needs 220 Ω in the button's path,

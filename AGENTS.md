@@ -8,8 +8,8 @@ users; this file covers how the code fits together and the rules that keep it wo
 
 ```sh
 dotnet build LogicLab.slnx
-dotnet test LogicLab.slnx                 # all tests (~15 s); CI runs this on Windows and Linux
-dotnet test tests/LogicLab.Core.Tests     # engine only, fast (~0.1 s)
+dotnet test LogicLab.slnx                 # all tests (a few minutes); CI runs this on Windows and Linux
+dotnet test tests/LogicLab.Core.Tests     # engine only; use --filter for one class
 dotnet run --project src/LogicLab.App [-- path/to/circuit.logic]
 ```
 
@@ -48,7 +48,8 @@ Don't "unify" them.
   `EightBitExamples.cs` the modules of the 8-bit computer,
   `NeuronExamples.cs` the op-amp neural networks,
   `ComputerExamples.cs` the 6502 computer,
-  `ProcessorExamples.cs` the 8-bit processor made of gates, with its little assembler; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`),
+  `ProcessorExamples.cs` the 8-bit processor made of gates, with its little assembler,
+  `Processor6502Examples.cs` the 6502 made of gates, with `Microcode6502.cs` and `Decoders6502.cs`; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`),
   `GateTutorials.cs` and `BreadboardTutorials.cs` hold the two beginners' courses.
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
@@ -273,6 +274,13 @@ holes, so chain a bus from chip to chip rather than starting every wire at one p
 
 **Change the 8-bit processor.** `ProcessorTests` runs it tick by tick beside a small model, on its own programs and on random
 bytes, and tests what its notes say (the number of gates, the changes to try). Change the model, the notes and the chips together.
+
+**Change the 6502 made of gates.** `Microcode6502` is the table of what each instruction does in each cycle: `Cycles` (the
+steps), `Operation` (the operation itself, on in the step with `Line.Do`) and `Free` (what does not matter, which keeps the decoders small).
+`Decoders6502.cs` is worked out from it: after changing the table, run `Microcode6502Tests` with `LOGICLAB_DECODERS` set to that file's full
+path, then build again. The chips are wired by name with `Net` (outputs and inputs of the same name are joined). `Processor6502Tests` runs it beside the
+`W65C02` model on random bytes, comparing the bus in every cycle, so a change to one needs the same in the other. Gates are slow in a
+debug build (a few hundred cycles a second): keep the runs short.
 
 **Add or change a tutorial lesson.** A lesson is an entry in `GateLessons` or `BreadboardLessons` (its number is its
 position) and a builder that lays out its notes with `Page`: `Heading`, then `Step` (note left, circuit right) or

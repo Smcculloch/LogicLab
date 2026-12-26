@@ -284,6 +284,7 @@ public static partial class ExampleCircuits
                 b.Light(1060, 190, "JUMP", b.Gate(GateKind.And, 900, 180, condition.Outputs[0], i.Outputs[7], second).Outputs[0], "Orange");
             });
             MemoryBit = bit;
+            (HalfAdder, FullAdder, FlipFlop, Choose) = (half, full, flipFlop, choose);
         }
 
         private readonly ChipBox box;
@@ -294,6 +295,10 @@ public static partial class ExampleCircuits
         public ChipDefinition Choose8 { get; }
         public ChipDefinition Control { get; }
         public ChipDefinition MemoryBit { get; }
+        public ChipDefinition HalfAdder { get; }
+        public ChipDefinition FullAdder { get; }
+        public ChipDefinition FlipFlop { get; }
+        public ChipDefinition Choose { get; }
 
         public Builder NewBuilder() => box.NewBuilder();
 

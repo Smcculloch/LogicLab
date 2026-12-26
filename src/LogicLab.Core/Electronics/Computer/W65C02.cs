@@ -350,6 +350,9 @@ public sealed class W65C02
     /// <summary>The mnemonic of an opcode as WDC writes it, e.g. "LDA", "BBR3"; reserved opcodes are "NOP".</summary>
     public static string Mnemonic(byte opcode) => Names[opcode];
 
+    /// <summary>How an opcode finds its data: "imm", "zp", "abx"... as in the table above.</summary>
+    internal static string AddressingOf(int opcode) => Modes[opcode].ToString().ToLowerInvariant();
+
     private IEnumerator<int>? Create(int k)
     {
         switch (k)
