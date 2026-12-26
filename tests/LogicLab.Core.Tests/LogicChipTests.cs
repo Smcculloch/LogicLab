@@ -386,6 +386,180 @@ public class LogicChipTests
     }
 
     [Fact]
+    public void JkFlipFlopHoldsSetsClearsAndFlipsOnTheFallingEdge()
+    {
+        var bench = new Bench();
+        var ff = bench.Chip(new Ic7476());
+        Assert.Equal((5, 13), (ff.Supply.Index + 1, ff.Ground.Index + 1)); // unlike most chips, not the corners
+        var clock = bench.Switch(ff.PinNumber(1));
+        var preset = bench.Switch(ff.PinNumber(2));
+        var clear = bench.Switch(ff.PinNumber(3));
+        var j = bench.Switch(ff.PinNumber(4));
+        var k = bench.Switch(ff.PinNumber(16));
+        bench.Set(clear, true);
+        bench.Set(preset, true);
+        bench.Pulse(preset);        // ends with PRE̅ low: set at once, without a clock
+        Assert.True(ff.Q1);
+        bench.Set(clear, false);    // both low: both outputs high
+        Assert.True(Bench.High(ff.PinNumber(15)) && Bench.High(ff.PinNumber(14)));
+        bench.Set(preset, true);
+        Assert.False(ff.Q1);        // CLR̅ alone
+        bench.Set(clear, true);
+
+        bool q = false;
+        foreach (var (jOn, kOn) in new[] { (false, false), (true, false), (false, false), (true, false), (false, true), (false, true), (true, true), (true, true), (true, true) })
+        {
+            bench.Set(j, jOn);
+            bench.Set(k, kOn);
+            bench.Set(clock, true);
+            Assert.Equal(q, ff.Q1); // the rising edge does nothing
+            bench.Set(clock, false);
+            q = (jOn, kOn) switch { (true, true) => !q, (true, false) => true, (false, true) => false, _ => q };
+            Assert.Equal(q, ff.Q1);
+            Assert.Equal(q, Bench.High(ff.PinNumber(15)));
+            Assert.Equal(q, Bench.Low(ff.PinNumber(14)));
+        }
+        Assert.Null(ff.Warning);
+    }
+
+    [Fact]
+    public void AdderAddsWithCarry()
+    {
+        var bench = new Bench();
+        var adder = bench.Chip(new Ic74283());
+        var a = Ic74283.A.Select(p => bench.Switch(adder.PinNumber(p))).ToArray();
+        var b = Ic74283.B.Select(p => bench.Switch(adder.PinNumber(p))).ToArray();
+        var carry = bench.Switch(adder.PinNumber(7));
+        for (int n = 0; n < 512; n++)
+        {
+            for (int i = 0; i < 9; i++)
+            {
+                var s = i < 4 ? a[i] : i < 8 ? b[i - 4] : carry;
+                s.IsOn = (n >> i & 1) != 0;
+                bench.B.Circuit.MarkDirty(s);
+            }
+            bench.B.Solve();
+            int sum = Ic74283.Sum.Append(9).Select((p, i) => Bench.High(adder.PinNumber(p)) ? 1 << i : 0).Sum();
+            Assert.Equal((n & 15) + (n >> 4 & 15) + (n >> 8), sum);
+        }
+        Assert.Null(adder.Warning);
+    }
+
+    [Fact]
+    public void BusRegisterLoadsWhenEnabledAndLetsGoOfItsOutputs()
+    {
+        var bench = new Bench();
+        var register = bench.Chip(new Ic74173());
+        var data = Ic74173.D.Select(p => bench.Switch(register.PinNumber(p))).ToArray();
+        var clock = bench.Switch(register.PinNumber(7));
+        var g1 = bench.Switch(register.PinNumber(9));
+        var g2 = bench.Switch(register.PinNumber(10));
+        var n = bench.Switch(register.PinNumber(2));
+        var clear = bench.Switch(register.PinNumber(15));
+        bench.Tie(register.PinNumber(1), high: false);
+        bench.Set(data[0], true);
+        bench.Set(data[2], true);
+        foreach (var gate in new[] { g1, g2 }) // either one high keeps the old value
+        {
+            bench.Set(gate, true);
+            bench.Pulse(clock);
+            Assert.Equal(0, register.Value);
+            bench.Set(gate, false);
+        }
+        bench.Pulse(clock);
+        Assert.Equal(5, register.Value);
+        Assert.Equal([true, false, true, false], Ic74173.Q.Select(p => Bench.High(register.PinNumber(p))));
+
+        bench.Set(n, true);
+        Assert.Contains(register.PinStates, p => p.Number == 3 && p.Function.EndsWith(": off"));
+        Assert.Equal(5, register.Value); // hidden, not lost
+        bench.Set(n, false);
+        Assert.True(Bench.High(register.PinNumber(3)));
+        bench.Set(clear, true);          // active high on this chip
+        Assert.Equal(0, register.Value);
+        Assert.Null(register.Warning);
+    }
+
+    [Fact]
+    public void OctalRegisterTakesEveryClockEdge()
+    {
+        var bench = new Bench();
+        var register = bench.Chip(new Ic74273());
+        var data = Ic74273.D.Select(p => bench.Switch(register.PinNumber(p))).ToArray();
+        var clock = bench.Switch(register.PinNumber(11));
+        var clear = bench.Switch(register.PinNumber(1)); // CLR̅: on = run
+        bench.Set(clear, true);
+        foreach (int value in new[] { 0x01, 0x80, 0xA6, 0xFF })
+        {
+            for (int i = 0; i < 8; i++) bench.Set(data[i], (value >> i & 1) != 0);
+            Assert.NotEqual(value, register.Value);
+            bench.Pulse(clock);
+            Assert.Equal(value, register.Value);
+            Assert.Equal(value, Ic74273.Q.Select((p, i) => Bench.High(register.PinNumber(p)) ? 1 << i : 0).Sum());
+        }
+        bench.Set(clear, false);
+        Assert.Equal(0, register.Value);
+        Assert.Null(register.Warning);
+    }
+
+    [Fact]
+    public void TransceiverCopiesEitherWayOrLetsGo()
+    {
+        var bench = new Bench();
+        var bus = bench.Chip(new Ic74245());
+        var direction = bench.Switch(bus.PinNumber(1));
+        var disable = bench.Switch(bus.PinNumber(19));
+        // A1 and B2 are driven through 10 kΩ, so the chip can win when it drives them; everything else floats low.
+        void Pull(int pin, bool high)
+        {
+            var resistor = bench.B.Resistor(10e3);
+            bench.B.Wire(bus.PinNumber(pin), resistor.Terminals[0]);
+            bench.B.Wire(resistor.Terminals[1], high ? bench.Battery.Positive : bench.Battery.Negative);
+        }
+        for (int i = 0; i < 8; i++)
+        {
+            Pull(Ic74245.A[i], i == 0);
+            Pull(Ic74245.B[i], i == 1);
+        }
+
+        bench.Set(direction, true); // A to B
+        Assert.Equal([true, false], new[] { 0, 1 }.Select(i => Bench.High(bus.PinNumber(Ic74245.B[i]))));
+        bench.Set(direction, false); // B to A
+        Assert.Equal([false, true], new[] { 0, 1 }.Select(i => Bench.High(bus.PinNumber(Ic74245.A[i]))));
+        bench.Set(disable, true);
+        Assert.True(Bench.High(bus.PinNumber(2)) && Bench.High(bus.PinNumber(17))); // back to their resistors
+        Assert.True(Bench.Low(bus.PinNumber(3)) && Bench.Low(bus.PinNumber(18)));
+        Assert.Null(bus.Warning);
+    }
+
+    [Fact]
+    public void RegistersKeepTheirValuesThroughSaveAndLoad()
+    {
+        var bench = new Bench();
+        var four = bench.Chip(new Ic74173());
+        var eight = bench.Chip(new Ic74273());
+        var jk = bench.Chip(new Ic7476());
+        foreach (int pin in new[] { 1, 2, 9, 10, 15, 11, 13 }) bench.Tie(four.PinNumber(pin), high: false);
+        foreach (int pin in new[] { 14, 12 }) bench.Tie(four.PinNumber(pin), high: true);     // 0101
+        for (int i = 0; i < 8; i++) bench.Tie(eight.PinNumber(Ic74273.D[i]), high: i is 1 or 7); // 1000 0010
+        bench.Tie(eight.PinNumber(1), high: true);
+        foreach (int pin in new[] { 2, 3, 4, 7, 8, 16 }) bench.Tie(jk.PinNumber(pin), high: true);
+        var clock = bench.Switch(four.PinNumber(7));
+        bench.B.Wire(four.PinNumber(7), eight.PinNumber(11));
+        bench.B.Wire(four.PinNumber(7), jk.PinNumber(1));
+        bench.B.Solve();
+        bench.Pulse(clock);
+        Assert.Equal((5, 0x82, true), (four.Value, eight.Value, jk.Q1));
+
+        var json = CircuitSerializer.ToJson(CircuitSerializer.ToDocument(bench.B.Circuit));
+        var loaded = CircuitSerializer.Load(CircuitSerializer.FromJson(json)).Circuit;
+        new Simulation.Simulator(loaded).Propagate();
+        Assert.Equal(5, loaded.Components.OfType<Ic74173>().Single().Value);
+        Assert.Equal(0x82, loaded.Components.OfType<Ic74273>().Single().Value);
+        Assert.True(loaded.Components.OfType<Ic7476>().Single().Q1); // J = K = 1: a false edge would have flipped it
+    }
+
+    [Fact]
     public void ChipsKeepTheirStateThroughSaveAndLoadWithoutAFakeClockEdge()
     {
         var bench = new Bench();

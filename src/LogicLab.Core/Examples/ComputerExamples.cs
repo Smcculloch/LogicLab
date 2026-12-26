@@ -25,22 +25,57 @@ public static partial class ExampleCircuits
         /// <summary>A free hole joined to <paramref name="terminal"/> (a part's leg or a hole), nearest it first.</summary>
         public Pin Free(Pin terminal)
         {
-            var hole = HoleAt(terminal);
-            var board = (Breadboard)hole.Owner;
-            var at = hole.WorldPosition;
-            foreach (var candidate in board.StripOf(hole).OrderBy(h => (h.WorldPosition - at).Length))
-            {
-                if (used.Contains(candidate) || Covered(candidate)) continue;
-                used.Add(candidate);
-                return candidate;
-            }
-            throw new InvalidOperationException($"No free hole left in the strip of {hole.Name}.");
+            var hole = FreeHoles(terminal)[0].Hole;
+            used.Add(hole);
+            return hole;
         }
 
-        /// <summary>Joins the pins one to the next with jumpers of one colour.</summary>
+        /// <summary>
+        /// Joins the pins one to the next with jumpers of one colour, in holes near the pins that keep each jumper from
+        /// lying along another: a bus should look like eight wires, not one.
+        /// </summary>
         public void Join(string color, params Pin[] pins)
         {
-            for (int i = 0; i + 1 < pins.Length; i++) b.Jumper(Free(pins[i]), Free(pins[i + 1]), color);
+            for (int i = 0; i + 1 < pins.Length; i++)
+            {
+                var ends = FreeHoles(pins[i + 1]);
+                var (from, to) = FreeHoles(pins[i]).SelectMany(f => ends.Select(t => (From: f, To: t)))
+                    .Where(p => p.From.Hole != p.To.Hole)
+                    .MinBy(p => p.From.Distance + p.To.Distance + 100 * Crowding(p.From.Hole.WorldPosition, p.To.Hole.WorldPosition));
+                used.Add(from.Hole);
+                used.Add(to.Hole);
+                b.Jumper(from.Hole, to.Hole, color);
+            }
+        }
+
+        private List<(Pin Hole, double Distance)> FreeHoles(Pin terminal)
+        {
+            var hole = HoleAt(terminal);
+            var at = hole.WorldPosition;
+            var free = ((Breadboard)hole.Owner).StripOf(hole)
+                .Where(h => !used.Contains(h) && !Covered(h))
+                .Select(h => (Hole: h, Distance: (h.WorldPosition - at).Length))
+                .OrderBy(h => h.Distance).ToList();
+            return free.Count > 0 ? free : throw new InvalidOperationException($"No free hole left in the strip of {hole.Name}.");
+        }
+
+        /// <summary>How many jumpers a new one would hide or be hidden by: those running within 5 units of it, on average.</summary>
+        private double Crowding(Point2 a, Point2 b2)
+        {
+            if (a.X > b2.X) (a, b2) = (b2, a);
+            static double HeightAt(Point2 p, Point2 q, double x) => p.Y + (q.Y - p.Y) * (x - p.X) / (q.X - p.X);
+            double crowding = 0;
+            foreach (var wire in b.Circuit.Wires)
+            {
+                if (wire.Bends.Count > 0) continue;
+                var (p, q) = (wire.From.WorldPosition, wire.To.WorldPosition);
+                if (p.X > q.X) (p, q) = (q, p);
+                double left = Math.Max(a.X, p.X), right = Math.Min(b2.X, q.X);
+                if (right - left < 15) continue;
+                double gap = (Math.Abs(HeightAt(a, b2, left) - HeightAt(p, q, left)) + Math.Abs(HeightAt(a, b2, right) - HeightAt(p, q, right))) / 2;
+                crowding += Math.Max(0, 1 - gap / 5);
+            }
+            return crowding;
         }
 
         /// <summary>Joins a pin to the nearest free hole of the + or − rail on its side of the board.</summary>

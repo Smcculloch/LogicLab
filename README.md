@@ -30,8 +30,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   the program editor, which checks your program as you type and includes example programs and a language
   reference. *Program chip* writes the program into the chip, and can be undone.
 - **Logic chips on the breadboard**: the 7400 (NAND), 7402 (NOR), 7404 (NOT), 7408 (AND), 7432 (OR) and
-  7486 (XOR) gate chips, the 7474 dual D flip-flop, the 74161 4-bit counter, the 74595 shift register and the
-  NE555 timer, each a real DIP with the datasheet pinout. They need power on their VCC and GND pins and work
+  7486 (XOR) gate chips, the 7474 dual D and 7476 dual JK flip-flops, the 74161 4-bit counter, the 74283 4-bit
+  adder, the 74173 and 74273 registers, the 74245 bus transceiver, the 74595 shift register and the NE555 timer, each a real DIP with the datasheet pinout. They need power on their VCC and GND pins and work
   from the voltages on their pins, so they share the breadboard with resistors, LEDs and transistors. Pick
   the *Logic family*: 74HC (CMOS, 2-6 V; an input left unconnected is flagged) or 74LS (TTL, as in Ben
   Eater's builds: 5 V, an open input reads high, and an output can only pull an LED up to about 2 V). The 555
@@ -89,7 +89,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     which needs 220 Ω in the button's path,
     transistor switch, capacitor fade-out, two-transistor
     flasher, HT46R47 light chaser (a select resistor on AN0 picks the pattern, as on a kit)
-  - *Breadboard Projects*, in folders (HT46R47 Kit, Logic Chips, Ben Eater's First Videos, Transistors vs Chip,
+  - *Breadboard Projects*, in folders (HT46R47 Kit, Logic Chips, Ben Eater's First Videos, Ben Eater's 8-Bit
+    Computer, Transistors vs Chip,
     6502 Computer, Neural Networks): kit exercise 1 laid out hole for hole as in the kit, on its 270-hole board, and the
     ordinary-LED version with a 220 Ω resistor in place of the B15-B19 jumper; and two games from the
     electronic games advent calendar, with the HT46R47 and its clock, reset and decoupling parts in the same
@@ -103,7 +104,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     (blinking), a *monostable* (one pulse per button press) and a *bistable* (set and reset buttons), the
     complete *clock module* they make with a 74HC04, 74HC08 and 74HC32 (automatic or stepped by hand, with a
     halt switch), an *SR latch* from two NOR gates, a *D latch* and a *D flip-flop* (the latch with an RC
-    edge detector on its clock button). And
+    edge detector on its clock button). The modules of *Ben Eater's 8-bit computer* so far: a *JK flip-flop*, a
+    *4-bit adder* made of gates, two 8-bit *registers on a bus*, the *ALU* (it adds and subtracts, and can feed the
+    result back to a register) and the *program counter*. And
     *Transistors vs Chip* for NOT, AND, OR, NAND and NOR: each gate built from transistors as in Ben Eater's
     early videos, beside the 74HC chip that does the same job, both driven by the same slide switches (click
     to flip; they stay put, so you can set both inputs at once), so their LEDs always agree. And the *6502

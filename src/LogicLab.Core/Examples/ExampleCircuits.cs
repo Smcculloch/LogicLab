@@ -29,6 +29,7 @@ public static partial class ExampleCircuits
     public const string KitFolder = "HT46R47 Kit";
     public const string ChipsFolder = "Logic Chips";
     public const string BenEaterFolder = "Ben Eater's First Videos";
+    public const string EightBitFolder = "Ben Eater's 8-Bit Computer";
     public const string GatesFolder = "Transistors vs Chip";
     public const string ComputerFolder = "6502 Computer";
     public const string NeuronFolder = "Neural Networks";
@@ -76,6 +77,11 @@ public static partial class ExampleCircuits
         new("Ben Eater: SR Latch", BreadboardProjects, "Two cross-coupled NOR gates (a 74HC02) remember one bit: Set turns Q on, Reset turns it off, and it stays put in between.", SrLatchOnBreadboard, BenEaterFolder),
         new("Ben Eater: D Latch", BreadboardProjects, "An SR latch with two AND gates and an inverter in front: while Enable is held, Q follows the D switch; let go and it keeps its value.", DLatchOnBreadboard, BenEaterFolder),
         new("Ben Eater: D Flip-Flop", BreadboardProjects, "The D latch with an RC edge detector on its clock button: Q takes D only at the moment the button goes down.", DFlipFlopOnBreadboard, BenEaterFolder),
+        new("Ben Eater: JK Flip-Flop", BreadboardProjects, "A 74HC76: J sets, K resets, both together flip it when the clock falls. Its second half makes it a 2-bit counter.", JkFlipFlopOnBreadboard, EightBitFolder),
+        new("Ben Eater: 4-Bit Adder", BreadboardProjects, "Adds two 4-bit numbers with twenty XOR, AND and OR gates, carrying from bit to bit as you would on paper.", AdderFromGates, EightBitFolder),
+        new("Ben Eater: Registers on a Bus", BreadboardProjects, "Two 8-bit registers and a row of switches share eight wires: put a number on the bus, load it, and move it across.", RegistersOnABus, EightBitFolder),
+        new("Ben Eater: ALU", BreadboardProjects, "Two registers and an adder that also subtracts, all on one bus. Feed the sum back into A to add over and over.", AluOnBreadboard, EightBitFolder),
+        new("Ben Eater: Program Counter", BreadboardProjects, "A 74HC161 counts with the 555 clock, puts its count on the bus, and jumps to an address set on the switches.", ProgramCounterOnBreadboard, EightBitFolder),
         new("Transistors vs Chip: NOT", BreadboardProjects, "Ben Eater style: a NOT gate (inverter) from one transistor, beside a 74HC04. One switch drives both; their LEDs agree.", TransistorsVersusChipNot, GatesFolder),
         new("Transistors vs Chip: AND", BreadboardProjects, "Ben Eater style: an AND gate from two transistors in series (the LED in their path), beside a 74HC08. Switches drive both; their LEDs agree.", TransistorsVersusChipAnd, GatesFolder),
         new("Transistors vs Chip: OR", BreadboardProjects, "Ben Eater style: an OR gate from two transistors side by side (the LED in their path), beside a 74HC32. Switches drive both; their LEDs agree.", TransistorsVersusChipOr, GatesFolder),

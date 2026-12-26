@@ -43,11 +43,12 @@ Don't "unify" them.
 - `Editing/UndoHistory.cs`: snapshot-based undo/redo of serialized strings.
 - `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
   (`BreadboardExamples.cs` holds the breadboard ones, `BenEaterExamples.cs` the clock module and latches,
+  `EightBitExamples.cs` the modules of the 8-bit computer,
   `NeuronExamples.cs` the op-amp neural networks,
   `ComputerExamples.cs` the 6502 computer; the class is `partial`).
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
-  pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips);
+  pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips), `RegisterChips` (the 74xx of the 8-bit computer);
   `Timer555`; `OpAmp` (`Lm324`); `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA"). The 6502 computer's
   chips are `LogicIc`s too: `ComputerChips` (`W65C02Chip`, `W65C22Chip`), `MemoryChips` (`Eeprom28C256`,
   `Sram62256`) and `LcdModule` (`Lcd1602`, a 16-pin header rather than a DIP).
@@ -233,8 +234,9 @@ its `Bench` (a 5 V battery, switches with pull-downs) and, for anything clocked,
 optionally a folder: a submenu of its category, where the menu shows `ShortName`, the name after its "Prefix: ").
 Every breadboard project sits in a folder. `ExampleTests.AllExamplesSettleWithUniqueNames` checks it settles. Add a
 behaviour test alongside the others. Breadboard builds with chips are easiest with the `Router` (in
-`ComputerExamples.cs`), which lays each jumper between free holes, and the blocks in `BenEaterExamples.cs` (buttons,
-switches, LEDs, 555s).
+`ComputerExamples.cs`), which lays each jumper between free holes and keeps it off the others, and the blocks in `BenEaterExamples.cs` (buttons,
+switches, LEDs, 555s) and `EightBitExamples.cs` (number switches, rows of lights, registers, a bus). A strip has five
+holes, so chain a bus from chip to chip rather than starting every wire at one point.
 
 **Add a shortcut or menu command.** The menu lives in `MainWindow.axaml` with handlers in `MainWindow.axaml.cs`, and keys are
 handled in `OnWindowKeyDown` (canvas keys in `CircuitCanvas.OnKeyDown`). Keep the help text in sync: the README
