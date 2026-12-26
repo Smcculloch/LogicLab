@@ -16,7 +16,6 @@ public sealed class Circuit
     private readonly List<Component> components = [];
     private readonly List<Wire> wires = [];
     private readonly List<Component> dirtyOrder = [];
-    private readonly HashSet<Component> dirtySet = [];
     private bool electricalDirty;
     private CircuitStyle style;
 
@@ -76,8 +75,9 @@ public sealed class Circuit
         components.Remove(component);
         TopologyVersion++;
         electricalDirty = true;
-        if (dirtySet.Remove(component))
+        if (component.IsDirty)
             dirtyOrder.Remove(component);
+        component.IsDirty = false;
     }
 
     public Component? Find(Guid id) => components.FirstOrDefault(c => c.Id == id);
@@ -261,8 +261,9 @@ public sealed class Circuit
             electricalDirty = true;
             if (component.Inputs.Count == 0 && component.Outputs.Count == 0) return; // nothing for the logic simulator
         }
-        if (dirtySet.Add(component))
-            dirtyOrder.Add(component);
+        if (component.IsDirty) return;
+        component.IsDirty = true;
+        dirtyOrder.Add(component);
     }
 
     public void MarkAllDirty()
@@ -287,7 +288,7 @@ public sealed class Circuit
         list.Clear();
         if (dirtyOrder.Count == 0) return;
         list.AddRange(dirtyOrder);
+        foreach (var c in dirtyOrder) c.IsDirty = false;
         dirtyOrder.Clear();
-        dirtySet.Clear();
     }
 }

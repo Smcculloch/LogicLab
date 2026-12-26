@@ -30,7 +30,6 @@ public sealed class Simulator(Circuit circuit)
 
     private ElectricalNetwork? electrical; // made when first asked for: the circuits inside chips never need one
     private List<Component> current = [], next = [];
-    private readonly HashSet<Component> queued = [];
     private readonly List<Component> unstableChips = [];
 
     /// <summary>Waves allowed per <see cref="Propagate"/> before the circuit is declared unstable.</summary>
@@ -72,7 +71,11 @@ public sealed class Simulator(Circuit circuit)
         {
             if (waves++ >= MaxWaves)
             {
-                foreach (var c in current) Circuit.MarkDirty(c);
+                foreach (var c in current)
+                {
+                    c.IsQueued = false;
+                    Circuit.MarkDirty(c);
+                }
                 IsUnstable = true;
                 return false;
             }
@@ -83,7 +86,7 @@ public sealed class Simulator(Circuit circuit)
             bool sequential = waves > MaxWaves / 2;
 
             next.Clear();
-            queued.Clear();
+            foreach (var c in current) c.IsQueued = false;
             if (!sequential)
             {
                 foreach (var c in current)
@@ -100,14 +103,18 @@ public sealed class Simulator(Circuit circuit)
                     c.Evaluate();
                 }
                 if (c is CustomChip { IsUnstable: true }) unstableChips.Add(c);
-                foreach (var output in c.Outputs)
+                foreach (var output in c.outputs)
                 {
                     if (output.Next == output.Value) continue;
                     output.Value = output.Next;
                     Generation++;
                     foreach (var wire in output.wires)
-                        if (queued.Add(wire.To.Owner))
-                            next.Add(wire.To.Owner);
+                    {
+                        var target = wire.To.Owner;
+                        if (target.IsQueued) continue;
+                        target.IsQueued = true;
+                        next.Add(target);
+                    }
                 }
             }
             (current, next) = (next, current);

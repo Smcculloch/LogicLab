@@ -87,10 +87,20 @@ public sealed class CustomChip : Chip
         for (int i = 0; i < drivers.Length; i++) Out(i, drivers[i]?.Value ?? false);
     }
 
+    /// <summary>
+    /// Back to how it was when new. A latch made of gates remembers in its wires, so those go low too; the circuit
+    /// around the chip then settles and passes its inputs in again.
+    /// </summary>
     public override void Reset()
     {
-        foreach (var part in inside.Components) part.Reset();
-        simulator.SettleLogic();
+        Array.Clear(inputPins.Levels);
+        foreach (var part in inside.Components)
+        {
+            part.Reset();
+            foreach (var pin in part.Outputs) pin.Value = pin.Next = false;
+        }
+        IsUnstable = !simulator.SettleLogic();
+        CopyOutputs();
     }
 
     // ---- State ------------------------------------------------------------------------------

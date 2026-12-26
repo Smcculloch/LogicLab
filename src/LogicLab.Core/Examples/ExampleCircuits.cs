@@ -60,6 +60,10 @@ public static partial class ExampleCircuits
         new("Accumulator", UsingChips, "A register and adder in a loop: each press adds the input to the total, like a tiny CPU.", Accumulator),
         new("ROM Message", UsingChips, "A counter steps through a ROM whose bytes light the segments of a display: it spells HELLO. Select the ROM to type your own.", RomMessage),
 
+        new("8-Bit Processor: Fibonacci", Processor, "A processor built from gates runs a program that adds the last two numbers to get the next. Double-click its chips to go all the way down.", ProcessorFibonacci),
+        new("8-Bit Processor: Multiply", Processor, "The same processor multiplies 12 by 13 the way you do on paper, but in binary: shift, and add.", ProcessorMultiply),
+        new("8-Bit Processor: Prime Numbers", Processor, "The same processor at a thousand ticks a second, looking for prime numbers by dividing.", ProcessorPrimes),
+
         new("LED and Resistor", Breadboard, "A battery lights two LEDs; the resistor sets how much current (and light) each gets.", LedAndResistor),
         new("Kit Exercise 1: First Circuit", Breadboard, "The HT46R47 kit's first circuit: an LED glows faintly through 100 kΩ, and a button bypasses the resistor (safe: kit LEDs have 1 kΩ built in).", KitFirstCircuit),
         new("Kit Exercise 1: Fixed", Breadboard, "Kit exercise 1 with an ordinary LED, which has no resistor inside: 220 Ω in the button's path keeps a press safe.", KitFirstCircuitFixed),

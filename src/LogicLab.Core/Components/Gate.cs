@@ -54,14 +54,17 @@ public sealed class Gate : Component
                 break;
             case GateKind.And:
             case GateKind.Nand:
-                result = Inputs.All(p => p.Value);
+                result = true;
+                foreach (var pin in inputs) result &= pin.Value;
                 break;
             case GateKind.Or:
             case GateKind.Nor:
-                result = Inputs.Any(p => p.Value);
+                result = false;
+                foreach (var pin in inputs) result |= pin.Value;
                 break;
             default: // XOR / XNOR: odd parity
-                result = Inputs.Count(p => p.Value) % 2 == 1;
+                result = false;
+                foreach (var pin in inputs) result ^= pin.Value;
                 break;
         }
         Out(0, result ^ IsInverted);

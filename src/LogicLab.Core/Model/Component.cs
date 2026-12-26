@@ -13,12 +13,15 @@ public abstract class Component
 {
     public static readonly PropertyDescriptor LabelProperty = new("Label", "Label", PropertyKind.Text);
 
-    private readonly List<Pin> inputs = [];
-    private readonly List<Pin> outputs = [];
+    internal readonly List<Pin> inputs = [];
+    internal readonly List<Pin> outputs = [];
     private readonly List<Pin> terminals = [];
     private int rotation;
 
     protected Component(string typeId) => TypeId = typeId;
+
+    /// <summary>Waiting to be evaluated: in the circuit's list of changes, or in the simulator's next wave.</summary>
+    internal bool IsDirty, IsQueued;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public string TypeId { get; }

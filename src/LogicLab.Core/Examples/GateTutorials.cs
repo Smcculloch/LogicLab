@@ -539,7 +539,7 @@ public static partial class ExampleCircuits
         y = p.Step("2. Chips inside chips. Four full adders in a row add numbers up to 15, each handing its carry to the next. " +
                    "Double-click one, and then a half adder inside it.\n\n" +
                    "Counted all the way down there are dozens of parts here, yet at every level you see only a few. A real processor is made the same way: " +
-                   "gates in adders, adders in a calculating unit, and that beside a few registers.\n\n" +
+                   "gates in adders, adders in a calculating unit, and that beside a few registers. There is one in the examples, under Processor from Gates.\n\n" +
                    "To change a chip, change its inside and press Ctrl+S. Every copy in your open circuits changes with it.", 480);
         var left = b.At(new DipSwitch { Value = 9 }, x, y, "First number");
         var right = b.At(new DipSwitch { Value = 5 }, x, y + 180, "Second number");

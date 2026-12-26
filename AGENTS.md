@@ -47,7 +47,8 @@ Don't "unify" them.
   (`BreadboardExamples.cs` holds the breadboard ones, `BenEaterExamples.cs` the clock module and latches,
   `EightBitExamples.cs` the modules of the 8-bit computer,
   `NeuronExamples.cs` the op-amp neural networks,
-  `ComputerExamples.cs` the 6502 computer; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`),
+  `ComputerExamples.cs` the 6502 computer,
+  `ProcessorExamples.cs` the 8-bit processor made of gates, with its little assembler; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`),
   `GateTutorials.cs` and `BreadboardTutorials.cs` hold the two beginners' courses.
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
@@ -113,6 +114,8 @@ inputs in, settles the inside completely and copies the outputs out, so from out
 - `Circuit.Chip` is set when the circuit is the inside of a chip (the file's `chip` header). Saving such a tab puts it in the library and
   updates every open project that uses it, as an undoable edit.
 - State is a flat dictionary with a prefix per part ("3.q", "3.0.clk"), kept only if the chip's `Fingerprint` still matches.
+- `Reset()` puts a chip back to how it was when new, so latches made of gates inside it clear too. Which way such a latch falls at
+  power-on depends on the order of its gates; the processor's flip-flop is ordered to give 0 (`ProcessorTests`).
 - An unstable inside makes the simulator report `IsUnstable`. Clocks inside a chip are pins, so only top-level clocks tick.
 - Look up a component's name and category with `ComponentRegistry.Describe(component)`, which knows user-made chips; `Find(typeId)` does not.
 
@@ -264,6 +267,9 @@ behaviour test alongside the others. Breadboard builds with chips are easiest wi
 `ComputerExamples.cs`), which lays each jumper between free holes and keeps it off the others, and the blocks in `BenEaterExamples.cs` (buttons,
 switches, LEDs, 555s) and `EightBitExamples.cs` (number switches, rows of lights, registers, a bus). A strip has five
 holes, so chain a bus from chip to chip rather than starting every wire at one point.
+
+**Change the 8-bit processor.** `ProcessorTests` runs it tick by tick beside a small model, on its own programs and on random
+bytes, and tests what its notes say (the number of gates, the changes to try). Change the model, the notes and the chips together.
 
 **Add or change a tutorial lesson.** A lesson is an entry in `GateLessons` or `BreadboardLessons` (its number is its
 position) and a builder that lays out its notes with `Page`: `Heading`, then `Step` (note left, circuit right) or
