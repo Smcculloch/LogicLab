@@ -209,4 +209,21 @@ public class ExampleTests
         for (int i = 0; i < 5; i++) sim.StepClock();
         Assert.Equal(5, circuit.Components.OfType<Counter4>().Single().Value);
     }
+
+    [Fact]
+    public void TheRomSpellsHello()
+    {
+        var circuit = ExampleCircuits.All.Single(e => e.Name == "ROM Message").Build();
+        var sim = new Simulator(circuit);
+        sim.Settle();
+        var display = circuit.Components.OfType<SevenSegmentDisplay>().Single();
+        var letters = new Dictionary<int, char> { [0x76] = 'H', [0x79] = 'E', [0x38] = 'L', [0x3F] = 'O', [0] = ' ' };
+        string text = "";
+        for (int i = 0; i < 16; i++)
+        {
+            text += letters[display.Segments];
+            sim.StepClock();
+        }
+        Assert.Equal("HELLO   HELLO   ", text);
+    }
 }

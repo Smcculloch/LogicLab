@@ -20,14 +20,34 @@ public sealed class CircuitDocument
 
     public ViewDto? View { get; set; }
 
+    /// <summary>The user-made chips in the circuit, and those inside them. Absent when there are none.</summary>
+    public List<ChipDto>? Chips { get; set; }
+
+    /// <summary>Set when this circuit is the inside of a user-made chip: its id, name and description only.</summary>
+    public ChipDto? Chip { get; set; }
+
     /// <summary>"breadboard" for a breadboard project; absent for a schematic, so older files read as schematics.</summary>
     public string? Style { get; set; }
+}
+
+/// <summary>A user-made chip: the circuit inside it, and what it is called.</summary>
+public sealed class ChipDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public List<ComponentDto>? Components { get; set; }
+    public List<WireDto>? Wires { get; set; }
 }
 
 public sealed class ComponentDto
 {
     public Guid Id { get; set; }
     public string Type { get; set; } = "";
+
+    /// <summary>For a user-made chip, which one: an id in <see cref="CircuitDocument.Chips"/>.</summary>
+    public Guid? Chip { get; set; }
+
     public double X { get; set; }
     public double Y { get; set; }
     public int Rotation { get; set; }
@@ -91,7 +111,10 @@ public static class CircuitSerializer
         {
             View = view,
             Style = circuit.Style == CircuitStyle.Breadboard ? BreadboardStyle : null,
+            Chip = subset is null && circuit.Chip is { } self ? new ChipDto { Id = self.Id, Name = self.Name, Description = self.Description } : null,
         };
+        var chips = circuit.Chips.WithInner(circuit.Components.OfType<CustomChip>().Where(included.Contains).Select(c => c.Definition.Id));
+        if (chips.Count > 0) doc.Chips = [.. chips.Select(c => c.Contents)];
 
         foreach (var c in circuit.Components.Where(included.Contains))
         {
@@ -99,6 +122,7 @@ public static class CircuitSerializer
             {
                 Id = c.Id,
                 Type = c.TypeId,
+                Chip = (c as CustomChip)?.Definition.Id,
                 X = c.X,
                 Y = c.Y,
                 Rotation = c.Rotation,
@@ -143,16 +167,13 @@ public static class CircuitSerializer
         var warnings = new List<string>();
         var added = new List<Component>();
         var map = new Dictionary<Guid, Component>();
+        if (target is null && doc.Chip is { } self) circuit.Chip = new ChipIdentity(self.Id, self.Name, self.Description ?? "");
+        var wires = circuit.TakeChips(doc, warnings);
 
         foreach (var dto in doc.Components)
         {
-            var info = ComponentRegistry.Find(dto.Type);
-            if (info is null)
-            {
-                warnings.Add($"Skipped unknown component type '{dto.Type}'.");
-                continue;
-            }
-            var c = info.Create();
+            var c = Create(dto, circuit, warnings);
+            if (c is null) continue;
             c.Id = freshIds || map.ContainsKey(dto.Id) || circuit.Find(dto.Id) is not null ? Guid.NewGuid() : dto.Id;
             // Take the circuit's shape first: a breadboard part has properties (lead spacing) a schematic one lacks.
             c.ApplyStyle(circuit.Style);
@@ -174,7 +195,7 @@ public static class CircuitSerializer
             added.Add(c);
         }
 
-        foreach (var w in doc.Wires)
+        foreach (var w in wires)
         {
             if (!map.TryGetValue(w.From, out var from) || !map.TryGetValue(w.To, out var to)) continue;
             if (w.FromPin < 0 || w.FromPin >= from.Outputs.Count || w.ToPin < 0 || w.ToPin >= to.Inputs.Count)
@@ -203,7 +224,25 @@ public static class CircuitSerializer
         return new LoadResult(circuit, doc.View, warnings, added);
     }
 
+    private static Component? Create(ComponentDto dto, Circuit circuit, List<string> warnings)
+    {
+        if (dto.Chip is { } chip)
+        {
+            string? problem = circuit.Chips.Find(chip) is null
+                ? "Skipped a chip whose contents are missing."
+                : circuit.ProblemWithChips(circuit.Chips.WithInner([chip]).Select(c => c.Id));
+            if (problem is null) return new CustomChip(circuit.Chips, chip);
+            warnings.Add(problem);
+            return null;
+        }
+        if (ComponentRegistry.Find(dto.Type) is { } info) return info.Create();
+        warnings.Add($"Skipped unknown component type '{dto.Type}'.");
+        return null;
+    }
+
     public static string ToJson(CircuitDocument doc) => JsonSerializer.Serialize(doc, Options);
+
+    internal static string ToJson(ChipDto chip) => JsonSerializer.Serialize(chip, Options);
 
     public static CircuitDocument FromJson(string json)
     {

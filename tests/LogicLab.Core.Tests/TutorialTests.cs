@@ -149,13 +149,13 @@ public class TutorialTests
     // ---- All lessons ----------------------------------------------------------------------------
 
     [Fact]
-    public void BothCoursesComeFirstWithElevenNumberedLessons()
+    public void BothCoursesComeFirstWithNumberedLessons()
     {
         var lessons = ExampleCircuits.All.TakeWhile(e => e.Category == ExampleCircuits.Tutorials).ToList();
-        Assert.Equal(22, lessons.Count);
-        Assert.Equal(22, ExampleCircuits.All.Count(e => e.Category == ExampleCircuits.Tutorials));
+        Assert.Equal(23, lessons.Count);
+        Assert.Equal(23, ExampleCircuits.All.Count(e => e.Category == ExampleCircuits.Tutorials));
         foreach (var course in lessons.GroupBy(e => e.Folder))
-            Assert.Equal(Enumerable.Range(1, 11), course.Select(e => int.Parse(e.ShortName.Split('.')[0])));
+            Assert.Equal(Enumerable.Range(1, course.Key == ExampleCircuits.GateCourse ? 12 : 11), course.Select(e => int.Parse(e.ShortName.Split('.')[0])));
         Assert.Equal([ExampleCircuits.GateCourse, ExampleCircuits.BreadboardCourse], lessons.Select(e => e.Folder).Distinct());
     }
 
@@ -475,6 +475,45 @@ public class TutorialTests
         s.Dial(9);
         s.Press("Add");
         Assert.Equal(1, s.Shows("Total"));      // 17 is more than four bits can hold
+    }
+
+    [Fact]
+    public void Gates12OwnChips()
+    {
+        var s = new Student("Gates Tutorial: 12");
+        s.Check("S", on => on[0] != on[1], "A", "B");
+        s.Check("C", on => on[0] && on[1], "A", "B");
+        Assert.Equal(2, s.Circuit.Components.OfType<CustomChip>().First().Definition.ToCircuit(s.Circuit.Chips).Components.OfType<Gate>().Count());
+
+        // The exercise: not a full adder until the three wires are in.
+        s.Switch(("P", true), ("Q", false), ("Carry in", false));
+        Assert.False(s.Lit("Sum"));
+        CustomChip first = s.Part<CustomChip>("First"), second = s.Part<CustomChip>("Second");
+        s.Wire(first.Outputs[0], second.Inputs[0]);
+        s.Wire(s.Part<ToggleSwitch>("Carry in").Outputs[0], second.Inputs[1]);
+        s.Wire(second.Outputs[0], s.Part<Led>("Sum").Inputs[0]);
+        s.Check("Sum", on => on.Count(x => x) % 2 == 1, "P", "Q", "Carry in");
+        s.Check("Carry out", on => on.Count(x => x) >= 2, "P", "Q", "Carry in");
+
+        // Four full adders in a row.
+        Assert.Equal(14, s.Shows("Answer"));
+        var numbers = s.Circuit.Components.OfType<DipSwitch>().ToList();
+        for (int i = 0; i < 256; i++)
+        {
+            numbers[0].Value = i & 15;
+            numbers[1].Value = i >> 4;
+            foreach (var n in numbers) s.Circuit.MarkDirty(n);
+            Assert.True(s.Sim.Propagate());
+            Assert.Equal((i & 15) + (i >> 4), s.Shows("Answer"));
+        }
+    }
+
+    [Fact]
+    public void TheLessonsChipsAreTheSameEachTime()
+    {
+        var chips = Enumerable.Range(0, 2).Select(_ => new Student("Gates Tutorial: 12").Circuit.Chips).ToList();
+        Assert.Equal(2, chips[0].All.Count);
+        Assert.All(chips[0].All, c => Assert.True(chips[0].HasSame(c.Id, chips[1])));
     }
 
     // ---- Breadboard -----------------------------------------------------------------------------

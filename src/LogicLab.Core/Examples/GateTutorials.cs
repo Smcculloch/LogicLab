@@ -20,6 +20,7 @@ public static partial class ExampleCircuits
         new("Clocks and flip-flops", "Making everything happen at the same moment.", LessonFlipFlops),
         new("Counters and registers", "Chips that hold a whole number, and change it on the clock.", LessonCounters),
         new("An adding machine", "Put it all together: a machine that adds up a list of numbers.", LessonAddingMachine),
+        new("Your own chips", "Put a circuit in a chip of your own, and chips inside chips.", LessonOwnChips),
     ];
 
     /// <summary>Two switches into a gate with a light on its output.</summary>
@@ -458,6 +459,120 @@ public static partial class ExampleCircuits
             "watch it count in threes.\n\nA processor is this loop, plus a list of instructions saying what to do at each tick.",
         ]);
         p.Answer("S0 to D0, S1 to D1, S2 to D2, S3 to D3; Q0 to A0, Q1 to A1, Q2 to A2, Q3 to A3. The finished machine is the example \"Accumulator\", under Using Chips.");
+        return b.Circuit;
+    }
+
+    // ---- Lesson 12: chips made of circuits ------------------------------------------------------
+    //
+    // Their ids are fixed, and so are those of the parts inside, so that opening the lesson again gives the same chips.
+
+    private static ChipDefinition HalfAdderChip()
+    {
+        var b = new Builder();
+        var a = b.Switch(0, 0, "A");
+        var c = b.Switch(0, 100, "B");
+        var sum = b.Gate(GateKind.Xor, 160, 0);
+        var carry = b.Gate(GateKind.And, 160, 100);
+        foreach (var gate in new[] { sum, carry })
+        {
+            b.Wire(a.Outputs[0], gate.Inputs[0]);
+            b.Wire(c.Outputs[0], gate.Inputs[1]);
+        }
+        b.Wire(sum.Outputs[0], b.Led(340, 0, "S").Inputs[0]);
+        b.Wire(carry.Outputs[0], b.Led(340, 100, "C").Inputs[0]);
+        return b.Chip(1, "Half Adder", "Adds two bits: S is their sum, C the carry. An XOR gate and an AND gate.");
+    }
+
+    private static ChipDefinition FullAdderChip(ChipDefinition half)
+    {
+        var b = new Builder();
+        b.Circuit.UseChips([half]);
+        var first = b.At(new CustomChip(b.Circuit.Chips, half.Id), 180, 0);
+        var second = b.At(new CustomChip(b.Circuit.Chips, half.Id), 400, 60);
+        var or = b.Gate(GateKind.Or, 620, 160);
+        b.Wire(b.Switch(0, 0, "A").Outputs[0], first.Inputs[0]);
+        b.Wire(b.Switch(0, 80, "B").Outputs[0], first.Inputs[1]);
+        b.Wire(b.Switch(0, 180, "CIN").Outputs[0], second.Inputs[1]);
+        b.Wire(first.Outputs[0], second.Inputs[0]);
+        b.Wire(first.Outputs[1], or.Inputs[1]);
+        b.Wire(second.Outputs[1], or.Inputs[0]);
+        b.Wire(second.Outputs[0], b.Led(780, 80, "S").Inputs[0]);
+        b.Wire(or.Outputs[0], b.Led(780, 160, "COUT").Inputs[0]);
+        return b.Chip(2, "Full Adder", "Adds two bits and a carry. Two half adders and an OR gate.");
+    }
+
+    private static Circuit LessonOwnChips()
+    {
+        var b = new Builder();
+        var p = new Page(b, GateLessons, 12);
+        ChipDefinition half = HalfAdderChip(), full = FullAdderChip(half);
+        b.Circuit.UseChips([half, full]);
+        CustomChip Half(double x, double y, string label = "") => b.At(new CustomChip(b.Circuit.Chips, half.Id), x, y, label);
+
+        p.Heading("Nobody can keep a thousand gates in their head. The trick is to build something small, put it in a box, and from then on think only of the box.");
+        const double x = Page.CircuitX;
+
+        double y = p.Step("1. A chip with a circuit inside. This is the half adder of lesson 6: S is the sum of A and B, and C the carry. Try the switches.\n\n" +
+                          "Now double-click the chip. A tab opens with its inside: just two gates. The switches there are the chip's inputs and the lights its outputs, " +
+                          "named by their labels. Close the tab to come back.", 130);
+        var one = Half(x + 150, y);
+        b.Wire(b.Switch(x, y, "A").Outputs[0], one.Inputs[0]);
+        b.Wire(b.Switch(x, y + 80, "B").Outputs[0], one.Inputs[1]);
+        b.Wire(one.Outputs[0], b.Led(x + 340, y, "S").Inputs[0]);
+        b.Wire(one.Outputs[1], b.Led(x + 340, y + 80, "C").Inputs[0]);
+
+        y = p.Step("YOUR TURN. Two half adders and an OR make a full adder, which adds three bits. It needs three more wires:\n\n" +
+                   "The sum of the first goes on to be added to Carry in, by the second. The second's sum is the answer.\n\n" +
+                   "Does it work? Then put it in a chip. Drag a box around this whole circuit, from above the switch P to below the last light, and press Ctrl+M. Give it a name. " +
+                   "It is now in the Chips menu on the left, under My Chips, for this circuit and every other.", 240);
+        var first = Half(x + 150, y, "First");
+        var second = Half(x + 340, y + 60, "Second");
+        var or = b.Gate(GateKind.Or, x + 520, y + 160);
+        b.Wire(b.Switch(x, y, "P").Outputs[0], first.Inputs[0]);
+        b.Wire(b.Switch(x, y + 80, "Q").Outputs[0], first.Inputs[1]);
+        b.Switch(x, y + 180, "Carry in");
+        b.Wire(first.Outputs[1], or.Inputs[1]);
+        b.Wire(second.Outputs[1], or.Inputs[0]);
+        b.Led(x + 680, y + 60, "Sum", "Orange");
+        b.Wire(or.Outputs[0], b.Led(x + 680, y + 160, "Carry out", "Orange").Inputs[0]);
+
+        y = p.Step("2. Chips inside chips. Four full adders in a row add numbers up to 15, each handing its carry to the next. " +
+                   "Double-click one, and then a half adder inside it.\n\n" +
+                   "Counted all the way down there are dozens of parts here, yet at every level you see only a few. A real processor is made the same way: " +
+                   "gates in adders, adders in a calculating unit, and that beside a few registers.\n\n" +
+                   "To change a chip, change its inside and press Ctrl+S. Every copy in your open circuits changes with it.", 480);
+        var left = b.At(new DipSwitch { Value = 9 }, x, y, "First number");
+        var right = b.At(new DipSwitch { Value = 5 }, x, y + 180, "Second number");
+        var answer = Number(b, x + 440, y + 120, 5, "Answer");
+        CustomChip? before = null;
+        for (int i = 0; i < 4; i++)
+        {
+            var adder = b.At(new CustomChip(b.Circuit.Chips, full.Id), x + 200, y + 110 * i);
+            b.Wire(left.Outputs[i], adder.Inputs[0]);
+            b.Wire(right.Outputs[i], adder.Inputs[1]);
+            if (before is not null) b.Wire(before.Outputs[1], adder.Inputs[2]);
+            b.Wire(adder.Outputs[0], answer.Inputs[i]);
+            before = adder;
+        }
+        b.Wire(before!.Outputs[1], answer.Inputs[4]);
+
+        p.Answer("S of the first half adder to A of the second, Carry in to B of the second, and S of the second to Sum.");
+        return b.Circuit;
+    }
+
+    private static Circuit RomMessage()
+    {
+        var b = new Builder();
+        var clock = b.At(new ClockSource { Frequency = 2 }, 0, 140, "Clock");
+        var counter = b.At(new Counter4(), 140, 40);
+        b.Wire(b.At(new Constant(), 0, 60).Outputs[0], counter.Inputs[5]);
+        b.Wire(clock.Outputs[0], counter.Inputs[6]);
+        var rom = b.At(new Rom256x8 { Contents = "76 ; H\n79 ; E\n38 ; L\n38 ; L\n3F ; O" }, 360, 40, "Message");
+        b.Bus(counter, 0, rom, 0, 3);
+        b.Bus(rom, 0, b.At(new SevenSegmentDisplay(), 620, 60), 0, 8);
+        b.Note(0, -110, "The ROM holds one byte for each letter: its eight bits switch the eight segments of the display (bit 0 is a, bit 7 the dot).\n" +
+                        "The counter steps through addresses 0 to 7, of which the last three are empty.\n" +
+                        "Select the ROM to change its bytes. Try 3F 06 5B 4F 66 6D 7D 07.");
         return b.Circuit;
     }
 }

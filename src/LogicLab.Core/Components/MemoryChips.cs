@@ -1,4 +1,5 @@
 using System.Globalization;
+using LogicLab.Core.Model;
 
 namespace LogicLab.Core.Components;
 
@@ -175,4 +176,99 @@ public sealed class Ram16x4() : SequentialChip("RAM16X4", "RAM 16x4", Concat(Bus
         for (int i = 0; i < Math.Min(16, hex.Length); i++)
             memory[i] = Uri.IsHexDigit(hex[i]) ? Convert.ToInt32(hex[i].ToString(), 16) : 0;
     }
+}
+
+/// <summary>256 bytes with synchronous write and asynchronous read.</summary>
+public sealed class Ram256x8() : SequentialChip("RAM256X8", "RAM 256x8", Concat(Bus("A", 8), Bus("D", 8), ["WE", "CLK"]), Bus("Q", 8)), IByteMemory
+{
+    private readonly byte[] memory = new byte[256];
+
+    protected override double ExtraWidth => 60;
+
+    public int Address => InBits(0, 8);
+    public IReadOnlyList<byte> Memory => memory;
+
+    public override void Evaluate()
+    {
+        bool edge = RisingEdge();
+        if (edge && In(16)) memory[Address] = (byte)InBits(8, 8);
+        OutBits(0, 8, memory[Address]);
+    }
+
+    protected override void ResetState() => Array.Clear(memory);
+
+    protected override void SaveMemory(IDictionary<string, string> state)
+    {
+        // Mostly empty as a rule: leave out the zeros at the end.
+        string hex = Convert.ToHexString(memory, 0, Array.FindLastIndex(memory, b => b != 0) + 1);
+        if (hex.Length > 0) state["memory"] = hex;
+    }
+
+    protected override void LoadMemory(IReadOnlyDictionary<string, string> state)
+    {
+        Array.Clear(memory);
+        if (!state.TryGetValue("memory", out var hex)) return;
+        for (int i = 0; i < Math.Min(256, hex.Length / 2); i++)
+            if (byte.TryParse(hex.AsSpan(2 * i, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte b)) memory[i] = b;
+    }
+}
+
+/// <summary>
+/// 256 bytes typed in by the user. The contents are hexadecimal bytes in order; "20:" carries on from address 20, and
+/// everything after a semicolon is a comment.
+/// </summary>
+public sealed class Rom256x8() : Chip("ROM256X8", "ROM 256x8", Bus("A", 8), Bus("Q", 8)), IByteMemory
+{
+    private static readonly PropertyDescriptor ContentsProperty = new("Contents", "Contents (hexadecimal)", PropertyKind.MultilineText)
+    {
+        Hint = "Bytes in order, such as 3E 05 FF. \"20:\" carries on from address 20; a semicolon starts a comment.",
+    };
+
+    private readonly byte[] memory = new byte[256];
+    private string contents = "";
+
+    protected override double ExtraWidth => 60;
+
+    public int Address => InBits(0, 8);
+    public IReadOnlyList<byte> Memory => memory;
+
+    public string Contents
+    {
+        get => contents;
+        set
+        {
+            contents = value;
+            Array.Clear(memory);
+            int address = 0;
+            foreach (var line in value.Split('\n'))
+            {
+                foreach (var word in line.Split(';')[0].Split([' ', '\t', '\r', ','], StringSplitOptions.RemoveEmptyEntries))
+                {
+                    bool isAddress = word.EndsWith(':');
+                    if (!byte.TryParse(isAddress ? word[..^1] : word, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte number)) continue;
+                    if (isAddress) address = number;
+                    else if (address < 256) memory[address++] = number;
+                }
+            }
+        }
+    }
+
+    public override void Evaluate() => OutBits(0, 8, memory[Address]);
+
+    public override IEnumerable<PropertyDescriptor> GetProperties() => base.GetProperties().Append(ContentsProperty);
+
+    public override string GetProperty(string name) => name == ContentsProperty.Name ? Contents : base.GetProperty(name);
+
+    public override void SetProperty(string name, string value)
+    {
+        if (name == ContentsProperty.Name) Contents = value;
+        else base.SetProperty(name, value);
+    }
+}
+
+/// <summary>A chip that holds bytes and shows the one its address pins point at.</summary>
+public interface IByteMemory
+{
+    int Address { get; }
+    IReadOnlyList<byte> Memory { get; }
 }

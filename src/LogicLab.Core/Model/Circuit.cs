@@ -1,3 +1,6 @@
+using LogicLab.Core.Components;
+using LogicLab.Core.Serialization;
+
 namespace LogicLab.Core.Model;
 
 /// <summary>
@@ -16,6 +19,17 @@ public sealed class Circuit
     private readonly HashSet<Component> dirtySet = [];
     private bool electricalDirty;
     private CircuitStyle style;
+
+    public Circuit() { }
+
+    /// <summary>A circuit that can use the given chips.</summary>
+    internal Circuit(ChipSet chips) => Chips = chips;
+
+    /// <summary>The user-made chips this circuit can use. It carries them with it when it is saved.</summary>
+    public ChipSet Chips { get; private set; } = ChipSet.Empty;
+
+    /// <summary>Set when this circuit is the inside of a user-made chip.</summary>
+    public ChipIdentity? Chip { get; set; }
 
     public IReadOnlyList<Component> Components => components;
     public IReadOnlyList<Wire> Wires => wires;
@@ -166,6 +180,74 @@ public sealed class Circuit
         MarkDirty(component);
     }
 
+    // ---- User-made chips --------------------------------------------------------------------
+
+    /// <summary>
+    /// Brings in chips, with the chips inside them. Those already here in another version are replaced everywhere,
+    /// inside other chips too; wires stay on the pins of the same name. Returns why not, if it cannot be done.
+    /// </summary>
+    public string? UseChips(IReadOnlyCollection<ChipDefinition> latest)
+    {
+        if (ProblemWithChips(latest.Select(c => c.Id)) is { } self) return self;
+        var (merged, problem) = ChipSet.Merge(latest, Chips.All);
+        if (problem is not null) return problem;
+
+        var before = Chips;
+        Chips = merged;
+        foreach (var chip in components.OfType<CustomChip>().ToList())
+        {
+            var id = chip.Definition.Id;
+            if (before.HasSame(id, merged)) continue;
+
+            var into = chip.Inputs.SelectMany(p => p.Wires.Select(w => (p.Name, w.From))).ToList();
+            var from = chip.Outputs.SelectMany(p => p.Wires.Select(w => (p.Name, w.To))).ToList();
+            foreach (var wire in chip.Pins.SelectMany(p => p.Wires).ToList()) Disconnect(wire);
+            var state = new Dictionary<string, string>();
+            chip.SaveState(state);
+            // A wire from the chip to itself is in both lists, by pins that are about to go.
+            var loops = into.Where(w => w.From.Owner == chip).Select(w => (From: w.From.Name, To: w.Name)).ToList();
+
+            chip.Use(merged, merged.Find(id)!);
+            chip.LoadState(state);
+            Pin? Input(string name) => chip.Inputs.FirstOrDefault(p => p.Name == name);
+            Pin? Output(string name) => chip.Outputs.FirstOrDefault(p => p.Name == name);
+            foreach (var (name, source) in into)
+                if (source.Owner != chip && Input(name) is { } pin) Connect(source, pin);
+            foreach (var (name, target) in from)
+                if (target.Owner != chip && Output(name) is { } pin) Connect(pin, target);
+            foreach (var (source, target) in loops)
+                if (Output(source) is { } a && Input(target) is { } b) Connect(a, b);
+            TopologyVersion++;
+            MarkDirty(chip);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Why these chips cannot go in this circuit, or null if they can: the circuit may itself be the inside of one of them.
+    /// </summary>
+    public string? ProblemWithChips(IEnumerable<Guid> chips) =>
+        Chip is { } self && chips.Contains(self.Id) ? $"A chip cannot contain itself, and this circuit is the inside of \"{self.Name}\"." : null;
+
+    /// <summary>
+    /// Makes room for a document's chips before its components are added. A chip that is already here in another version
+    /// stays as it is here. Returns the document's wires, moved to match.
+    /// </summary>
+    internal IReadOnlyList<WireDto> TakeChips(CircuitDocument doc, List<string> warnings)
+    {
+        if (doc.Chips is not { Count: > 0 }) return doc.Wires;
+        var incoming = ChipSet.Of(doc.Chips);
+        var (merged, problem) = ChipSet.Merge(Chips.All, incoming.All);
+        if (problem is not null)
+        {
+            warnings.Add(problem);
+            return doc.Wires;
+        }
+        var conflicts = ChipSet.Conflicts(Chips, incoming);
+        Chips = merged;
+        return conflicts.Aggregate(doc.Wires, (wires, change) => ChipDefinition.Rewire(doc.Components, wires, change.From, change.To));
+    }
+
     // ---- Dirty tracking ---------------------------------------------------------------------
 
     /// <summary>
@@ -199,11 +281,13 @@ public sealed class Circuit
         return dirty;
     }
 
-    internal List<Component> TakeDirty()
+    /// <summary>Moves the components waiting to be evaluated into <paramref name="list"/>.</summary>
+    internal void TakeDirty(List<Component> list)
     {
-        var list = new List<Component>(dirtyOrder);
+        list.Clear();
+        if (dirtyOrder.Count == 0) return;
+        list.AddRange(dirtyOrder);
         dirtyOrder.Clear();
         dirtySet.Clear();
-        return list;
     }
 }

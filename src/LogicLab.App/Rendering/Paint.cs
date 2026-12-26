@@ -64,6 +64,7 @@ public static class Paint
         ComponentRegistry.CategoryArithmetic => Color.Parse("#4C8DFF"),
         ComponentRegistry.CategoryRouting => Color.Parse("#B07CFF"),
         ComponentRegistry.CategoryMemory => Color.Parse("#FF8A4C"),
+        ComponentRegistry.CategoryMyChips => Color.Parse("#3ED8C0"),
         ComponentRegistry.CategoryInputs => Color.Parse("#2EE58E"),
         ComponentRegistry.CategoryOutputs => Color.Parse("#FF5C7A"),
         ComponentRegistry.CategoryAnnotations => Color.Parse("#FFD166"),

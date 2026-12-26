@@ -58,6 +58,7 @@ public static partial class ExampleCircuits
         new("Counter", UsingChips, "A clock drives a 4-bit counter and hex display.", CounterDemo),
         new("ALU Playground", UsingChips, "Pick two numbers and an operation for the 4-bit ALU.", AluDemo),
         new("Accumulator", UsingChips, "A register and adder in a loop: each press adds the input to the total, like a tiny CPU.", Accumulator),
+        new("ROM Message", UsingChips, "A counter steps through a ROM whose bytes light the segments of a display: it spells HELLO. Select the ROM to type your own.", RomMessage),
 
         new("LED and Resistor", Breadboard, "A battery lights two LEDs; the resistor sets how much current (and light) each gets.", LedAndResistor),
         new("Kit Exercise 1: First Circuit", Breadboard, "The HT46R47 kit's first circuit: an LED glows faintly through 100 kΩ, and a button bypasses the resistor (safe: kit LEDs have 1 kΩ built in).", KitFirstCircuit),
@@ -116,6 +117,19 @@ public static partial class ExampleCircuits
         public Led Led(double x, double y, string label, string color = "Green") => At(new Led { Color = color }, x, y, label);
 
         public void Wire(Pin a, Pin b) => Circuit.Connect(a, b);
+
+        /// <summary>
+        /// The circuit so far as a chip. Its id and those of its parts are the same every time, so it is recognised as the
+        /// same chip when the example is opened again.
+        /// </summary>
+        public ChipDefinition Chip(int number, string name, string description)
+        {
+            int part = 0;
+            foreach (var c in Circuit.Components) c.Id = NumberedId(++part);
+            return ChipDefinition.FromCircuit(Circuit, new ChipIdentity(NumberedId(number), name, description));
+
+            static Guid NumberedId(int n) => new(n, 0x4C61, 0x4C6F, 0x67, 0x69, 0x63, 0x4C, 0x61, 0x62, 0, 0);
+        }
 
         public void Bus(Component from, int fromStart, Component to, int toStart, int count)
         {

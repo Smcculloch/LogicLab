@@ -26,7 +26,12 @@ public sealed class Simulator(Circuit circuit)
     public Circuit Circuit { get; } = circuit;
 
     /// <summary>The analogue side: voltages and currents of the breadboard parts.</summary>
-    public ElectricalNetwork Electrical { get; } = new(circuit);
+    public ElectricalNetwork Electrical => electrical ??= new(Circuit);
+
+    private ElectricalNetwork? electrical; // made when first asked for: the circuits inside chips never need one
+    private List<Component> current = [], next = [];
+    private readonly HashSet<Component> queued = [];
+    private readonly List<Component> unstableChips = [];
 
     /// <summary>Waves allowed per <see cref="Propagate"/> before the circuit is declared unstable.</summary>
     public int MaxWaves { get; set; } = 1000;
@@ -57,11 +62,10 @@ public sealed class Simulator(Circuit circuit)
         return settled;
     }
 
-    private bool PropagateLogic()
+    internal bool PropagateLogic()
     {
-        var current = Circuit.TakeDirty();
-        var next = new List<Component>();
-        var queued = new HashSet<Component>();
+        Circuit.TakeDirty(current);
+        unstableChips.Clear();
         int waves = 0;
 
         while (current.Count > 0)
@@ -95,6 +99,7 @@ public sealed class Simulator(Circuit circuit)
                     c.ReadInputs();
                     c.Evaluate();
                 }
+                if (c is CustomChip { IsUnstable: true }) unstableChips.Add(c);
                 foreach (var output in c.Outputs)
                 {
                     if (output.Next == output.Value) continue;
@@ -108,8 +113,15 @@ public sealed class Simulator(Circuit circuit)
             (current, next) = (next, current);
         }
 
+        // A chip whose inside oscillates makes the whole circuit unstable. It gets another try next time.
         IsUnstable = false;
-        return true;
+        foreach (var chip in unstableChips)
+        {
+            if (chip is not CustomChip { IsUnstable: true }) continue;
+            Circuit.MarkDirty(chip);
+            IsUnstable = true;
+        }
+        return !IsUnstable;
     }
 
     /// <summary>
@@ -184,6 +196,7 @@ public sealed class Simulator(Circuit circuit)
     /// </summary>
     public bool Settle()
     {
+        bool before = SequentialChip.SuppressEdges; // chips settle their insides while the circuit around them settles
         SequentialChip.SuppressEdges = true;
         try
         {
@@ -192,8 +205,24 @@ public sealed class Simulator(Circuit circuit)
         }
         finally
         {
-            SequentialChip.SuppressEdges = false;
+            SequentialChip.SuppressEdges = before;
             Generation++;
+        }
+    }
+
+    /// <summary><see cref="Settle"/> for the circuit inside a chip, which has no electrical side.</summary>
+    internal bool SettleLogic()
+    {
+        bool before = SequentialChip.SuppressEdges;
+        SequentialChip.SuppressEdges = true;
+        try
+        {
+            Circuit.MarkAllDirty();
+            return PropagateLogic();
+        }
+        finally
+        {
+            SequentialChip.SuppressEdges = before;
         }
     }
 

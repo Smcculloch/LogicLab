@@ -119,6 +119,12 @@ public sealed class CircuitCanvas : Control
     public event EventHandler? SelectionChanged;
     public event EventHandler? ViewChanged;
     public event EventHandler<Component>? ComponentActivated;
+
+    /// <summary>Raised with something to tell the user, for the status bar.</summary>
+    public event EventHandler<string>? Notice;
+
+    /// <summary>Extra commands for the context menu of a user-made chip.</summary>
+    internal Func<CustomChip, IEnumerable<(string Header, Action Action)>>? ChipCommands { get; set; }
     public event EventHandler? SignalsChanged;
 
     /// <summary>Raised when palette placement finishes, whether placed or cancelled.</summary>
@@ -1223,10 +1229,16 @@ public sealed class CircuitCanvas : Control
     public bool IsPlacing => mode == Mode.Place;
 
     /// <summary>Arms the canvas to place a new component; it follows the pointer until clicked.</summary>
-    public void BeginPlacement(string typeId, bool sticky = false)
+    public void BeginPlacement(ComponentInfo info, bool sticky = false)
     {
         CancelGesture();
-        ghost = ComponentRegistry.Create(typeId);
+        ghost = info.Create();
+        if (ghost is CustomChip chip && Circuit.ProblemWithChips(chip.Chips.WithInner([chip.Definition.Id]).Select(c => c.Id)) is { } problem)
+        {
+            ghost = null;
+            Notice?.Invoke(this, problem);
+            return;
+        }
         Circuit.Shape(ghost, Circuit.Style);
         placementSticky = sticky;
         ghostVisible = false;
@@ -1288,7 +1300,18 @@ public sealed class CircuitCanvas : Control
     {
         if (ghost is null) return;
         var placed = ghost;
-        workspace.Edit(() => Circuit.Add(placed));
+        string? problem = null;
+        workspace.Edit(() =>
+        {
+            if (placed is CustomChip chip) problem = Circuit.UseChips(chip.Chips.WithInner([chip.Definition.Id]));
+            if (problem is null) Circuit.Add(placed);
+        });
+        if (problem is not null)
+        {
+            CancelPlacement();
+            Notice?.Invoke(this, problem);
+            return;
+        }
         selection.Clear();
         selectedWire = null;
         selection.Add(placed);
@@ -1296,7 +1319,7 @@ public sealed class CircuitCanvas : Control
 
         if (keepPlacing)
         {
-            ghost = ComponentRegistry.Create(placed.TypeId);
+            ghost = ComponentRegistry.Describe(placed)!.Create();
             Circuit.Shape(ghost, Circuit.Style);
             ghost.X = placed.X;
             ghost.Y = placed.Y;
@@ -1424,7 +1447,9 @@ public sealed class CircuitCanvas : Control
 
         LoadResult? result = null;
         workspace.Edit(() => result = CircuitSerializer.Load(doc, Circuit, freshIds: true, offset: offset));
-        if (result is not null) Select(result.Added);
+        if (result is null) return;
+        Select(result.Added);
+        if (result.Warnings.Count > 0) Notice?.Invoke(this, string.Join(" ", result.Warnings.Distinct()));
     }
 
     public void Duplicate()
@@ -1448,6 +1473,11 @@ public sealed class CircuitCanvas : Control
             if (selection.Any(c => c is LightEmittingDiode { IsBurnt: true }))
             {
                 items.Add(Item("Replace Burnt LED", null, ReplaceBurntLeds));
+                items.Add(new Separator());
+            }
+            if (selection.Count == 1 && component is CustomChip chip && ChipCommands is not null)
+            {
+                foreach (var (header, action) in ChipCommands(chip)) items.Add(Item(header, null, action));
                 items.Add(new Separator());
             }
             items.Add(Item("Rotate Clockwise", "R", () => RotateSelection(1)));

@@ -14,6 +14,7 @@ public sealed class ComponentPreview : Control
     private static readonly RenderSettings PreviewSettings = new(ShowGateNames: false, ShowPinLabels: false);
 
     private Component? sample;
+    private ChipDefinition? chipShown;
     private ComponentInfo? info;
     private CircuitStyle style;
 
@@ -25,6 +26,17 @@ public sealed class ComponentPreview : Control
             info = value is null ? null : ComponentRegistry.Find(value);
             sample = info?.Create();
             if (sample is not null) Circuit.Shape(sample, style);
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Shows a user-made chip, without building the circuit inside it.</summary>
+    public ChipDefinition? Chip
+    {
+        get => chipShown;
+        set
+        {
+            chipShown = value;
             InvalidateVisual();
         }
     }
@@ -43,8 +55,13 @@ public sealed class ComponentPreview : Control
 
     public override void Render(DrawingContext ctx)
     {
-        if (sample is null) return;
         var size = Bounds.Size;
+        if (chipShown is not null)
+        {
+            DrawChipIcon(ctx, chipShown.Name, chipShown.InputNames.Count(), chipShown.OutputNames.Count(), size, ComponentRegistry.CategoryMyChips);
+            return;
+        }
+        if (sample is null) return;
         if (sample is Chip chip)
         {
             DrawChipIcon(ctx, chip.Title, chip.Inputs.Count, chip.Outputs.Count, size);
@@ -69,9 +86,9 @@ public sealed class ComponentPreview : Control
             ComponentRenderer.Draw(ctx, sample, PreviewSettings);
     }
 
-    private void DrawChipIcon(DrawingContext ctx, string title, int leftPins, int rightPins, Size size)
+    private void DrawChipIcon(DrawingContext ctx, string title, int leftPins, int rightPins, Size size, string? category = null)
     {
-        var color = Paint.CategoryColor(info?.Category);
+        var color = Paint.CategoryColor(category ?? info?.Category);
         double w = Math.Min(70, size.Width - 20), h = Math.Min(46, size.Height - 6);
         var body = new Rect((size.Width - w) / 2, (size.Height - h) / 2, w, h);
 

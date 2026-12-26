@@ -9,8 +9,10 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using LogicLab.App.Controls;
 using LogicLab.App.Rendering;
+using LogicLab.Core.Components;
 using LogicLab.Core.Electronics;
 using LogicLab.Core.Examples;
+using LogicLab.Core.Model;
 using LogicLab.Core.Serialization;
 using LogicLab.Core.Simulation;
 
@@ -46,7 +48,8 @@ public partial class MainWindow : Window
     /// <param name="openPath">File to open on startup (command line).</param>
     /// <param name="recentFiles">Recent-files store; defaults to the user's settings folder.</param>
     /// <param name="preferences">Remembered settings; default to the user's settings folder.</param>
-    public MainWindow(string? openPath, RecentFiles? recentFiles = null, Preferences? preferences = null)
+    /// <param name="chipLibrary">The user's own chips; default to a folder beside their settings.</param>
+    public MainWindow(string? openPath, RecentFiles? recentFiles = null, Preferences? preferences = null, ChipLibrary? chipLibrary = null)
     {
         InitializeComponent();
         Icon = CreateIcon();
@@ -55,16 +58,19 @@ public partial class MainWindow : Window
         this.recentFiles.Changed += (_, _) => BuildRecentMenu();
         this.preferences = preferences ?? new Preferences(Preferences.DefaultStorePath);
         BurnOutMenu.IsChecked = this.preferences.PartsBurnOut;
+        this.chipLibrary = chipLibrary ?? new ChipLibrary(ChipLibrary.DefaultFolder);
 
         Palette.Canvas = Canvas;
         Palette.Hint += (_, text) => HintText.Text = text;
         Properties.Attach(Canvas);
+        AttachChips();
 
         Canvas.SelectionChanged += (_, _) => UpdateCommands();
         Canvas.ViewChanged += (_, _) => ZoomText.Text = $"{Canvas.Zoom * 100:0}%";
         Canvas.ComponentActivated += (_, component) =>
         {
             if (component is ElectricalPart chip && ChipLanguage.For(chip) is not null) OpenProgramEditor(chip);
+            else if (component is CustomChip custom) EditChip(custom.Definition);
             else Properties.FocusFirstEditor();
         };
         Properties.EditProgramRequested += (_, chip) => OpenProgramEditor(chip);
@@ -230,6 +236,8 @@ public partial class MainWindow : Window
         Title = $"{Current.DisplayName}{(Current.IsDirty ? " •" : "")} — LogicLab";
         EmptyHint.IsVisible = Current.Circuit.Components.Count == 0;
         Palette.Style = Current.Circuit.Style;
+        Palette.ShowChipsOf(Current.Circuit);
+        MakeChipMenu.IsEnabled = Current.Circuit.Style == CircuitStyle.Schematic;
         CountText.Text = $"{Current.Circuit.Components.Count} parts · {Current.Circuit.Wires.Count} wires";
         UpdateCommands();
     }
@@ -415,6 +423,7 @@ public partial class MainWindow : Window
             (Key.N, true, false) => () => OnNew(null, e),
             (Key.N, true, true) => () => OnNewBreadboard(null, e),
             (Key.W, true, _) => () => OnCloseTab(null, e),
+            (Key.M, true, false) when MakeChipMenu.IsEnabled => () => OnMakeChip(null, e),
             _ => null,
         };
         if (global is not null)
@@ -500,12 +509,14 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Opens a circuit in a new tab, or switches to its tab if it is already open.</summary>
-    public void OpenFile(string path)
+    public void OpenFile(string path) => OpenFile(path, remember: !chipLibrary.IsInFolder(path));
+
+    private void OpenFile(string path, bool remember)
     {
         if (documents.FirstOrDefault(d => d.Workspace.FilePath is { } p && RecentFiles.SamePath(p, path)) is { } open)
         {
             Activate(open);
-            recentFiles.Add(path);
+            if (remember) recentFiles.Add(path);
             return;
         }
         try
@@ -513,7 +524,7 @@ public partial class MainWindow : Window
             var workspace = new Workspace();
             var result = workspace.Open(path);
             ShowInTab(workspace, result.View);
-            recentFiles.Add(path);
+            if (remember) recentFiles.Add(path);
             HintText.Text = $"Opened {Path.GetFileName(path)}";
             if (result.Warnings.Count > 0)
                 _ = Dialogs.Info(this, "Opened with warnings", string.Join(Environment.NewLine, result.Warnings.Distinct()));
@@ -533,7 +544,21 @@ public partial class MainWindow : Window
 
     private async Task<bool> SaveAsync(bool forceDialog)
     {
+        var chip = Current.Circuit.Chip;
         string? path = forceDialog ? null : Current.FilePath;
+        if (path is null && chip is not null && !forceDialog)
+        {
+            // The inside of a chip that came with a project: saving puts it in the library.
+            try
+            {
+                path = chipLibrary.PathOf(chip.Id) ?? chipLibrary.NewPath(chip.Name);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await Dialogs.Info(this, "Could not save", ex.Message);
+                return false;
+            }
+        }
         if (path is null)
         {
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -554,7 +579,14 @@ public partial class MainWindow : Window
         }
         try
         {
-            Current.Save(path, Canvas.GetView());
+            var saved = Current;
+            saved.Save(path, Canvas.GetView());
+            if (chipLibrary.IsInFolder(path))
+            {
+                if (chip is not null) await ChipSavedAsync(saved, chip);
+                else chipLibrary.Refresh();
+                return true;
+            }
             recentFiles.Add(path);
             HintText.Text = $"Saved {Path.GetFileName(path)}";
             return true;
@@ -732,6 +764,7 @@ public partial class MainWindow : Window
         right-click a jumper to change its colour. Drag a selected jumper to bend it, drag a bend to move it,
         double-click a bend to remove it. Hover a hole to see which holes its strip joins.
         Operate: click switches, DIP switches and buttons. Click either half of a potentiometer to turn it.
+        Your own chips: File > Make Chip turns a circuit, or the selected parts, into a chip. Double-click a chip to open its inside.
         Program: select an HT46R47 to see its program; double-click it to edit. Ctrl+S in the editor programs the chip.
         Select: click, Ctrl+click, or drag a box on empty space.
         Scroll: mouse wheel or two-finger swipe (Shift+wheel scrolls sideways), or right-drag, middle-drag, Space+drag.
@@ -743,7 +776,7 @@ public partial class MainWindow : Window
         Arrows  nudge selection (Shift: bigger steps)     F  fit to circuit
         F5  run / pause clock     F10  step one pulse     Ctrl+R  reset
         Ctrl+N / O / S  new, open, save     Ctrl+Shift+N  new breadboard project
-        Ctrl+W  close tab     Ctrl+Tab  next tab
+        Ctrl+W  close tab     Ctrl+Tab  next tab     Ctrl+M  make a chip of this circuit
         """);
 
     private void OnAbout(object? sender, RoutedEventArgs e) => _ = Dialogs.Info(this, "About LogicLab",

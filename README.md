@@ -15,7 +15,15 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   buttons, clock, DIP switches, LEDs, hex digit, number display, 7-segment display, text notes) and **Chips**
   (half/full adder, 4-bit adder, adder/subtractor, comparator, multiplier, ALU, multiplexers,
   demultiplexer, decoders, priority encoder, 7-segment decoder, SR/D latches, D/JK/T flip-flops,
-  register, counter, shift register, 16x4 RAM) and **Breadboard** (below). The search box filters them all.
+  register, counter, shift register, 16x4 and 256x8 RAM, 256x8 ROM) and **Breadboard** (below). The search box
+  filters them all.
+- **Your own chips**: build a circuit from gates and chips, then *File > Make Chip* (Ctrl+M) turns it, or just the parts
+  you selected, into a chip. Switches, buttons and clocks become its inputs, LEDs and displays its outputs, named by
+  their labels. It appears under *My Chips* in the Chips menu, for every circuit, and can go inside other chips.
+  Double-click a chip to open its inside in a tab; saving that tab changes the chip in every open circuit, with the
+  wires kept on the pins of the same name. A circuit file carries copies of the chips it uses, so it opens anywhere.
+  (My Chips are ordinary `.logic` files in a `chips` folder beside the recent files.)
+- **ROM and RAM**: type a ROM's bytes in hexadecimal in its properties. Both show the bytes around the current address.
 - **Breadboard electronics**: battery, +V rail and ground symbols, resistor (with colour bands; type
   values like `4.7k`), potentiometer, capacitor, LED, diode, NPN/PNP transistors (S8050/S8550), push
   button, slide switch and voltmeter. These are real analogue parts, solved like SPICE (modified nodal
@@ -83,12 +91,12 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **Burnt-out LEDs**: give an LED too much current and it overheats, glowing hotter and hotter, then pops in a puff of
   smoke and stops working, as a real one does. Fix the circuit, then click *Replace LED* in the panel (or right-click
   the LED). Brief spikes do no harm. Untick Simulation > Parts Can Burn Out to get a warning only.
-- **Tutorials** (File > Open Example > Tutorials): two courses of eleven lessons for a complete beginner. Each lesson
+- **Tutorials** (File > Open Example > Tutorials): two courses, 23 lessons in all, for a complete beginner. Each lesson
   is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
   answer is there in small print).
   - *Logic Gates*: switches and lights, AND/OR/NOT, NAND/NOR/XOR, turning a sentence into gates, binary, adding,
     choosing (multiplexers and decoders), remembering (latches), clocks and flip-flops, counters and registers,
-    and an adding machine
+    an adding machine, and chips of your own
   - *Breadboard*: how the holes are joined, lighting an LED, volts, amps and ohms, buttons and switches, a dimmer,
     capacitors, the transistor, gates from transistors, gates on a chip, the 555 timer, and a counter you wire
     yourself
@@ -97,7 +105,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   - *Combinational Circuits*: half adder, full adder, 2-bit adder, 4-bit ripple-carry adder, 1-bit comparator,
     2-to-1 multiplexer, 2-to-4 decoder
   - *Memory & Counting*: SR latch, 3-bit ripple counter
-  - *Using Chips*: 4-bit adder, counter, ALU playground, accumulator (a tiny CPU datapath)
+  - *Using Chips*: 4-bit adder, counter, ALU playground, accumulator (a tiny CPU datapath), a ROM that spells
+    a message
   - *Breadboard Electronics*: LED and resistor, kit exercise 1 (the HT46R47 kit's first circuit: a kit LED
     with 1 kΩ built in, a 100 kΩ resistor and a button that bypasses it) and a version with an ordinary LED,
     which needs 220 Ω in the button's path,
@@ -177,6 +186,7 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | Breadboard project | Ctrl+Shift+N. Drop parts onto a board (their legs plug into the holes); drag from hole to hole for a jumper; right-click a jumper (or select it) to change its colour; drag a selected jumper to bend it, drag a bend to move it, double-click a bend to remove it; hover a hole to see its strip |
 | Remove a wire | Drag its input end into empty space, or select it and press Del |
 | Operate | Click switches, DIP switches and buttons. Click the left or right half of a potentiometer to turn it |
+| Your own chips | Ctrl+M makes a chip of the circuit, or of the parts selected. Double-click a chip to open its inside, Ctrl+S there to change it. Right-click it in the Chips menu to edit or delete it |
 | Program a chip | Select the HT46R47 or the 28C256 EEPROM to see its program; double-click it to edit. In the editor, Ctrl+S programs the chip |
 | Select | Click, Ctrl+click, or drag a box on empty space |
 | Scroll | Mouse wheel or two-finger touchpad swipe (Shift+wheel scrolls sideways); drag the scroll bars or click their track; right-drag, middle-drag or Space+drag; arrow keys when nothing is selected |

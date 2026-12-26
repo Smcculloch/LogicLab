@@ -486,7 +486,7 @@ public static class ComponentRenderer
     {
         double w = chip.Width, h = chip.Height;
         var body = new Rect(ChipLeg, 0, w - 2 * ChipLeg, h);
-        var category = Paint.CategoryColor(ComponentRegistry.Find(chip.TypeId)?.Category);
+        var category = Paint.CategoryColor(ComponentRegistry.Describe(chip)?.Category ?? ComponentRegistry.CategoryMyChips);
 
         ctx.DrawRectangle(Paint.ChipFill, null, body, 6, 6, Paint.ComponentShadow);
         using (ctx.PushClip(new RoundedRect(body, 6)))
@@ -540,6 +540,24 @@ public static class ComponentRenderer
                 var readout = new Rect(cx - 24, cy - 11, 48, 22);
                 ctx.DrawRectangle(Paint.DisplayFill, Paint.ThinOutlinePen, readout, 4, 4);
                 TextCache.Draw(ctx, Alu4.OperationNames[alu.Operation], new Point(cx, cy), 10, Solid(category), weight: FontWeight.Bold, mono: true, flip: flip);
+                break;
+            }
+            case IByteMemory bytes:
+            {
+                // The bytes around the one the address pins point at.
+                const int rows = 7;
+                const double line = 17;
+                int address = bytes.Address, first = Math.Clamp(address - rows / 2, 0, bytes.Memory.Count - rows);
+                var readout = new Rect(cx - 31, cy - rows * line / 2 - 4, 62, rows * line + 8);
+                ctx.DrawRectangle(Paint.DisplayFill, Paint.ThinOutlinePen, readout, 4, 4);
+                for (int i = 0; i < rows; i++)
+                {
+                    bool current = first + i == address;
+                    double y = readout.Y + 4 + (i + 0.5) * line;
+                    if (current) ctx.DrawRectangle(Solid(Paint.WithAlpha(category, 0.35)), null, new Rect(readout.X + 3, y - line / 2 + 1, readout.Width - 6, line - 2), 3, 3);
+                    TextCache.Draw(ctx, (first + i).ToString("X2"), new Point(cx - 15, y), 9.5, Paint.TextDimBrush, mono: true, flip: flip);
+                    TextCache.Draw(ctx, bytes.Memory[first + i].ToString("X2"), new Point(cx + 13, y), 9.5, current ? Paint.AccentBrush : Paint.TextBrush, mono: true, flip: flip);
+                }
                 break;
             }
             case Ram16x4 ram:

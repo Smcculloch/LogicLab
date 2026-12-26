@@ -34,6 +34,8 @@ Don't "unify" them.
 
 - `Model/Component.cs`: base class for everything placeable. Pins, properties, state and rotation live here.
 - `Model/Circuit.cs`: components, wires and the dirty set. `Connect` / `Disconnect` / `SetProperty` / `Remove`.
+- `Model/ChipDefinition.cs`: `ChipDefinition` (the circuit inside a user-made chip) and `ChipSet` (the ones a project can use).
+  `Components/CustomChip.cs` is the component.
 - `Model/Pin.cs`, `Wire.cs`, `Geometry.cs` (`Point2`, `Rect2`, `PinSide`), `PropertyDescriptor.cs`.
 - `Simulation/Simulator.cs`: event-driven, unit-delay simulator; `IClockSource`.
 - `Components/`: `Gate`, `Inputs` (switch, button, clock, constant, DIP), `Outputs` (LED, hex/number/7-seg
@@ -74,6 +76,8 @@ Don't "unify" them.
   owned by `MainWindow.OpenProgramEditor`; it finds its chip again by `Id`, since undo replaces the circuit's objects.
   The chip keeps its source in a "Program" property; `ChipLanguage.cs` says how to compile it, its examples and its
   reference card (ChipBASIC for the HT46R47, 6502 assembly for the EEPROM).
+- `MainWindow.Chips.cs`, `MakeChipDialog.cs`, `ChipLibrary.cs`: the user's own chips. The library is a folder of `.logic` files
+  (`chips`, beside the recent files), each the inside of one chip.
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
 - `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `BurnRenderer.cs` draws overheated and burnt LEDs and their smoke (last, over everything). `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
 - `RecentFiles.cs`: MRU list in `%APPDATA%\LogicLab` / `~/.config/LogicLab`. Best effort: it never throws at the user.
@@ -95,6 +99,22 @@ oscillation. Past `MaxWaves` it sets `IsUnstable` (shown as "UNSTABLE" in the st
 - `SequentialChip.RisingEdge()` must be called **exactly once per `Evaluate()`**, because it updates the remembered clock level. It persists that level (`"clk"` in state) so reloading never fabricates an edge.
 - `Simulator.Settle()` is "power-on": all components re-evaluate with edge detection suppressed. `Reset()` clears memory and then settles. `Run(dt)` sub-steps so that every clock edge propagates before the next one. `StepClock()` gives one full pulse.
 - Time-dependent sources implement `IClockSource`.
+
+**User-made chips.** A `CustomChip` (type `CUSTOM`) holds its own inner `Circuit` and `Simulator`. `Evaluate()` copies its
+inputs in, settles the inside completely and copies the outputs out, so from outside it has one unit of gate delay.
+- What it is made of is a `ChipDefinition`, immutable: the serialized circuit, without state. Its switches, buttons, clocks
+  and DIP switches are its input pins and its LEDs and displays the outputs (only wired ones), ordered by Y then X, named by label.
+- `Circuit.Chips` is an immutable `ChipSet` with **one version of each chip** (by id), including the chips inside chips.
+  It is saved in the file's `chips` list (only those in use) and so travels with undo, copy/paste and files; a component says which
+  it is by `chip` (the id). Before adding a `CustomChip` to a circuit, call `Circuit.UseChips` with the chip and everything inside it
+  (`ChipSet.WithInner`). It returns the problem, if any: a chip inside itself, or more than `ChipSet.MaxParts` parts.
+- Wires are saved by pin index, but when a chip changes version they follow the pin's **name** (`Rewire`), inside other chips too.
+  Pasting into a project that has the chip in another version keeps the project's.
+- `Circuit.Chip` is set when the circuit is the inside of a chip (the file's `chip` header). Saving such a tab puts it in the library and
+  updates every open project that uses it, as an undoable edit.
+- State is a flat dictionary with a prefix per part ("3.q", "3.0.clk"), kept only if the chip's `Fingerprint` still matches.
+- An unstable inside makes the simulator report `IsUnstable`. Clocks inside a chip are pins, so only top-level clocks tick.
+- Look up a component's name and category with `ComponentRegistry.Describe(component)`, which knows user-made chips; `Find(typeId)` does not.
 
 **Breadboard electronics.** Breadboard parts derive from `ElectricalPart` and have **terminals** (`PinKind.Terminal`,
 `AddTerminal`) instead of inputs/outputs. Terminal wires (`Wire.IsElectrical`) have no direction: a terminal takes any
@@ -200,6 +220,7 @@ copy/paste, and will not save. If you add component data, make sure it round-tri
 **File format compatibility.** The `.logic` JSON identifies components by **`TypeId`** and wires by **pin index**.
 - Never rename an existing `TypeId` or reorder or remove existing pins. Old files would load wrong or drop wires. Add new pins at the end, or add a new type.
 - Unknown types and out-of-range pins load as warnings, not errors.
+- The pin order of a user-made chip follows from its definition, which every file carries: keep `ChipDefinition.FindPorts` stable.
 - `CircuitDocument.CurrentVersion` is 1. Bump it only for a change older builds cannot read, and keep loading v1.
 
 ## Common tasks
@@ -249,7 +270,7 @@ position) and a builder that lays out its notes with `Page`: `Heading`, then `St
 `Columns` (below a board, with `Pointer`s above it), then `Answer`, which also names the next lesson. Notes are for someone
 who has never done this: plain words, one idea at a time, and nothing the simulator doesn't show. Every lesson has a test in
 `TutorialTests.cs` that does what the notes ask, checks each number they promise, and solves the exercise with the printed
-answer, hole for hole; change the two together. Another test checks that no note covers anything.
+answer, hole for hole; change the two together. Chips made for a lesson or example (`Builder.Chip`) have fixed ids. Another test checks that no note covers anything.
 
 **Add a shortcut or menu command.** The menu lives in `MainWindow.axaml` with handlers in `MainWindow.axaml.cs`, and keys are
 handled in `OnWindowKeyDown` (canvas keys in `CircuitCanvas.OnKeyDown`). Keep the help text in sync: the README
@@ -264,7 +285,7 @@ handled in `OnWindowKeyDown` (canvas keys in `CircuitCanvas.OnKeyDown`). Keep th
   (in 15 ms ticks, as in the app) → assert on `Pin.Voltage`, part currents, `Warning`. Chip programs: `ChipTests` runs
   `ChipCpu` against a `FakeIo`.
 - Core: `new Bench()` → `Switch()`/`Add(...)`/`Wire(...)`/`Set(...)`/`SetBits(...)` → `Settle()` (asserts the circuit settled) → assert on `Pin.Value` or `Bench.Read(pins)`.
-- UI: `[AvaloniaFact]`, `var w = Ui.Open();`, then `w.Tile("AND")`, `w.At(x, y)` (world → window coordinates), `w.Click`, `w.Drag`, `w.Key`, `w.Search`, `w.Circuit()`. Call `Ui.Pump()` after poking state directly. Pass `new RecentFiles(Ui.TempStorePath())` and `new Preferences(Ui.TempStorePath())` (the defaults for `Ui.Open`) so tests never touch real user settings.
+- UI: `[AvaloniaFact]`, `var w = Ui.Open();`, then `w.Tile("AND")`, `w.At(x, y)` (world → window coordinates), `w.Click`, `w.Drag`, `w.Key`, `w.Search`, `w.Circuit()`. Call `Ui.Pump()` after poking state directly. Pass `new RecentFiles(Ui.TempStorePath())`, `new Preferences(Ui.TempStorePath())` and `new ChipLibrary(Ui.TempChipFolder())` (the defaults for `Ui.Open`) so tests never touch real user settings.
 - `Ui.Open` turns `MainWindow.FollowsRealTime` off, so nothing simulates until the test runs the simulator (`Advance`). For a
   double-click use `w.CanvasClick(point, 2)`: two real clicks count as one only if the machine is fast enough.
 - `MainWindow` exposes `internal` members for tests (`InternalsVisibleTo LogicLab.App.Tests`). Prefer that over reflection.

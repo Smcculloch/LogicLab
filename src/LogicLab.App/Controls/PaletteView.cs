@@ -23,7 +23,10 @@ public sealed class PaletteView : UserControl
     private PaletteGroup group = PaletteGroup.Gates;
     private CircuitStyle style;
 
-    private string? pressedType;
+    private ComponentInfo? pressed;
+    private ChipLibrary? library;
+    private Circuit? circuit;
+    private string shownChips = "";
     private Point pressPoint;
     private bool dragging;
 
@@ -86,6 +89,111 @@ public sealed class PaletteView : UserControl
     /// <summary>Raised with a hint for the status bar.</summary>
     public event EventHandler<string>? Hint;
 
+    // ---- User-made chips --------------------------------------------------------------------
+
+    /// <summary>The user's chips, shown first in the Chips menu.</summary>
+    public ChipLibrary? Library
+    {
+        get => library;
+        set
+        {
+            library = value;
+            if (library is not null) library.Changed += (_, _) => Rebuild();
+            Rebuild();
+        }
+    }
+
+    /// <summary>Raised to make a chip of the current circuit.</summary>
+    public event EventHandler? MakeChipRequested;
+
+    public event EventHandler<ChipDefinition>? EditChipRequested;
+    public event EventHandler<ChipDefinition>? DeleteChipRequested;
+
+    /// <summary>Also shows the chips that came with a circuit, which need not be in the library.</summary>
+    public void ShowChipsOf(Circuit shown)
+    {
+        circuit = shown;
+        // Called after every edit: rebuild only when it would look different.
+        if (FingerprintOfChips() != shownChips) Rebuild();
+    }
+
+    private string FingerprintOfChips() => string.Join(' ', circuit?.Chips.All.Select(c => c.Fingerprint) ?? []);
+
+    private IEnumerable<(ComponentInfo Info, ChipDefinition Chip)> MyChips()
+    {
+        foreach (var chip in library?.Items ?? []) yield return (CustomChip.Describe(library!.Chips, chip), chip);
+        foreach (var chip in circuit?.Chips.All.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase) ?? Enumerable.Empty<ChipDefinition>())
+            if (library?.PathOf(chip.Id) is null) yield return (CustomChip.Describe(circuit!.Chips, chip), chip);
+    }
+
+    private void AddMyChips(string query)
+    {
+        bool searching = query.Length > 0;
+        var chips = MyChips().Where(c => !searching || Matches(c.Info, query)).ToList();
+        if (searching && chips.Count == 0) return;
+
+        var section = new StackPanel { Children = { SectionTitle(ComponentRegistry.CategoryMyChips, Paint.CategoryColor(ComponentRegistry.CategoryMyChips)) } };
+        if (chips.Count > 0)
+        {
+            var grid = new UniformGrid { Columns = 2 };
+            foreach (var (info, chip) in chips) grid.Children.Add(ChipTile(info, chip));
+            section.Children.Add(grid);
+        }
+        else
+        {
+            section.Children.Add(new TextBlock
+            {
+                Text = "Build a circuit, then turn it into a chip of your own to use in others.",
+                Classes = { "dim" }, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 0),
+            });
+        }
+        if (!searching)
+        {
+            var make = new Button
+            {
+                Content = "Make Chip…", FontSize = 12, Margin = new Thickness(4, 8, 4, 0), CornerRadius = new CornerRadius(7),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+            };
+            ToolTip.SetTip(make, "Turn the circuit on the workspace into a chip.");
+            make.Click += (_, _) => MakeChipRequested?.Invoke(this, EventArgs.Empty);
+            section.Children.Add(make);
+        }
+        sections.Children.Add(section);
+    }
+
+    private Border ChipTile(ComponentInfo info, ChipDefinition chip)
+    {
+        var tile = Tile(info, new ComponentPreview { Style = style, Chip = chip, Height = 54 });
+        var edit = new MenuItem { Header = "Edit Chip" };
+        edit.Click += (_, _) => EditChipRequested?.Invoke(this, chip);
+        var items = new List<MenuItem> { edit };
+        if (library?.PathOf(chip.Id) is not null)
+        {
+            var delete = new MenuItem { Header = "Delete from My Chips…" };
+            delete.Click += (_, _) => DeleteChipRequested?.Invoke(this, chip);
+            items.Add(delete);
+        }
+        tile.ContextMenu = new ContextMenu { ItemsSource = items };
+        return tile;
+    }
+
+    private static bool Matches(ComponentInfo i, string query) =>
+        i.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || i.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || i.Category.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    private static StackPanel SectionTitle(string text, Color color) => new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = 8,
+        Margin = new Thickness(4, 0, 0, 6),
+        Children =
+        {
+            new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center },
+            new TextBlock { Classes = { "section" }, Text = text.ToUpperInvariant() },
+        },
+    };
+
     private ToggleButton Tab(string text, PaletteGroup target)
     {
         var tab = new ToggleButton { Content = text, Classes = { "segment" } };
@@ -128,32 +236,17 @@ public sealed class PaletteView : UserControl
         bool breadboard = style == CircuitStyle.Breadboard;
         var shown = breadboard ? PaletteGroup.Breadboard : group;
         var matches = ComponentRegistry.All.Where(i => i.IsAvailableIn(style) && (!breadboard || i.Group == PaletteGroup.Breadboard)
-            && (searching
-                ? i.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
-                  || i.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
-                  || i.Category.Contains(query, StringComparison.OrdinalIgnoreCase)
-                : i.Group == shown));
+            && (searching ? Matches(i, query) : i.Group == shown));
+
+        shownChips = FingerprintOfChips();
+        if (!breadboard && (searching || shown == PaletteGroup.Chips)) AddMyChips(query);
 
         foreach (var category in matches.GroupBy(i => (i.Group, i.Category)))
         {
             var color = Paint.CategoryColor(category.Key.Category);
-            var title = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 8,
-                Margin = new Thickness(4, 0, 0, 6),
-                Children =
-                {
-                    new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center },
-                    new TextBlock
-                    {
-                        Classes = { "section" },
-                        Text = (searching && !breadboard ? $"{category.Key.Group} · {category.Key.Category}" : category.Key.Category).ToUpperInvariant(),
-                    },
-                },
-            };
+            var title = SectionTitle(searching && !breadboard ? $"{category.Key.Group} · {category.Key.Category}" : category.Key.Category, color);
             var grid = new UniformGrid { Columns = 2 };
-            foreach (var info in category) grid.Children.Add(Tile(info));
+            foreach (var info in category) grid.Children.Add(Tile(info, new ComponentPreview { Style = style, TypeId = info.TypeId, Height = 54 }));
             sections.Children.Add(new StackPanel { Children = { title, grid } });
         }
 
@@ -161,7 +254,7 @@ public sealed class PaletteView : UserControl
             sections.Children.Add(new TextBlock { Text = "No parts match your search.", Classes = { "dim" }, Margin = new Thickness(6) });
     }
 
-    private Border Tile(ComponentInfo info)
+    private Border Tile(ComponentInfo info, ComponentPreview preview)
     {
         var tile = new Border
         {
@@ -171,7 +264,7 @@ public sealed class PaletteView : UserControl
                 Spacing = 4,
                 Children =
                 {
-                    new ComponentPreview { Style = style, TypeId = info.TypeId, Height = 54 },
+                    preview,
                     new TextBlock { Text = info.DisplayName },
                 },
             },
@@ -192,7 +285,7 @@ public sealed class PaletteView : UserControl
         tile.PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed) return;
-            pressedType = info.TypeId;
+            pressed = info;
             pressPoint = e.GetPosition(this);
             dragging = false;
             e.Pointer.Capture(tile);
@@ -200,39 +293,39 @@ public sealed class PaletteView : UserControl
         };
         tile.PointerMoved += (_, e) =>
         {
-            if (pressedType is null || Canvas is null) return;
+            if (pressed is null || Canvas is null) return;
             var p = e.GetPosition(this);
             if (!dragging && Math.Abs(p.X - pressPoint.X) + Math.Abs(p.Y - pressPoint.Y) > 6)
             {
                 dragging = true;
-                Canvas.BeginPlacement(pressedType);
-                Hint?.Invoke(this, $"Drop the {info.DisplayName} on the workspace.");
+                Canvas.BeginPlacement(pressed);
+                if (Canvas.IsPlacing) Hint?.Invoke(this, $"Drop the {info.DisplayName} on the workspace.");
             }
             if (dragging) Canvas.DragPlacement(e.GetPosition(Canvas));
         };
         tile.PointerReleased += (_, e) =>
         {
-            if (pressedType is null || Canvas is null) return;
-            string type = pressedType;
+            if (pressed is null || Canvas is null) return;
             bool wasDragging = dragging;
-            pressedType = null;
+            pressed = null;
             dragging = false;
             e.Pointer.Capture(null);
             if (wasDragging)
             {
-                Canvas.DropPlacement(e.GetPosition(Canvas));
+                if (!Canvas.IsPlacing) return; // refused: the canvas has said why
                 Hint?.Invoke(this, "");
+                Canvas.DropPlacement(e.GetPosition(Canvas));
             }
             else
             {
-                Canvas.BeginPlacement(type);
-                Hint?.Invoke(this, $"Click on the workspace to place the {info.DisplayName}. Shift+click to place several, Esc to cancel.");
+                Canvas.BeginPlacement(info);
+                if (Canvas.IsPlacing) Hint?.Invoke(this, $"Click on the workspace to place the {info.DisplayName}. Shift+click to place several, Esc to cancel.");
             }
         };
         tile.PointerCaptureLost += (_, _) =>
         {
             if (dragging) Canvas?.CancelPlacement();
-            pressedType = null;
+            pressed = null;
             dragging = false;
         };
         return tile;

@@ -53,6 +53,12 @@ public sealed class PropertiesPanel : UserControl
     /// <summary>Raised by the chip's "Edit program…" button.</summary>
     public event EventHandler<ElectricalPart>? EditProgramRequested;
 
+    /// <summary>The user's own chips, to tell whether a newer version exists.</summary>
+    public ChipLibrary? Library { get; set; }
+
+    public event EventHandler<CustomChip>? EditChipRequested;
+    public event EventHandler<CustomChip>? UpdateChipRequested;
+
     /// <summary>Moves keyboard focus to the first editor (double-click on a component).</summary>
     public void FocusFirstEditor()
     {
@@ -99,7 +105,7 @@ public sealed class PropertiesPanel : UserControl
 
     private void ShowComponent(Component c)
     {
-        var info = ComponentRegistry.Find(c.TypeId);
+        var info = ComponentRegistry.Describe(c);
         var color = Paint.CategoryColor(info?.Category);
         stack.Children.Add(new StackPanel
         {
@@ -113,6 +119,7 @@ public sealed class PropertiesPanel : UserControl
         });
 
         if (c is ElectricalPart part) stack.Children.Add(WarningCard(part));
+        if (c is CustomChip custom) ShowCustomChip(custom);
         if (c is Ht46r47 chip) ShowProgram(chip);
         if (c is Eeprom28C256 rom) ShowRom(rom);
         if (c is W65C02Chip cpu) ShowProcessor(cpu);
@@ -183,6 +190,69 @@ public sealed class PropertiesPanel : UserControl
         actions.Children.Add(dup);
         actions.Children.Add(del);
         stack.Children.Add(actions);
+    }
+
+    private void ShowCustomChip(CustomChip chip)
+    {
+        var id = chip.Definition.Id;
+        var circuit = Workspace.Circuit;
+        long parts = circuit.Chips.CountParts(id);
+        var card = new StackPanel { Spacing = 8, Children = { Paragraph($"Made of {parts:N0} {(parts == 1 ? "part" : "parts")}.") } };
+        if (Library?.PathOf(id) is not null && Library.Chips.Find(id) is not null && !circuit.Chips.HasSame(id, Library.Chips))
+        {
+            card.Children.Add(Paragraph("My Chips has another version of this chip. This circuit still uses its own copy."));
+            card.Children.Add(ActionButton("Update to Latest Version", () => UpdateChipRequested?.Invoke(this, chip)));
+        }
+        card.Children.Add(ActionButton("Edit Chip…", () => EditChipRequested?.Invoke(this, chip)));
+        stack.Children.Add(Card("INSIDE", card));
+    }
+
+    /// <summary>For a tab that shows the inside of a chip: the chip's name, description and pins.</summary>
+    private void ShowInsideOf(ChipIdentity chip)
+    {
+        var card = new StackPanel
+        {
+            Spacing = 10,
+            Children =
+            {
+                Paragraph("This circuit is the inside of a chip. Saving it (Ctrl+S) changes the chip in every open circuit that uses it."),
+                Field("Name", IdentityEditor(chip.Name, 24, text => text.Length > 0, (now, text) => now with { Name = text }), null),
+                Field("Description", IdentityEditor(chip.Description, 300, _ => true, (now, text) => now with { Description = text }), null),
+            },
+        };
+        if (ChipDefinition.ProblemWith(Workspace.Circuit) is { } problem)
+        {
+            card.Children.Add(Paragraph(problem));
+        }
+        else
+        {
+            var made = ChipDefinition.FromCircuit(Workspace.Circuit, chip);
+            card.Children.Add(Paragraph($"Inputs: {string.Join(", ", made.InputNames.DefaultIfEmpty("none"))}\nOutputs: {string.Join(", ", made.OutputNames)}"));
+        }
+        stack.Children.Add(Card("CHIP", card));
+    }
+
+    private TextBox IdentityEditor(string current, int maxLength, Func<string, bool> accept, Func<ChipIdentity, string, ChipIdentity> change)
+    {
+        var box = new TextBox { Text = current, MaxLength = maxLength, TextWrapping = TextWrapping.Wrap };
+        var workspace = Workspace;
+        void Commit()
+        {
+            string text = box.Text?.Trim() ?? "";
+            if (workspace.Circuit.Chip is not { } now) return;
+            if (!accept(text)) box.Text = current;
+            else if (change(now, text) is var next && next != now) workspace.Edit(() => workspace.Circuit.Chip = next);
+        }
+        box.LostFocus += (_, _) => Commit();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (Key.Enter or Key.Escape)) return;
+            if (e.Key == Key.Escape) box.Text = current;
+            else Commit();
+            canvas!.Focus();
+            e.Handled = true;
+        };
+        return box;
     }
 
     private Control PinList(Component c)
@@ -639,7 +709,7 @@ public sealed class PropertiesPanel : UserControl
 
     private static string Describe(Pin pin)
     {
-        var name = ComponentRegistry.Find(pin.Owner.TypeId)?.DisplayName ?? pin.Owner.TypeId;
+        var name = ComponentRegistry.Describe(pin.Owner)?.DisplayName ?? pin.Owner.TypeId;
         if (!string.IsNullOrEmpty(pin.Owner.Label)) name += $" \"{pin.Owner.Label}\"";
         return $"{name} . {pin.Name}";
     }
@@ -656,6 +726,8 @@ public sealed class PropertiesPanel : UserControl
                 new TextBlock { Text = $"{circuit.Components.Count} parts · {circuit.Wires.Count} wires", Classes = { "dim" } },
             },
         });
+
+        if (circuit.Chip is { } chip) ShowInsideOf(chip);
 
         if (circuit.Style == CircuitStyle.Breadboard)
             stack.Children.Add(Card("BREADBOARD PROJECT", new StackPanel
@@ -683,6 +755,7 @@ public sealed class PropertiesPanel : UserControl
                 Bullet("Drag the input end of a wire away to disconnect it."),
                 Bullet("Click switches, buttons and DIP switches to operate them."),
                 Bullet("Double-click a part to edit its label and settings. Double-click an HT46R47 to edit its program."),
+                Bullet("Make your own chips: build a circuit with switches and LEDs, then File ▸ Make Chip. Double-click a chip to see inside it."),
                 Bullet("The Breadboard tab has real electronics: batteries, resistors, LEDs, transistors and a programmable HT46R47 microcontroller. Wires there are coloured by voltage."),
                 Bullet("Try File ▸ Open Example for ready-made circuits, or File ▸ New Breadboard Project to lay parts out on real breadboards."),
             },
@@ -703,6 +776,7 @@ public sealed class PropertiesPanel : UserControl
                 Shortcut("Run / pause clock", "F5"),
                 Shortcut("Step clock", "F10"),
                 Shortcut("New breadboard project", "Ctrl+Shift+N"),
+                Shortcut("Make a chip", "Ctrl+M"),
             },
         }));
     }

@@ -21,6 +21,8 @@
         <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Click="OnSaveAs" />
         <MenuItem Header="Export _Image…" Click="OnExportImage" />
         <Separator />
+        <MenuItem Header="_Make Chip…" InputGesture="Ctrl+M" Click="OnMakeChip" x:Name="MakeChipMenu" ToolTip.Tip="Turn this circuit, or the parts selected in it, into a chip you can use in other circuits." />
+        <Separator />
         <MenuItem Header="E_xit" Click="OnExit" />
       </MenuItem>
       <MenuItem Header="_Edit">

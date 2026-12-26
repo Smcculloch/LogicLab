@@ -29,6 +29,7 @@ public static class ComponentRegistry
     public const string CategoryArithmetic = "Arithmetic";
     public const string CategoryRouting = "Selectors & Decoders";
     public const string CategoryMemory = "Memory & Sequential";
+    public const string CategoryMyChips = "My Chips";
     public const string CategoryBoards = "Breadboards";
     public const string CategoryPower = "Power";
     public const string CategoryPassive = "Resistors & Capacitors";
@@ -45,6 +46,9 @@ public static class ComponentRegistry
     public static IReadOnlyList<ComponentInfo> All => all;
 
     public static ComponentInfo? Find(string typeId) => byType.GetValueOrDefault(typeId);
+
+    /// <summary>What a component is called and does; for a user-made chip, in the user's words.</summary>
+    public static ComponentInfo? Describe(Component component) => component is CustomChip chip ? chip.Info : Find(component.TypeId);
 
     public static Component Create(string typeId) =>
         byType.TryGetValue(typeId, out var info)
@@ -113,6 +117,8 @@ public static class ComponentRegistry
         Add(CategoryMemory, c, "Counter", "4-bit counter: counts when EN = 1, loads D when LD = 1. CO on 15.", () => new Counter4());
         Add(CategoryMemory, c, "Shift Register", "4-bit shift register: shifts SIN into Q0 on each clock edge.", () => new ShiftRegister4());
         Add(CategoryMemory, c, "RAM 16x4", "16 words of 4 bits. Writes D to address A on the clock edge when WE = 1.", () => new Ram16x4());
+        Add(CategoryMemory, c, "RAM 256x8", "256 bytes. Writes D to address A on the clock edge when WE = 1; Q always shows the byte at address A.", () => new Ram256x8());
+        Add(CategoryMemory, c, "ROM 256x8", "256 bytes that never change while the circuit runs: Q shows the byte at address A. Type the bytes in hexadecimal in its properties.", () => new Rom256x8());
 
         var bb = PaletteGroup.Breadboard;
         var board = CircuitStyle.Breadboard;
