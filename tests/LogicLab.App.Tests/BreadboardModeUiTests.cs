@@ -290,6 +290,8 @@ public class BreadboardModeUiTests
     [InlineData("Ben Eater: SR Latch", "73-ben-sr-latch")]
     [InlineData("Ben Eater: D Latch", "74-ben-d-latch")]
     [InlineData("Ben Eater: D Flip-Flop", "75-ben-d-flip-flop")]
+    [InlineData("Neural Net: One Neuron", "76-one-neuron")]
+    [InlineData("Neural Net: XOR Network", "77-xor-network")]
     public void LogicChipProjectsRunInTheWindow(string example, string snapshot)
     {
         var w = Ui.Open();
@@ -403,7 +405,7 @@ public class BreadboardModeUiTests
         var w = Ui.Open();
         var categories = w.ExamplesMenu.ItemsSource!.OfType<MenuItem>().ToList();
         var projects = categories.Single(m => (string?)m.Header == "Breadboard Projects").ItemsSource!.OfType<MenuItem>().ToList();
-        Assert.Equal(["HT46R47 Kit", "Logic Chips", "Ben Eater's First Videos", "Transistors vs Chip", "6502 Computer"],
+        Assert.Equal(["HT46R47 Kit", "Logic Chips", "Ben Eater's First Videos", "Transistors vs Chip", "6502 Computer", "Neural Networks"],
             projects.Select(m => m.Header as string));
         var folder = projects.Single(m => (string?)m.Header == "Ben Eater's First Videos");
         var ben = folder.ItemsSource!.OfType<MenuItem>().ToList();

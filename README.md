@@ -38,6 +38,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   blinks at the rate its formula predicts. Select a chip to see what each pin does and whether it is high or
   low; chips warn about a missing or reversed supply, an output overloaded or shorted, an input stuck halfway,
   and gates wired into a loop that never settles.
+- **An op-amp**, the LM324 (four amplifiers in a 14-pin DIP): a comparator on its own, an amplifier with feedback, a
+  Schmitt trigger or an oscillator, and the artificial neurons of the *Neural Networks* examples.
 - **A 6502 computer on breadboards**, as in Ben Eater's video series: the W65C02S processor, a 28C256 EEPROM, a
   62256 RAM, the W65C22S interface adapter (VIA) and a 16x2 character LCD with an HD44780 controller, plus the
   74HC00 that decodes the addresses. Every chip works from the voltages on its pins, one bus cycle per clock.
@@ -88,7 +90,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     transistor switch, capacitor fade-out, two-transistor
     flasher, HT46R47 light chaser (a select resistor on AN0 picks the pattern, as on a kit)
   - *Breadboard Projects*, in folders (HT46R47 Kit, Logic Chips, Ben Eater's First Videos, Transistors vs Chip,
-    6502 Computer): kit exercise 1 laid out hole for hole as in the kit, on its 270-hole board, and the
+    6502 Computer, Neural Networks): kit exercise 1 laid out hole for hole as in the kit, on its 270-hole board, and the
     ordinary-LED version with a 220 Ω resistor in place of the B15-B19 jumper; and two games from the
     electronic games advent calendar, with the HT46R47 and its clock, reset and decoupling parts in the same
     holes as on the kit: *Heads or Tails* (a red and a green LED flicker until the button stops them on one
@@ -105,7 +107,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     *Transistors vs Chip* for NOT, AND, OR, NAND and NOR: each gate built from transistors as in Ben Eater's
     early videos, beside the 74HC chip that does the same job, both driven by the same slide switches (click
     to flip; they stay put, so you can set both inputs at once), so their LEDs always agree. And the *6502
-    computer* on three boards, printing "Hello, world!" on its LCD
+    computer* on three boards, printing "Hello, world!" on its LCD. And two *neural networks* built from an LM324:
+    *One Neuron*, with a knob for each weight and one for the threshold, which you turn from an OR gate into an AND
+    gate, and *XOR Network*, three neurons in two layers that do what one neuron cannot
 
 ## Install
 

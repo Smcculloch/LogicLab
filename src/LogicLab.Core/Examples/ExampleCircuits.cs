@@ -31,6 +31,7 @@ public static partial class ExampleCircuits
     public const string BenEaterFolder = "Ben Eater's First Videos";
     public const string GatesFolder = "Transistors vs Chip";
     public const string ComputerFolder = "6502 Computer";
+    public const string NeuronFolder = "Neural Networks";
 
     public static IReadOnlyList<Example> All { get; } =
     [
@@ -81,6 +82,8 @@ public static partial class ExampleCircuits
         new("Transistors vs Chip: NAND", BreadboardProjects, "Ben Eater style: a NAND gate from two transistors in series, beside a 74HC00. Switches drive both; their LEDs agree.", TransistorsVersusChipNand, GatesFolder),
         new("Transistors vs Chip: NOR", BreadboardProjects, "Ben Eater style: a NOR gate from two transistors side by side, beside a 74HC02. Switches drive both; their LEDs agree.", TransistorsVersusChipNor, GatesFolder),
         new("6502 Computer: Hello, World", BreadboardProjects, "Ben Eater's 6502 computer on three boards: CPU, EEPROM, RAM, VIA and a 16x2 LCD that says hello.", ComputerHelloWorld, ComputerFolder),
+        new("Neural Net: One Neuron", BreadboardProjects, "An artificial neuron from an op-amp: two switches, a knob for each weight and one for the threshold. Turn it from OR into AND.", OneNeuron, NeuronFolder),
+        new("Neural Net: XOR Network", BreadboardProjects, "Three neurons in two layers on one LM324 work out XOR, which no single neuron can.", XorNetwork, NeuronFolder),
     ];
 
     private sealed partial class Builder

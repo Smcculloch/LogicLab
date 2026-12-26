@@ -43,11 +43,12 @@ Don't "unify" them.
 - `Editing/UndoHistory.cs`: snapshot-based undo/redo of serialized strings.
 - `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
   (`BreadboardExamples.cs` holds the breadboard ones, `BenEaterExamples.cs` the clock module and latches,
+  `NeuronExamples.cs` the op-amp neural networks,
   `ComputerExamples.cs` the 6502 computer; the class is `partial`).
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
   pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips);
-  `Timer555`; `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA"). The 6502 computer's
+  `Timer555`; `OpAmp` (`Lm324`); `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA"). The 6502 computer's
   chips are `LogicIc`s too: `ComputerChips` (`W65C02Chip`, `W65C22Chip`), `MemoryChips` (`Eeprom28C256`,
   `Sram62256`) and `LcdModule` (`Lcd1602`, a 16-pin header rather than a DIP).
 - `Electronics/Computer/`: the pure logic inside them, with no breadboard knowledge: `W65C02` (the CPU, one bus cycle
@@ -130,6 +131,10 @@ from logic `wires`, so older files load unchanged.
   output per round (as the schematic simulator does) to break symmetric races; a part still changing at the end is
   `Unsettled` and warns. Outputs are stamped as a voltage source behind a resistance, so an LED on a pin draws a
   real current. Capacitors commit their charge once per step, after the loop, so re-solving costs no time.
+- The op-amp (`Lm324`) is analogue: each output is on one of three pieces (low limit, linear at a gain of 100 000, high
+  limit), chosen in `Stamp` from the last guess. An output leaves a limit only by way of the linear piece, one output at a
+  time, and goes to the opposite limit if the linear piece sends it back: that settles followers, comparators, Schmitt
+  triggers and latches alike. It is `IsNonlinear`, so a solve is checked again after its inputs move.
 - A logic chip must compute only from its input levels and its own state, detect edges with `Rising(pin)` (which
   remembers the last level for every input, every round, so power-on and reloading never fabricate an edge), and
   keep state through `SaveChipState`/`LoadChipState`. A chip without enough supply is off: outputs released,

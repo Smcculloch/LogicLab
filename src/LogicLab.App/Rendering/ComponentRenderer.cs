@@ -73,8 +73,12 @@ public static class ComponentRenderer
 
         if (!string.IsNullOrWhiteSpace(c.Label) && c is ElectricalPart { IsPhysical: true, PlugsIn: true })
         {
-            // Small, above the part, clear of the holes around it.
-            TextCache.Draw(ctx, c.Label, new Point(c.Bounds.Center.X, c.Bounds.Y - 5), 8, Paint.TextBrush, weight: FontWeight.SemiBold);
+            // A small dark tag above the part, readable on the cream board. A knob's tag also says how far it is turned.
+            string text = c is Potentiometer pot ? $"{c.Label} {pot.Position}%" : c.Label;
+            var size = TextCache.Get(text, 6.5, Paint.TextBrush, FontWeight.SemiBold);
+            var center = new Point(c.Bounds.Center.X, c.Bounds.Y - 5);
+            ctx.DrawRectangle(Paint.BackgroundBrush, null, new Rect(center.X - size.Width / 2 - 3, center.Y - 4.5, size.Width + 6, 9), 2.5, 2.5);
+            TextCache.Draw(ctx, text, center, 6.5, Paint.TextBrush, weight: FontWeight.SemiBold);
         }
         else if (!string.IsNullOrWhiteSpace(c.Label) && c is not Note)
         {
