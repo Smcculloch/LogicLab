@@ -29,6 +29,9 @@ public abstract class DiodeBase : ElectricalPart
     /// <summary>A resistor inside the package, in series with the junction (0 for none).</summary>
     protected virtual double SeriesResistance => 0;
 
+    /// <summary>True when the junction is broken and conducts nothing.</summary>
+    protected virtual bool IsOpen => false;
+
     private double critical, criticalFor = double.NaN;
 
     /// <summary>The junction's critical voltage, worked out again only when its saturation current changes.</summary>
@@ -45,6 +48,7 @@ public abstract class DiodeBase : ElectricalPart
 
     internal override void Stamp(Stamper s)
     {
+        if (IsOpen) return;
         double vd = s.V(Anode) - s.V(Cathode);
         if (SeriesResistance > 0)
         {
@@ -63,7 +67,8 @@ public abstract class DiodeBase : ElectricalPart
     }
 
     internal override void Accept(double dt) =>
-        Current = SeriesResistance > 0
+        Current = IsOpen ? 0
+            : SeriesResistance > 0
             ? SeriesCurrent(Across(Anode, Cathode)).Current
             : Saturation * (Junctions.Exp(Across(Anode, Cathode) / Slope) - 1);
 
@@ -146,11 +151,23 @@ public sealed class Diode : DiodeBase
 /// 5 mm LED. Its forward voltage depends on the colour (red ≈ 2 V, blue/white ≈ 3.1 V at 20 mA). Brightness follows
 /// the current and is smoothed over ~15 ms like the eye's persistence, so a fast-blinking or PWM-dimmed LED looks dim
 /// rather than flickering.
+/// <para>
+/// Above <see cref="MaxCurrent"/> it heats up, the faster the further above, and in the end burns out: it stays dark and
+/// conducts nothing until it is replaced (<see cref="Replace"/>). A brief spike, such as a capacitor emptying through it,
+/// does no harm. A real LED can last longer at a moderate overload; here it fails while someone is watching.
+/// </para>
 /// </summary>
 public sealed class LightEmittingDiode : DiodeBase
 {
     public const double FullBrightnessCurrent = 0.015;
     public const double MaxCurrent = 0.030;
+
+    /// <summary>Heat gained per second at twice <see cref="MaxCurrent"/> (it burns out at 1): two seconds there, about
+    /// ten at 20% over, and a fraction of a second with no resistor at all.</summary>
+    private const double HeatingRate = 0.5;
+
+    /// <summary>How fast it cools once the current is back within limits.</summary>
+    private const double CoolingSeconds = 0.5;
 
     private const double SlopeVolts = 0.08;
 
@@ -225,6 +242,25 @@ public sealed class LightEmittingDiode : DiodeBase
 
     public bool IsLit => Brightness > 0.04;
 
+    /// <summary>How overheated it is, from 0 to 1, where it burns out.</summary>
+    public double Heat { get; private set; }
+
+    /// <summary>Burnt out by too much current: dark, and an open circuit, until it is replaced. Switching off does not mend it.</summary>
+    public bool IsBurnt { get; private set; }
+
+    /// <summary>Simulated seconds since it burnt out while running, for the smoke; infinite if it was loaded burnt.</summary>
+    public double SecondsSinceBurnt { get; private set; } = double.PositiveInfinity;
+
+    protected override bool IsOpen => IsBurnt;
+
+    /// <summary>Puts a new LED in its place.</summary>
+    public void Replace()
+    {
+        IsBurnt = false;
+        SecondsSinceBurnt = double.PositiveInfinity;
+        Reset();
+    }
+
     /// <summary>Typical forward voltage at 20 mA for each colour.</summary>
     public static double ForwardVoltage(string color) => color switch
     {
@@ -249,17 +285,48 @@ public sealed class LightEmittingDiode : DiodeBase
         Brightness = dt > 0 ? Brightness + (target - Brightness) * (1 - Math.Exp(-dt / 0.015)) : target;
 
         double reverse = -Across(Anode, Cathode);
-        Warning = Current > MaxCurrent
-            ? $"Too much current: {Units.Format(Current, "A")}. A real LED takes about 20 mA at most and would burn out. Add a series resistor (220 Ω to 1 kΩ)."
+        Warning = IsBurnt
+            ? "Burnt out: too much current went through it, so it no longer lights or conducts. Find out why (is there a resistor in series?), then replace the LED."
+            : Current > MaxCurrent
+            ? $"Too much current: {Units.Format(Current, "A")}. An LED takes about 20 mA at most, so it is overheating and will burn out. Add a series resistor (220 Ω to 1 kΩ)."
             : reverse > 5
                 ? $"{Units.Format(reverse, "V")} backwards across the LED. LEDs only survive about 5 V in reverse."
                 : null;
     }
 
+    internal override void Wear(double dt, bool canBurnOut)
+    {
+        if (IsBurnt)
+        {
+            SecondsSinceBurnt += dt;
+            return;
+        }
+        double excess = Current / MaxCurrent - 1;
+        Heat = excess > 0 ? Math.Min(1, Heat + excess * HeatingRate * dt) : Heat * Math.Exp(-dt / CoolingSeconds);
+        if (Heat < 1 || !canBurnOut) return;
+        IsBurnt = true;
+        Heat = SecondsSinceBurnt = 0;
+    }
+
+    /// <summary>Its current stops dead when it burns out, so the network goes back to short steps.</summary>
+    internal override double LastStepChange => SecondsSinceBurnt == 0 ? 1 : 0;
+
     public override void Reset()
     {
         base.Reset();
-        Brightness = 0;
+        Brightness = Heat = 0;
+    }
+
+    public override void SaveState(IDictionary<string, string> state)
+    {
+        base.SaveState(state);
+        if (IsBurnt) state["burnt"] = Flag(true);
+    }
+
+    public override void LoadState(IReadOnlyDictionary<string, string> state)
+    {
+        base.LoadState(state);
+        IsBurnt = ReadFlag(state, "burnt");
     }
 
     public override IEnumerable<Reading> Readings => base.Readings.Append(new("Brightness", $"{Brightness * 100:0} %"));

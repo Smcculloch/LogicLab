@@ -249,8 +249,15 @@ public sealed class PropertiesPanel : UserControl
                 Children = { new TextBlock { Text = "⚠ WARNING", Classes = { "section" }, Foreground = Paint.WarningBrush }, text },
             },
         };
+        Button? replace = null;
+        if (part is LightEmittingDiode)
+        {
+            replace = ActionButton("Replace LED", () => canvas!.ReplaceBurntLeds());
+            ((StackPanel)card.Child).Children.Add(replace);
+        }
         void Update()
         {
+            if (replace is not null) replace.IsVisible = part is LightEmittingDiode { IsBurnt: true };
             card.IsVisible = part.Warning is not null;
             if (text.Text != part.Warning) text.Text = part.Warning;
         }

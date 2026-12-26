@@ -80,6 +80,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   `%APPDATA%\LogicLab` on Windows, `~/.config/LogicLab` on Linux).
 - **Tabs**: open several projects at once; the tab strip appears as soon as a second one is open.
   Each tab keeps its own undo history and view; only the visible tab's clocks run.
+- **Burnt-out LEDs**: give an LED too much current and it overheats, glowing hotter and hotter, then pops in a puff of
+  smoke and stops working, as a real one does. Fix the circuit, then click *Replace LED* in the panel (or right-click
+  the LED). Brief spikes do no harm. Untick Simulation > Parts Can Burn Out to get a warning only.
 - **Tutorials** (File > Open Example > Tutorials): two courses of eleven lessons for a complete beginner. Each lesson
   is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
   answer is there in small print).

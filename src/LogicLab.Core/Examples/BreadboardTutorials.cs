@@ -103,8 +103,8 @@ public static partial class ExampleCircuits
         [
             "1. How much current? The battery gives 5 V. A red LED uses up about 2 V, whatever the current, so 3 V is left for the resistor.\n\n" +
             "Ohm's law: current = volts ÷ ohms. 3 V ÷ 330 Ω = 0.009 A, or 9 mA. Click R1 and read its current in the panel on the right.",
-            "2. Now break the rules. With R1 selected, change its resistance to 1k: less current, less light. Then try 47. A warning appears: " +
-            "an ordinary LED is made for 20 mA or so, and a real one would soon burn out. Put the 330 back.",
+            "2. Now break the rules. With R1 selected, change its resistance to 1k: less current, less light. Then try 47 and watch. " +
+            "A warning appears, because an LED is made for 20 mA or so, and after a second or two it burns out. Put the 330 back, then click the LED and choose Replace LED.",
         ],
         [
             "YOUR TURN. The green LED is in backwards, so no current can pass. Click it and press R twice to turn it round.\n\n" +

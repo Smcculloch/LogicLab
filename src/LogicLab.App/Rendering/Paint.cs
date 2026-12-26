@@ -101,6 +101,9 @@ public static class Paint
 
     public static readonly Color Warning = Color.Parse("#FFB547");
     public static readonly ImmutableSolidColorBrush WarningBrush = new(Warning);
+    public static readonly Color Overheated = Color.Parse("#FF6A1A");
+    public static readonly Color Scorch = Color.Parse("#17110D");
+    public static readonly Color Smoke = Color.Parse("#858B94");
     public static readonly ImmutableSolidColorBrush WarningTextBrush = new(Color.Parse("#1A1206"));
     public static readonly IBrush ResistorBody = Vertical("#E3CFA4", "#B79B6B");
     public static readonly IBrush PotBody = Vertical("#2F4A7A", "#1C2E50");

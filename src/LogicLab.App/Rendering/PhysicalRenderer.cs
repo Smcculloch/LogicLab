@@ -163,7 +163,7 @@ internal static class PhysicalRenderer
             case Voltmeter m: DrawMultimeter(ctx, m, flip); break;
             default: PartRenderer.Draw(ctx, part, settings, flip); return;
         }
-        if (part.Warning is not null) PartRenderer.DrawWarningBadge(ctx, part, flip);
+        if (part.Warning is not null) PartRenderer.DrawWarningBadge(ctx, part);
     }
 
     /// <summary>Bent leads from the body down into the holes, for parts lying flat on the board.</summary>
@@ -215,6 +215,7 @@ internal static class PhysicalRenderer
         var color = Paint.LedColor(l.Color);
         var body = l.Body;
         var center = new Point(body.Center.X, body.Center.Y);
+        if (l.IsBurnt) color = BurnRenderer.Charred(color);
         double glow = Math.Clamp(l.Brightness, 0, 1);
         if (glow > 0.02)
             ctx.DrawEllipse(Paint.Radial(Paint.WithAlpha(color, 0.75 * glow), Paint.WithAlpha(color, 0)), null, center, 24, 24);
@@ -228,6 +229,7 @@ internal static class PhysicalRenderer
         ctx.DrawEllipse(Solid(Paint.Mix(color, Colors.Black, 0.55)), Paint.ThinOutlinePen, center, flangeRadius, flangeRadius);
         ctx.DrawEllipse(dome, Pen(Paint.Mix(color, Colors.Black, 0.7), 0.6), center, domeRadius, domeRadius);
         ctx.DrawEllipse(Solid(Color.FromArgb((byte)(90 + 120 * glow), 255, 255, 255)), null, new Point(center.X - 2.8, center.Y - 2.8), 2.1, 1.5);
+        BurnRenderer.DrawDamage(ctx, l, center, domeRadius);
     }
 
     private static void DrawCapacitor(DrawingContext ctx, Capacitor c)

@@ -283,6 +283,9 @@ public sealed class CircuitCanvas : Control
         foreach (var c in Circuit.Components)
             if (!(IsBreadboard && c is Breadboard) && c.Bounds.Inflate(24).Intersects(visible))
                 ComponentRenderer.Draw(ctx, c, settings);
+        foreach (var c in Circuit.Components)
+            if (c is LightEmittingDiode led)
+                BurnRenderer.DrawSmoke(ctx, led);
     }
 
     /// <summary>The render settings for this frame, with the breadboard supply voltage that scales wire colours.</summary>
@@ -1360,6 +1363,16 @@ public sealed class CircuitCanvas : Control
         });
     }
 
+    /// <summary>Puts new LEDs in place of the burnt ones in the selection.</summary>
+    public void ReplaceBurntLeds() => workspace.Edit(() =>
+    {
+        foreach (var led in selection.OfType<LightEmittingDiode>().Where(l => l.IsBurnt))
+        {
+            led.Replace();
+            Circuit.MarkDirty(led);
+        }
+    });
+
     public void Nudge(double dx, double dy)
     {
         if (selection.Count == 0) return;
@@ -1432,6 +1445,11 @@ public sealed class CircuitCanvas : Control
         if ((hit.Component ?? (hit.Wire is null ? hit.Pin?.Owner : null)) is { } component)
         {
             if (!selection.Contains(component)) Select([component]);
+            if (selection.Any(c => c is LightEmittingDiode { IsBurnt: true }))
+            {
+                items.Add(Item("Replace Burnt LED", null, ReplaceBurntLeds));
+                items.Add(new Separator());
+            }
             items.Add(Item("Rotate Clockwise", "R", () => RotateSelection(1)));
             items.Add(Item("Rotate Counter-clockwise", "Shift+R", () => RotateSelection(-1)));
             items.Add(Item("Duplicate", "Ctrl+D", Duplicate));

@@ -223,6 +223,12 @@ public abstract class ElectricalPart : Component
     /// </summary>
     internal virtual void Accept(double dt) { }
 
+    /// <summary>
+    /// Called after <see cref="Accept"/> when time has passed: a part used beyond its ratings suffers for it, and with
+    /// <paramref name="canBurnOut"/> set it may break.
+    /// </summary>
+    internal virtual void Wear(double dt, bool canBurnOut) { }
+
     /// <summary>Discharges capacitors, restarts microcontrollers (Simulation ▸ Reset).</summary>
     public override void Reset() => Warning = null;
 

@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private readonly List<Document> documents = [];
     private readonly Dictionary<(Workspace, Guid), ProgramEditorWindow> programEditors = [];
     private readonly RecentFiles recentFiles;
+    private readonly Preferences preferences;
     private readonly DispatcherTimer timer;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private Document active = null!;
@@ -44,13 +45,16 @@ public partial class MainWindow : Window
 
     /// <param name="openPath">File to open on startup (command line).</param>
     /// <param name="recentFiles">Recent-files store; defaults to the user's settings folder.</param>
-    public MainWindow(string? openPath, RecentFiles? recentFiles = null)
+    /// <param name="preferences">Remembered settings; default to the user's settings folder.</param>
+    public MainWindow(string? openPath, RecentFiles? recentFiles = null, Preferences? preferences = null)
     {
         InitializeComponent();
         Icon = CreateIcon();
         pendingOpenPath = openPath;
         this.recentFiles = recentFiles ?? new RecentFiles(RecentFiles.DefaultStorePath);
         this.recentFiles.Changed += (_, _) => BuildRecentMenu();
+        this.preferences = preferences ?? new Preferences(Preferences.DefaultStorePath);
+        BurnOutMenu.IsChecked = this.preferences.PartsBurnOut;
 
         Palette.Canvas = Canvas;
         Palette.Hint += (_, text) => HintText.Text = text;
@@ -136,6 +140,7 @@ public partial class MainWindow : Window
         lastTick = now;
 
         var sim = Current.Simulator;
+        sim.Electrical.PartsBurnOut = preferences.PartsBurnOut; // undo and opening files bring a new simulator
         if (running) RunWithinFrame(sim, dt * Speeds[Math.Clamp(SpeedBox.SelectedIndex, 0, Speeds.Length - 1)]);
         else if (Current.Circuit.HasPendingChanges) sim.Propagate();
 
@@ -656,6 +661,9 @@ public partial class MainWindow : Window
     private void OnZoomOut(object? sender, RoutedEventArgs e) => Canvas.ZoomBy(0.8);
     private void OnZoomReset(object? sender, RoutedEventArgs e) => Canvas.ResetZoom();
     private void OnFit(object? sender, RoutedEventArgs e) => Canvas.FitToContent();
+
+    private void OnToggleBurnOut(object? sender, RoutedEventArgs e) =>
+        Current.Simulator.Electrical.PartsBurnOut = preferences.PartsBurnOut = BurnOutMenu.IsChecked;
 
     private void OnToggleGrid(object? sender, RoutedEventArgs e)
     {

@@ -34,7 +34,7 @@ internal static class PartRenderer
             case Lcd1602 lcd: LcdRenderer.DrawSchematic(ctx, lcd, settings, flip); break;
             case DipPart chip: DrawDipSchematic(ctx, chip, settings, flip); break;
         }
-        if (part.Warning is not null) DrawWarningBadge(ctx, part, flip);
+        if (part.Warning is not null) DrawWarningBadge(ctx, part);
     }
 
     /// <summary>Terminal dots, coloured by their voltage.</summary>
@@ -150,6 +150,7 @@ internal static class PartRenderer
         Lead(ctx, 42, 20, 60, 20);
         var color = Paint.LedColor(l.Color);
         var center = new Point(30, 20);
+        if (l.IsBurnt) color = BurnRenderer.Charred(color);
         int glow = (int)Math.Round(Math.Clamp(l.Brightness, 0, 1) * 10);
         if (glow > 0)
             ctx.DrawEllipse(Cached(color, 100 + glow, c => Paint.Radial(Paint.WithAlpha(c, 0.07 * glow), Paint.WithAlpha(c, 0))), null, center, 26, 26);
@@ -163,6 +164,7 @@ internal static class PartRenderer
         ctx.DrawGeometry(null, symbol, Poly(new Point(25, 14), new Point(34, 20), new Point(25, 26)));
         ctx.DrawLine(symbol, new Point(35, 14), new Point(35, 26));
         ctx.DrawEllipse(Solid(Color.FromArgb((byte)(50 + 9 * glow), 255, 255, 255)), null, new Point(25, 14), 3.5, 2.2);
+        BurnRenderer.DrawDamage(ctx, l, center, 13);
     }
 
     private static void DrawTransistor(DrawingContext ctx, Transistor t)
@@ -277,12 +279,15 @@ internal static class PartRenderer
 
     // ---- Shared -----------------------------------------------------------------------------
 
-    internal static void DrawWarningBadge(DrawingContext ctx, Component c, bool flip)
+    /// <summary>A warning triangle at the part's corner, upright whichever way the part is turned.</summary>
+    internal static void DrawWarningBadge(DrawingContext ctx, Component c)
     {
         var center = new Point(c.Width - 2, -2);
+        using var upright = ctx.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y)
+            * Matrix.CreateRotation(-c.Rotation * Math.PI / 2) * Matrix.CreateTranslation(center.X, center.Y));
         ctx.DrawGeometry(Paint.WarningBrush, Paint.ThinOutlinePen,
             Poly(new Point(center.X, center.Y - 8), new Point(center.X + 8, center.Y + 6), new Point(center.X - 8, center.Y + 6)));
-        TextCache.Draw(ctx, "!", new Point(center.X, center.Y + 1.5), 9, Paint.WarningTextBrush, weight: FontWeight.Black, flip: flip);
+        TextCache.Draw(ctx, "!", new Point(center.X, center.Y + 1.5), 9, Paint.WarningTextBrush, weight: FontWeight.Black);
     }
 
     private static StreamGeometry Poly(params Point[] points)

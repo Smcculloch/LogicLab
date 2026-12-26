@@ -508,6 +508,16 @@ public class TutorialTests
         s.Set(r1, "Resistance", "47");
         s.Run(0.1);
         Assert.NotNull(s.Light("Red").Warning);
+        Assert.False(s.Light("Red").IsBurnt);
+        s.Run(2);                           // "after a second or two it burns out"
+        Assert.True(s.Light("Red").IsBurnt);
+        Assert.False(s.Glows("Red"));
+        s.Set(r1, "Resistance", "330");
+        Assert.False(s.Glows("Red"));
+        s.Light("Red").Replace();
+        s.Circuit.MarkDirty(s.Light("Red"));
+        Assert.True(s.Glows("Red"));
+        s.AssertNoWarnings();
         Assert.False(s.Glows("Green"));     // turned round in BreadboardModeUiTests, with the R key
     }
 

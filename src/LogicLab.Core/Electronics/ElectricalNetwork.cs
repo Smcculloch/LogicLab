@@ -82,6 +82,9 @@ public sealed class ElectricalNetwork
 
     public IReadOnlyList<ElectricalPart> Parts => parts;
 
+    /// <summary>Whether parts used far beyond their ratings break (an LED without a resistor) or only warn.</summary>
+    public bool PartsBurnOut { get; set; } = true;
+
     /// <summary>Time steps taken so far (for tests and profiling).</summary>
     internal long StepsTaken { get; private set; }
 
@@ -464,7 +467,11 @@ public sealed class ElectricalNetwork
     private void Commit(double dt)
     {
         Publish();
-        foreach (var part in parts) part.Accept(dt);
+        foreach (var part in parts)
+        {
+            part.Accept(dt);
+            if (dt > 0) part.Wear(dt, PartsBurnOut);
+        }
     }
 
     /// <summary>

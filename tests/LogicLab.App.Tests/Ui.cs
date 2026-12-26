@@ -27,9 +27,9 @@ internal static class Ui
     public static string TempStorePath() =>
         Path.Combine(Path.GetTempPath(), "logiclab-tests", $"{Guid.NewGuid():N}.json");
 
-    public static MainWindow Open(RecentFiles? recent = null)
+    public static MainWindow Open(RecentFiles? recent = null, Preferences? preferences = null)
     {
-        var window = new MainWindow(null, recent ?? new RecentFiles(TempStorePath())) { Width = 1440, Height = 900 };
+        var window = new MainWindow(null, recent ?? new RecentFiles(TempStorePath()), preferences ?? new Preferences(TempStorePath())) { Width = 1440, Height = 900 };
         window.Show();
         // Simulated input runs every event that is due. On a slow machine a heavy circuit's next tick is always due by
         // the end of the last one, so each click would wait for a lull.

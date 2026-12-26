@@ -75,8 +75,9 @@ Don't "unify" them.
   The chip keeps its source in a "Program" property; `ChipLanguage.cs` says how to compile it, its examples and its
   reference card (ChipBASIC for the HT46R47, 6502 assembly for the EEPROM).
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
-- `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
+- `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `BurnRenderer.cs` draws overheated and burnt LEDs and their smoke (last, over everything). `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
 - `RecentFiles.cs`: MRU list in `%APPDATA%\LogicLab` / `~/.config/LogicLab`. Best effort: it never throws at the user.
+- `Preferences.cs`: settings remembered between sessions (Simulation > Parts Can Burn Out), stored the same way.
 - `Dialogs.cs`: minimal message boxes built in code.
 
 ## Core concepts and invariants
@@ -123,6 +124,10 @@ from logic `wires`, so older files load unchanged.
   (`LastStepChange`), and never go below 100 µs. A part can cap them with `MaxTimeStep`: the HT46R47 (pins change only
   between steps) and transistors (a flasher's regenerative switch-over needs short steps for Newton to land) keep 100 µs,
   so circuits with either run exactly as with fixed steps. `Reset()` discharges and restarts.
+- After a time step, `Commit` calls `Accept(dt)` and then `Wear(dt, PartsBurnOut)`, where a part may suffer from being
+  overloaded. An LED above `MaxCurrent` gains `Heat` and at 1 is `IsBurnt`: an open circuit, saved with the part, that
+  `Reset()` does not mend, only `Replace()` (or undo). Everything about it runs on simulated time, the smoke included. No
+  example may overload its LEDs (`BurnOutTests` presses everything).
 - The `Ht46r47` runs its `ChipCpu` inside `BeginStep`, so pins change at step boundaries. Inputs read the
   voltages of the previous solve. When the program changes a pin's drive and then reads an input, the CPU ends its
   time slice early (`IChipIo.IsStale`) and catches up afterwards, so reads always see the hardware's response.
@@ -259,7 +264,7 @@ handled in `OnWindowKeyDown` (canvas keys in `CircuitCanvas.OnKeyDown`). Keep th
   (in 15 ms ticks, as in the app) → assert on `Pin.Voltage`, part currents, `Warning`. Chip programs: `ChipTests` runs
   `ChipCpu` against a `FakeIo`.
 - Core: `new Bench()` → `Switch()`/`Add(...)`/`Wire(...)`/`Set(...)`/`SetBits(...)` → `Settle()` (asserts the circuit settled) → assert on `Pin.Value` or `Bench.Read(pins)`.
-- UI: `[AvaloniaFact]`, `var w = Ui.Open();`, then `w.Tile("AND")`, `w.At(x, y)` (world → window coordinates), `w.Click`, `w.Drag`, `w.Key`, `w.Search`, `w.Circuit()`. Call `Ui.Pump()` after poking state directly. Pass `new RecentFiles(Ui.TempStorePath())` (the default for `Ui.Open`) so tests never touch real user settings.
+- UI: `[AvaloniaFact]`, `var w = Ui.Open();`, then `w.Tile("AND")`, `w.At(x, y)` (world → window coordinates), `w.Click`, `w.Drag`, `w.Key`, `w.Search`, `w.Circuit()`. Call `Ui.Pump()` after poking state directly. Pass `new RecentFiles(Ui.TempStorePath())` and `new Preferences(Ui.TempStorePath())` (the defaults for `Ui.Open`) so tests never touch real user settings.
 - `Ui.Open` turns `MainWindow.FollowsRealTime` off, so nothing simulates until the test runs the simulator (`Advance`). For a
   double-click use `w.CanvasClick(point, 2)`: two real clicks count as one only if the machine is fast enough.
 - `MainWindow` exposes `internal` members for tests (`InternalsVisibleTo LogicLab.App.Tests`). Prefer that over reflection.

@@ -54,6 +54,8 @@
         <MenuItem Header="_Run / Pause Clock" InputGesture="F5" Click="OnRunPause" />
         <MenuItem Header="_Step Clock" InputGesture="F10" Click="OnStep" />
         <MenuItem Header="R_eset" InputGesture="Ctrl+R" Click="OnReset" />
+        <Separator />
+        <MenuItem Header="_Parts Can Burn Out" ToggleType="CheckBox" Click="OnToggleBurnOut" x:Name="BurnOutMenu" ToolTip.Tip="An LED given far too much current burns out and has to be replaced. Off: it only warns." />
       </MenuItem>
       <MenuItem Header="_Help">
         <MenuItem Header="_Keyboard Shortcuts" InputGesture="F1" Click="OnShortcuts" />
