@@ -13,6 +13,9 @@ public sealed record Example(string Name, string Category, string Description, F
     public string ShortName => Folder is not null && Name.IndexOf(": ", StringComparison.Ordinal) is var colon and >= 0
         ? Name[(colon + 2)..]
         : Name;
+
+    /// <summary>Whether this is a lesson of one of the courses.</summary>
+    public bool IsLesson => Category == ExampleCircuits.Tutorials;
 }
 
 /// <summary>Ready-made circuits available from File > Examples, grouped by category.</summary>

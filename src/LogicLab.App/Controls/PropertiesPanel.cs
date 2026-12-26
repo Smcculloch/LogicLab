@@ -53,6 +53,9 @@ public sealed class PropertiesPanel : UserControl
     /// <summary>Raised by the chip's "Edit program…" button.</summary>
     public event EventHandler<ElectricalPart>? EditProgramRequested;
 
+    /// <summary>Raised by a lesson's or example's "Start again" button.</summary>
+    public event EventHandler? StartAgainRequested;
+
     /// <summary>The user's own chips, to tell whether a newer version exists.</summary>
     public ChipLibrary? Library { get; set; }
 
@@ -728,6 +731,20 @@ public sealed class PropertiesPanel : UserControl
         });
 
         if (circuit.Chip is { } chip) ShowInsideOf(chip);
+
+        if (Workspace.Example is { } example)
+        {
+            string what = example.IsLesson ? "lesson" : "example";
+            stack.Children.Add(Card(what.ToUpperInvariant(), new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    Paragraph($"Play around freely: the original {what} is always in the menu, and nothing you do here changes it. Saving makes a copy of your own."),
+                    ActionButton("Start again", () => StartAgainRequested?.Invoke(this, EventArgs.Empty)),
+                },
+            }));
+        }
 
         if (circuit.Style == CircuitStyle.Breadboard)
             stack.Children.Add(Card("BREADBOARD PROJECT", new StackPanel

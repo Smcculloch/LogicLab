@@ -99,6 +99,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   - *Breadboard*: how the holes are joined, lighting an LED, volts, amps and ohms, buttons and switches, a dimmer,
     capacitors, the transistor, gates from transistors, gates on a chip, the 555 timer, and a counter you wire
     yourself
+- Lessons and examples are yours to play with. The originals are part of the program, so nothing overwrites them:
+  File > Start Lesson Again (or Start Example Again) puts one back as it was, and saving makes a copy of your own.
 - **Examples** (File > Open Example), grouped by category:
   - *Basic Gates*: logic gates tour, NAND is universal, majority vote
   - *Combinational Circuits*: half adder, full adder, 2-bit adder, 4-bit ripple-carry adder, 1-bit comparator,

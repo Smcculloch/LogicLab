@@ -67,7 +67,8 @@ Don't "unify" them.
 
 - `MainWindow.axaml(.cs)`: menus, toolbar, tabs, keyboard shortcuts, the simulation timer (15 ms `DispatcherTimer`; only the **active** tab simulates; each tick
   simulates for at most 10 ms of real time, so a heavy circuit runs slower than real time instead of freezing the window), file dialogs.
-- `Workspace.cs`: one open circuit with its simulator, undo history, file path and dirty flag. `Document.cs` is a tab (workspace + saved view).
+- `Workspace.cs`: one open circuit with its simulator, undo history, file path and dirty flag. `Example` is the lesson or example it is, until
+  saved: those have no file, so Save asks for a copy and `StartAgain` puts the original back (undoable). `Document.cs` is a tab (workspace + saved view).
 - `Controls/CircuitCanvas.cs`: the editor surface. Pan/zoom, hit testing, selection, wiring, drag, placement ghost, scroll bars, context menu, copy/paste, PNG export.
 - `Controls/PaletteView.cs` + `ComponentPreview.cs`: the Gates/Chips/Breadboard sidebar with search.
 - `Controls/PropertiesPanel.cs`: property editors generated from `PropertyDescriptor`s, live pin values, and the workspace help card.

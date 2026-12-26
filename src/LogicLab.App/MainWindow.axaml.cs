@@ -74,6 +74,7 @@ public partial class MainWindow : Window
             else Properties.FocusFirstEditor();
         };
         Properties.EditProgramRequested += (_, chip) => OpenProgramEditor(chip);
+        Properties.StartAgainRequested += (_, _) => StartAgain();
         Canvas.PlacementEnded += (_, _) => HintText.Text = "";
         Tabs.TabSelected += (_, doc) => Activate(doc);
         Tabs.TabCloseRequested += async (_, doc) => await CloseDocumentAsync(doc);
@@ -237,6 +238,8 @@ public partial class MainWindow : Window
         EmptyHint.IsVisible = Current.Circuit.Components.Count == 0;
         Palette.Style = Current.Circuit.Style;
         Palette.ShowChipsOf(Current.Circuit);
+        StartAgainMenu.IsEnabled = Current.Example is not null;
+        StartAgainMenu.Header = Current.Example is { IsLesson: true } ? "Start Lesson A_gain" : "Start Example A_gain";
         MakeChipMenu.IsEnabled = Current.Circuit.Style == CircuitStyle.Schematic;
         CountText.Text = $"{Current.Circuit.Components.Count} parts · {Current.Circuit.Wires.Count} wires";
         UpdateCommands();
@@ -363,9 +366,19 @@ public partial class MainWindow : Window
     internal void OpenExample(Example example)
     {
         var workspace = new Workspace();
-        workspace.Load(example.Build(), example.Name);
+        workspace.Load(example);
         ShowInTab(workspace, view: null);
         HintText.Text = example.Description;
+    }
+
+    private void OnStartAgain(object? sender, RoutedEventArgs e) => StartAgain();
+
+    private void StartAgain()
+    {
+        if (Current.Example is not { } example) return;
+        if (Canvas.IsPlacing) Canvas.CancelPlacement();
+        Current.StartAgain();
+        HintText.Text = $"The {(example.IsLesson ? "lesson" : "example")} is as it was at the start. Undo (Ctrl+Z) brings your changes back.";
     }
 
     private void BuildRecentMenu()
@@ -480,11 +493,16 @@ public partial class MainWindow : Window
     private async Task<bool> ConfirmDiscard()
     {
         if (!Current.IsDirty) return true;
-        var answer = await Dialogs.Ask(this, "Save changes?",
-            $"Do you want to save the changes to {Current.DisplayName}?", "Save", "Don't Save", "Cancel");
+        const string saveCopy = "Save a Copy…";
+        var answer = Current.Example is { } example
+            ? await Dialogs.Ask(this, "Keep a copy of your changes?",
+                $"You have changed {Current.DisplayName}. The {(example.IsLesson ? "lesson" : "example")} itself always stays as it was, but you can save what you made as a file of your own.",
+                saveCopy, "Don't Save", "Cancel")
+            : await Dialogs.Ask(this, "Save changes?",
+                $"Do you want to save the changes to {Current.DisplayName}?", "Save", "Don't Save", "Cancel");
         return answer switch
         {
-            "Save" => await SaveAsync(forceDialog: false),
+            "Save" or saveCopy => await SaveAsync(forceDialog: false),
             "Don't Save" => true,
             _ => false,
         };
@@ -561,14 +579,7 @@ public partial class MainWindow : Window
         }
         if (path is null)
         {
-            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Save circuit",
-                SuggestedFileName = Path.GetFileNameWithoutExtension(Current.DisplayName),
-                DefaultExtension = CircuitSerializer.FileExtension.TrimStart('.'),
-                FileTypeChoices = [CircuitFileType],
-                ShowOverwritePrompt = true,
-            });
+            var file = await StorageProvider.SaveFilePickerAsync(SaveOptions());
             if (file is null) return false;
             path = file.TryGetLocalPath();
             if (path is null)
@@ -598,6 +609,16 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>What the save window says. A lesson or example is saved as a copy, and its name says so.</summary>
+    internal FilePickerSaveOptions SaveOptions() => new()
+    {
+        Title = Current.Example is null ? "Save circuit" : "Save your own copy",
+        SuggestedFileName = Current.Example is null ? Current.SuggestedName : $"{Current.SuggestedName} (my copy)",
+        DefaultExtension = CircuitSerializer.FileExtension.TrimStart('.'),
+        FileTypeChoices = [CircuitFileType],
+        ShowOverwritePrompt = true,
+    };
+
     private async void OnExportImage(object? sender, RoutedEventArgs e)
     {
         using var bitmap = Canvas.RenderToBitmap();
@@ -609,7 +630,7 @@ public partial class MainWindow : Window
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export image",
-            SuggestedFileName = Path.GetFileNameWithoutExtension(Current.DisplayName),
+            SuggestedFileName = Current.SuggestedName,
             DefaultExtension = "png",
             FileTypeChoices = [PngFileType],
             ShowOverwritePrompt = true,

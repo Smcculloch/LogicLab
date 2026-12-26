@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using LogicLab.Core.Editing;
+using LogicLab.Core.Examples;
 using LogicLab.Core.Model;
 using LogicLab.Core.Serialization;
 using LogicLab.Core.Simulation;
@@ -6,10 +8,13 @@ using LogicLab.Core.Simulation;
 namespace LogicLab.App;
 
 /// <summary>The open document: circuit, simulator, undo history and file identity.</summary>
-public sealed class Workspace
+public sealed partial class Workspace
 {
     private string? pendingSnapshot;
     private string? untitledName;
+
+    /// <summary>The lesson or example as it was opened. The same parts come back, so an open program editor keeps its chip.</summary>
+    private string? original;
 
     /// <param name="untitledName">Name shown until the circuit is saved, e.g. "Untitled 2".</param>
     public Workspace(string? untitledName = null)
@@ -34,7 +39,33 @@ public sealed class Workspace
     public string? FilePath { get; private set; }
     public bool IsDirty { get; private set; }
 
+    /// <summary>
+    /// The lesson or example this is, until it is saved: that makes it an ordinary file of the user's own. Examples are
+    /// built by the program and have no file, so whatever happens here, the example itself stays as it was.
+    /// </summary>
+    public Example? Example { get; private set; }
+
     public string DisplayName => FilePath is null ? untitledName ?? "Untitled" : Path.GetFileName(FilePath);
+
+    /// <summary>
+    /// A file name to suggest, without extension: "Gates Tutorial: 5. Counting" is "Gates Tutorial 5 - Counting", since a
+    /// name cannot have a colon in it on Windows.
+    /// </summary>
+    public string SuggestedName
+    {
+        get
+        {
+            if (FilePath is not null) return Path.GetFileNameWithoutExtension(FilePath);
+            string name = LessonNumber().Replace(DisplayName, " $1 - ").Replace(": ", " - ");
+            return NotInFileNames().Replace(name, "-").Trim(' ', '.') is { Length: > 0 } clean ? clean : "Untitled";
+        }
+    }
+
+    [GeneratedRegex(@": (\d+)\. ")]
+    private static partial Regex LessonNumber();
+
+    [GeneratedRegex(@"[\x00-\x1F\\/:*?""<>|]")]
+    private static partial Regex NotInFileNames();
 
     /// <summary>Raised after any edit, undo/redo, or load.</summary>
     public event EventHandler? Changed;
@@ -87,6 +118,7 @@ public sealed class Workspace
     {
         Attach(new Circuit());
         FilePath = null;
+        Example = null;
         untitledName = null;
         IsDirty = false;
         History.Clear();
@@ -98,20 +130,41 @@ public sealed class Workspace
         var result = CircuitSerializer.Open(path);
         Attach(result.Circuit);
         FilePath = path;
+        Example = null;
         IsDirty = false;
         History.Clear();
         Changed?.Invoke(this, EventArgs.Empty);
         return result;
     }
 
-    /// <summary>Loads a circuit that has no file behind it (an example).</summary>
-    public void Load(Circuit circuit, string? name = null)
+    /// <summary>Loads a circuit that has no file behind it, such as the inside of a chip.</summary>
+    public void Load(Circuit circuit, string? name = null) => Load(circuit, name, null);
+
+    public void Load(Example example)
+    {
+        Load(example.Build(), example.Name, example);
+        original = Snapshot();
+    }
+
+    private void Load(Circuit circuit, string? name, Example? example)
     {
         Attach(circuit);
         FilePath = null;
+        Example = example;
         untitledName = name;
         IsDirty = false;
         History.Clear();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Puts a lesson or example back to how it was when it was opened. Undo brings the user's changes back.</summary>
+    public void StartAgain()
+    {
+        if (Example is null || original is null) return;
+        pendingSnapshot = null;
+        History.Push(Snapshot());
+        Attach(CircuitSerializer.Load(CircuitSerializer.FromJson(original)).Circuit);
+        IsDirty = false;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -119,6 +172,7 @@ public sealed class Workspace
     {
         CircuitSerializer.Save(path, Circuit, view);
         FilePath = path;
+        Example = null;
         IsDirty = false;
         Changed?.Invoke(this, EventArgs.Empty);
     }
