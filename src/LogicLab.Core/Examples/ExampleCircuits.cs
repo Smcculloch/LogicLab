@@ -305,7 +305,7 @@ public static partial class ExampleCircuits
             b.Wire(i == 0 ? carryIn.Outputs[0] : adders[i - 1].Outputs[1], adders[i].Inputs[2]);
         }
 
-        var hex = b.At(new HexDisplay { Color = "Cyan" }, 700, 90, "Sum (hex digit)");
+        var hex = HexDigit(b, 700, 90, "Sum (hex digit)", "Cyan");
         var decimalSum = b.At(new NumberDisplay(), 700, 360, "Sum (decimal)");
         decimalSum.SetProperty("Bits", "5");
         var carryOut = b.Led(700, 560, "Carry out (16s)", "Orange");
@@ -486,7 +486,7 @@ public static partial class ExampleCircuits
         var dipB = b.At(new DipSwitch(), 60, 230, "B");
         var cin = b.At(new ToggleSwitch(), 60, 380, "Carry in");
         var adder = b.At(new Adder4(), 260, 70);
-        var hex = b.At(new HexDisplay { Color = "Cyan" }, 460, 80, "A + B");
+        var hex = HexDigit(b, 460, 80, "A + B", "Cyan");
         var carry = b.At(new Led { Color = "Orange" }, 470, 230, "Carry");
         b.Bus(dipA, 0, adder, 0, 4);
         b.Bus(dipB, 0, adder, 4, 4);
@@ -506,7 +506,7 @@ public static partial class ExampleCircuits
         var clock = b.At(new ClockSource { Frequency = 2 }, 120, 200, "Clock");
         var clear = b.At(new PushButton(), 130, 270, "Clear");
         var counter = b.At(new Counter4(), 300, 60);
-        var hex = b.At(new HexDisplay { Color = "Green" }, 500, 70, "Count");
+        var hex = HexDigit(b, 500, 70, "Count", "Green");
         var carry = b.At(new Led { Color = "Yellow" }, 500, 230, "Carry out");
         b.Wire(enable.Outputs[0], counter.Inputs[5]);
         b.Wire(clock.Outputs[0], counter.Inputs[6]);
@@ -525,7 +525,7 @@ public static partial class ExampleCircuits
         var op = b.At(new DipSwitch(), 100, 350, "OP");
         op.SetProperty("Bits", "3");
         var alu = b.At(new Alu4(), 300, 60);
-        var hex = b.At(new HexDisplay { Color = "Cyan" }, 520, 70, "Result");
+        var hex = HexDigit(b, 520, 70, "Result", "Cyan");
         string[] flags = ["C", "Z", "N", "V"];
         for (int i = 0; i < 4; i++)
         {
@@ -548,7 +548,7 @@ public static partial class ExampleCircuits
         var input = b.At(new DipSwitch(), 100, 150, "Input");
         var adder = b.At(new Adder4(), 300, 60);
         var register = b.At(new Register4(), 560, 60);
-        var total = b.At(new HexDisplay { Color = "Yellow" }, 760, 70, "Total");
+        var total = HexDigit(b, 760, 70, "Total", "Yellow");
         var load = b.At(new Constant(), 490, 170);
         var add = b.At(new PushButton(), 470, 260, "Add");
         var clear = b.At(new PushButton(), 470, 330, "Clear");

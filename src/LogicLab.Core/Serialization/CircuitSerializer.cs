@@ -104,6 +104,8 @@ public static class CircuitSerializer
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    private static readonly JsonSerializerOptions FingerprintOptions = new(Options) { NewLine = "\r\n" };
+
     public static CircuitDocument ToDocument(Circuit circuit, IEnumerable<Component>? subset = null, ViewDto? view = null)
     {
         var included = (subset ?? circuit.Components).ToHashSet();
@@ -242,7 +244,8 @@ public static class CircuitSerializer
 
     public static string ToJson(CircuitDocument doc) => JsonSerializer.Serialize(doc, Options);
 
-    internal static string ToJson(ChipDto chip) => JsonSerializer.Serialize(chip, Options);
+    /// <summary>For fingerprints, so the same on every system: line endings would otherwise differ.</summary>
+    internal static string ToJson(ChipDto chip) => JsonSerializer.Serialize(chip, FingerprintOptions);
 
     public static CircuitDocument FromJson(string json)
     {
@@ -252,7 +255,44 @@ public static class CircuitSerializer
             throw new InvalidDataException("This is not a LogicLab circuit file.");
         if (doc.Version > CircuitDocument.CurrentVersion)
             throw new InvalidDataException($"This file was saved by a newer version of LogicLab (format v{doc.Version}).");
+        ReplaceHexDisplays(doc);
         return doc;
+    }
+
+    /// <summary>
+    /// The Hex Display of older versions is now a <see cref="NumberDisplay"/> with 4 bits, shown as hexadecimal: its pins
+    /// are the same and in the same places. It is replaced as the file is read, inside chips too.
+    /// </summary>
+    private static void ReplaceHexDisplays(CircuitDocument doc)
+    {
+        static bool Replace(IEnumerable<ComponentDto> components)
+        {
+            bool any = false;
+            foreach (var dto in components.Where(c => c.Type == "HEX_DISPLAY"))
+            {
+                dto.Type = "NUMBER_DISPLAY";
+                // In the order a display saves them, so a chip comes out the same as one saved since.
+                dto.Properties["Bits"] = "4";
+                dto.Properties["Base"] = NumberDisplay.Hexadecimal;
+                any = true;
+            }
+            return any;
+        }
+
+        Replace(doc.Components);
+        var fingerprints = new Dictionary<string, string>();
+        foreach (var chip in doc.Chips ?? [])
+        {
+            string before = new ChipDefinition(chip).Fingerprint;
+            if (Replace(chip.Components ?? [])) fingerprints[before] = new ChipDefinition(chip).Fingerprint;
+        }
+        if (fingerprints.Count == 0) return;
+
+        // What a chip remembers goes with its fingerprint, and the parts inside are still the same ones.
+        foreach (var state in doc.Components.Select(c => c.State).OfType<Dictionary<string, string>>())
+            foreach (var (key, value) in state.ToList())
+                if ((key == CustomChip.VersionKey || key.EndsWith("." + CustomChip.VersionKey, StringComparison.Ordinal)) && fingerprints.TryGetValue(value, out var now))
+                    state[key] = now;
     }
 
     public static void Save(string path, Circuit circuit, ViewDto? view = null) =>

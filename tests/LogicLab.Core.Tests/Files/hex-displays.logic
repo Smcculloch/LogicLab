@@ -1,0 +1,297 @@
+{
+  "format": "LogicLab",
+  "version": 1,
+  "components": [
+    {
+      "id": "ca72e6dc-7dba-40f8-9a3f-a83d8365287f",
+      "type": "DIP",
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "properties": {
+        "Label": "Bits",
+        "Bits": "4"
+      },
+      "state": {
+        "value": "5"
+      },
+      "outputs": "1010"
+    },
+    {
+      "id": "017fd8e8-2945-4251-977d-3283f13e77d7",
+      "type": "SWITCH",
+      "x": 0,
+      "y": 160,
+      "rotation": 0,
+      "properties": {
+        "Label": "Load"
+      },
+      "state": {
+        "on": "1"
+      },
+      "outputs": "1"
+    },
+    {
+      "id": "46ca876c-5eb4-451f-9146-1c761347547e",
+      "type": "SWITCH",
+      "x": 0,
+      "y": 220,
+      "rotation": 0,
+      "properties": {
+        "Label": "Clock"
+      },
+      "state": {
+        "on": "1"
+      },
+      "outputs": "1"
+    },
+    {
+      "id": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "type": "CUSTOM",
+      "chip": "11111111-2222-3333-4444-555555555555",
+      "x": 200,
+      "y": 0,
+      "rotation": 0,
+      "properties": {
+        "Label": "Keep"
+      },
+      "state": {
+        "version": "A004C87D3C916D8F",
+        "levels": "B.53",
+        "0.clk": "1",
+        "0.value": "11"
+      },
+      "outputs": "1101"
+    },
+    {
+      "id": "77dd0229-505d-491e-a40e-f04d926effb3",
+      "type": "HEX_DISPLAY",
+      "x": 460,
+      "y": 200,
+      "rotation": 0,
+      "properties": {
+        "Label": "Now",
+        "Color": "Cyan"
+      }
+    },
+    {
+      "id": "52372092-e368-4ada-8b8a-c3c1c46059d7",
+      "type": "HEX_DISPLAY",
+      "x": 460,
+      "y": 0,
+      "rotation": 0,
+      "properties": {
+        "Label": "Kept",
+        "Color": "Red"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "ca72e6dc-7dba-40f8-9a3f-a83d8365287f",
+      "fromPin": 0,
+      "to": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "toPin": 0
+    },
+    {
+      "from": "ca72e6dc-7dba-40f8-9a3f-a83d8365287f",
+      "fromPin": 0,
+      "to": "77dd0229-505d-491e-a40e-f04d926effb3",
+      "toPin": 0
+    },
+    {
+      "from": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "fromPin": 0,
+      "to": "52372092-e368-4ada-8b8a-c3c1c46059d7",
+      "toPin": 0
+    },
+    {
+      "from": "ca72e6dc-7dba-40f8-9a3f-a83d8365287f",
+      "fromPin": 1,
+      "to": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "toPin": 1
+    },
+    {
+      "from": "ca72e6dc-7dba-40f8-9a3f-a83d8365287f",
+      "fromPin": 1,
+      "to": "77dd0229-505d-491e-a40e-f04d926effb3",
+      "toPin": 1
+    },
+    {
+      "from": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "fromPin": 1,
+      "to": "52372092-e368-4ada-8b8a-c3c1c46059d7",
+      "toPin": 1
+    },
+    {
+      "from": "ca72e6dc-7dba-40f8-9a3f-a83d8365287f",
+      "fromPin": 2,
+      "to": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "toPin": 2
+    },
+    {
+      "from": "ca72e6dc-7dba-40f8-9a3f-a83d8365287f",
+      "fromPin": 2,
+      "to": "77dd0229-505d-491e-a40e-f04d926effb3",
+      "toPin": 2
+    },
+    {
+      "from": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "fromPin": 2,
+      "to": "52372092-e368-4ada-8b8a-c3c1c46059d7",
+      "toPin": 2
+    },
+    {
+      "from": "ca72e6dc-7dba-40f8-9a3f-a83d8365287f",
+      "fromPin": 3,
+      "to": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "toPin": 3
+    },
+    {
+      "from": "ca72e6dc-7dba-40f8-9a3f-a83d8365287f",
+      "fromPin": 3,
+      "to": "77dd0229-505d-491e-a40e-f04d926effb3",
+      "toPin": 3
+    },
+    {
+      "from": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "fromPin": 3,
+      "to": "52372092-e368-4ada-8b8a-c3c1c46059d7",
+      "toPin": 3
+    },
+    {
+      "from": "017fd8e8-2945-4251-977d-3283f13e77d7",
+      "fromPin": 0,
+      "to": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "toPin": 4
+    },
+    {
+      "from": "46ca876c-5eb4-451f-9146-1c761347547e",
+      "fromPin": 0,
+      "to": "db3dbf3b-c503-49aa-8a7e-7b8619e894cc",
+      "toPin": 5
+    }
+  ],
+  "chips": [
+    {
+      "id": "11111111-2222-3333-4444-555555555555",
+      "name": "Keep 4",
+      "components": [
+        {
+          "id": "465be5d5-f8ba-4b97-9bae-85e945bacb65",
+          "type": "DIP",
+          "x": 0,
+          "y": 0,
+          "rotation": 0,
+          "properties": {
+            "Label": "D",
+            "Bits": "4"
+          }
+        },
+        {
+          "id": "d8608b62-19a6-4033-9f71-7eefef487af8",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 160,
+          "rotation": 0,
+          "properties": {
+            "Label": "LD"
+          }
+        },
+        {
+          "id": "635bb180-b4e5-453a-8385-c66e81796b80",
+          "type": "SWITCH",
+          "x": 0,
+          "y": 220,
+          "rotation": 0,
+          "properties": {
+            "Label": "CLK"
+          }
+        },
+        {
+          "id": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "type": "REGISTER4",
+          "x": 200,
+          "y": 0,
+          "rotation": 0,
+          "properties": {
+            "Label": ""
+          }
+        },
+        {
+          "id": "97d1bd70-d1b4-430a-888b-b4b4c85d5401",
+          "type": "HEX_DISPLAY",
+          "x": 460,
+          "y": 0,
+          "rotation": 0,
+          "properties": {
+            "Label": "Q",
+            "Color": "Red"
+          }
+        }
+      ],
+      "wires": [
+        {
+          "from": "465be5d5-f8ba-4b97-9bae-85e945bacb65",
+          "fromPin": 0,
+          "to": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "toPin": 0
+        },
+        {
+          "from": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "fromPin": 0,
+          "to": "97d1bd70-d1b4-430a-888b-b4b4c85d5401",
+          "toPin": 0
+        },
+        {
+          "from": "465be5d5-f8ba-4b97-9bae-85e945bacb65",
+          "fromPin": 1,
+          "to": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "toPin": 1
+        },
+        {
+          "from": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "fromPin": 1,
+          "to": "97d1bd70-d1b4-430a-888b-b4b4c85d5401",
+          "toPin": 1
+        },
+        {
+          "from": "465be5d5-f8ba-4b97-9bae-85e945bacb65",
+          "fromPin": 2,
+          "to": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "toPin": 2
+        },
+        {
+          "from": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "fromPin": 2,
+          "to": "97d1bd70-d1b4-430a-888b-b4b4c85d5401",
+          "toPin": 2
+        },
+        {
+          "from": "465be5d5-f8ba-4b97-9bae-85e945bacb65",
+          "fromPin": 3,
+          "to": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "toPin": 3
+        },
+        {
+          "from": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "fromPin": 3,
+          "to": "97d1bd70-d1b4-430a-888b-b4b4c85d5401",
+          "toPin": 3
+        },
+        {
+          "from": "d8608b62-19a6-4033-9f71-7eefef487af8",
+          "fromPin": 0,
+          "to": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "toPin": 4
+        },
+        {
+          "from": "635bb180-b4e5-453a-8385-c66e81796b80",
+          "fromPin": 0,
+          "to": "ba553f8f-0a67-4dea-890c-687910ad610c",
+          "toPin": 5
+        }
+      ]
+    }
+  ]
+}

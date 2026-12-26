@@ -165,33 +165,17 @@ public sealed class NumberDisplay : ColoredDisplay
     }
 }
 
-/// <summary>
-/// One seven-segment digit with a built-in hex decoder: its 4 binary inputs map exactly onto one hex digit 0-F.
-/// </summary>
-public sealed class HexDisplay : ColoredDisplay
-{
-    public HexDisplay() : base("HEX_DISPLAY", "Red")
-    {
-        Width = 70;
-        Height = 110;
-        for (int i = 0; i < 4; i++)
-            AddInput($"D{i}", 0, 30 + 20 * i);
-    }
-
-    public int Value => InBits(0, 4);
-
-    /// <summary>Segment bit masks (bit 0 = a ... bit 6 = g) for hex digits 0-F.</summary>
-    public static readonly int[] SegmentPatterns =
-    [
-        0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07,
-        0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71,
-    ];
-}
-
 /// <summary>Raw seven-segment display: one input per segment plus decimal point.</summary>
 public sealed class SevenSegmentDisplay : ColoredDisplay
 {
     public static readonly string[] SegmentNames = ["a", "b", "c", "d", "e", "f", "g", "dp"];
+
+    /// <summary>Segment bit masks (bit 0 = a ... bit 6 = g) for hex digits 0-F.</summary>
+    public static readonly int[] DigitPatterns =
+    [
+        0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07,
+        0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71,
+    ];
 
     public SevenSegmentDisplay() : base("SEVEN_SEG", "Red")
     {

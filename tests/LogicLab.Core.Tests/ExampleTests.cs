@@ -103,10 +103,10 @@ public class ExampleTests
         var (c, sim) = Load("4-bit Ripple-Carry Adder");
         var dipA = c.Components.OfType<DipSwitch>().Single(d => d.Label == "A");
         var dipB = c.Components.OfType<DipSwitch>().Single(d => d.Label == "B");
-        var hex = c.Components.OfType<HexDisplay>().Single();
-        var dec = c.Components.OfType<NumberDisplay>().Single();
+        var hex = c.Components.OfType<NumberDisplay>().Single(d => d.Label == "Sum (hex digit)");
+        var dec = c.Components.OfType<NumberDisplay>().Single(d => d.Label == "Sum (decimal)");
 
-        Assert.Equal(1, hex.Value); // starts at 9 + 8 = 17 = 0x11
+        Assert.Equal("1", hex.Text); // starts at 9 + 8 = 17 = 0x11
         Assert.Equal("17", dec.Text.Trim());
         Assert.True(Lit(c, "Carry out (16s)"));
 
@@ -120,7 +120,7 @@ public class ExampleTests
                     c.MarkDirty(dipB);
                     Set(c, sim, ("Carry in", cin == 1));
                     int sum = a + b + cin;
-                    Assert.Equal(sum & 0xF, hex.Value);
+                    Assert.Equal((sum & 0xF).ToString("X"), hex.Text);
                     Assert.Equal(sum > 15, Lit(c, "Carry out (16s)"));
                     Assert.Equal(sum.ToString(), dec.Text.Trim());
                 }

@@ -56,7 +56,6 @@ public static class ComponentRenderer
                 case Constant k: DrawConstant(ctx, k, flip); break;
                 case DipSwitch d: DrawDip(ctx, d, flip); break;
                 case Led l: DrawLed(ctx, l); break;
-                case HexDisplay h: DrawHexDisplay(ctx, h); break;
                 case NumberDisplay n: DrawNumberDisplay(ctx, n, flip); break;
                 case SevenSegmentDisplay s: DrawSevenSegment(ctx, s, settings); break;
                 case Note n: DrawNote(ctx, n, flip); break;
@@ -119,7 +118,7 @@ public static class ComponentRenderer
         Constant => 12,
         DipSwitch => 14,
         Led => 13,
-        HexDisplay or SevenSegmentDisplay or NumberDisplay => 10,
+        SevenSegmentDisplay or NumberDisplay => 10,
         Chip => ChipLeg,
         _ => 0,
     };
@@ -337,14 +336,6 @@ public static class ComponentRenderer
     private static void DrawDisplayPanel(DrawingContext ctx, Component c) =>
         ctx.DrawRectangle(Paint.DisplayFill, Paint.ThinOutlinePen, new Rect(10, 0, c.Width - 10, c.Height), 6, 6, Paint.ComponentShadow);
 
-    private static void DrawHexDisplay(DrawingContext ctx, HexDisplay h)
-    {
-        DrawDisplayPanel(ctx, h);
-        DrawDigit(ctx, new Rect(25, 16, 32, 78), HexDisplay.SegmentPatterns[h.Value], Paint.LedColor(h.Color));
-        for (int i = 0; i < 4; i++)
-            TextCache.Draw(ctx, i.ToString(), new Point(16, h.Inputs[i].LocalY), 7, Paint.TextDimBrush, mono: true);
-    }
-
     private static void DrawNumberDisplay(DrawingContext ctx, NumberDisplay n, bool flip)
     {
         DrawDisplayPanel(ctx, n);
@@ -384,8 +375,8 @@ public static class ComponentRenderer
     /// <summary>Seven-segment pattern for a hex digit, a minus sign or a blank.</summary>
     private static int GlyphPattern(char c) => c switch
     {
-        >= '0' and <= '9' => HexDisplay.SegmentPatterns[c - '0'],
-        >= 'A' and <= 'F' => HexDisplay.SegmentPatterns[c - 'A' + 10],
+        >= '0' and <= '9' => SevenSegmentDisplay.DigitPatterns[c - '0'],
+        >= 'A' and <= 'F' => SevenSegmentDisplay.DigitPatterns[c - 'A' + 10],
         '-' => 0x40,
         _ => 0,
     };

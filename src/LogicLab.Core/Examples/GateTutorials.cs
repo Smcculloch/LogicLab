@@ -41,6 +41,15 @@ public static partial class ExampleCircuits
         return display;
     }
 
+    /// <summary>One hexadecimal digit, for four wires.</summary>
+    private static NumberDisplay HexDigit(Builder b, double x, double y, string label, string color)
+    {
+        var display = Number(b, x, y, 4, label);
+        display.SetProperty("Base", NumberDisplay.Hexadecimal);
+        display.Color = color;
+        return display;
+    }
+
     private static Circuit LessonOnAndOff()
     {
         var b = new Builder();
@@ -199,7 +208,7 @@ public static partial class ExampleCircuits
         y = p.Step("2. Hexadecimal. People write four bits as one digit: 0 to 9, then A to F for 10 to 15. " +
                    "Set the switches (the top one is worth 1) and compare the two displays.\n\nEach digit is exactly four wires, which is why programmers like it.", 130);
         var dip = b.At(new DipSwitch { Value = 12 }, x, y + 5, "Bits");
-        var hex = b.At(new HexDisplay { Color = "Cyan" }, x + 160, y, "Hex");
+        var hex = HexDigit(b, x + 160, y, "Hex", "Cyan");
         var plain = Number(b, x + 300, y, 4, "Decimal");
         b.Bus(dip, 0, hex, 0, 4);
         b.Bus(dip, 0, plain, 0, 4);

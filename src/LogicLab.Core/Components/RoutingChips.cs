@@ -51,5 +51,5 @@ public sealed class PriorityEncoder8() : Chip("ENCODER8", "PRIORITY ENC", Bus("I
 /// <summary>Hex to seven-segment decoder: drives a raw 7-segment display (outputs a-g).</summary>
 public sealed class SevenSegmentDecoder() : Chip("DECODER_7SEG", "HEX > 7SEG", Bus("D", 4), ["a", "b", "c", "d", "e", "f", "g"])
 {
-    public override void Evaluate() => OutBits(0, 7, HexDisplay.SegmentPatterns[InBits(0, 4)]);
+    public override void Evaluate() => OutBits(0, 7, SevenSegmentDisplay.DigitPatterns[InBits(0, 4)]);
 }

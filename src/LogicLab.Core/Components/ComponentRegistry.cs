@@ -84,7 +84,6 @@ public static class ComponentRegistry
         Add(CategoryInputs, g, "Constant", "Fixed logic level (1 or 0).", () => new Constant());
         Add(CategoryInputs, g, "DIP Switch", "Bank of switches forming a binary number (bit 0 at the top).", () => new DipSwitch());
         Add(CategoryOutputs, g, "LED", "Lights up when its input is 1.", () => new Led());
-        Add(CategoryOutputs, g, "Hex Display", "One hex digit 0-F: a built-in decoder turns its 4 binary inputs into segments.", () => new HexDisplay());
         Add(CategoryOutputs, g, "Number Display", "Shows 1-8 input bits as a decimal (optionally signed), hexadecimal or binary number.", () => new NumberDisplay());
         Add(CategoryOutputs, g, "7-Segment", "Raw seven-segment display, one input per segment (a-g, dp).", () => new SevenSegmentDisplay());
         Add(CategoryAnnotations, g, "Text Note", "Free text label for documenting your circuit.", () => new Note());

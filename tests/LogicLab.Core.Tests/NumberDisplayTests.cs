@@ -69,4 +69,37 @@ public class NumberDisplayTests
         Assert.True(copy.Signed);
         Assert.Equal(4, copy.DigitCount); // "-128"
     }
+
+    /// <summary>
+    /// A file saved when there was still a separate Hex Display: one shows the switches, one what a chip remembers, and
+    /// there is one inside that chip.
+    /// </summary>
+    [Fact]
+    public void HexDisplaysInOldFilesBecomeNumberDisplays()
+    {
+        string old = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Files", "hex-displays.logic"));
+        Assert.Contains("HEX_DISPLAY", old);
+
+        var loaded = CircuitSerializer.Load(CircuitSerializer.FromJson(old));
+        Assert.Empty(loaded.Warnings);
+        var c = loaded.Circuit;
+        NumberDisplay Display(string label) => c.Components.OfType<NumberDisplay>().Single(d => d.Label == label);
+        NumberDisplay now = Display("Now"), kept = Display("Kept");
+
+        Assert.Equal((NumberDisplay.Hexadecimal, 4, "Cyan", 460.0, 200.0), (now.Base, now.Bits, now.Color, now.X, now.Y));
+        Assert.Equal("Red", kept.Color);
+        Assert.All(now.Inputs.Concat(kept.Inputs), pin => Assert.True(pin.IsConnected));
+
+        var sim = new LogicLab.Core.Simulation.Simulator(c);
+        sim.Settle();
+        Assert.Equal(("5", "B"), (now.Text, kept.Text)); // the chip still remembers 11
+
+        // Saved again it is a present-day file, and the chip in it is the same version as when the old file is read again.
+        string saved = CircuitSerializer.ToJson(CircuitSerializer.ToDocument(c));
+        Assert.DoesNotContain("HEX_DISPLAY", saved);
+        var again = CircuitSerializer.Load(CircuitSerializer.FromJson(saved)).Circuit;
+        Assert.True(again.Chips.HasSame(c.Chips.All.Single().Id, c.Chips));
+        var inside = c.Chips.All.Single().ToCircuit(c.Chips);
+        Assert.Equal(c.Chips.All.Single().Fingerprint, ChipDefinition.FromCircuit(inside, inside.Chip!).Fingerprint);
+    }
 }

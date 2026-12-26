@@ -108,7 +108,8 @@ public sealed class CustomChip : Chip
     // Everything inside, all the way down, in one flat dictionary: "levels" holds the output levels of each part, in
     // order, and "3.q" is entry "q" of part 3, which may itself be a chip.
 
-    private const string VersionKey = "version", LevelsKey = "levels";
+    internal const string VersionKey = "version";
+    private const string LevelsKey = "levels";
 
     public override void SaveState(IDictionary<string, string> state)
     {

@@ -112,7 +112,7 @@ public class CustomChipTests
         for (int i = 0; i < 4; i++) m.Circuit.Connect(data.Outputs[i], register.Inputs.First(p => p.Name == $"D{i}"));
         m.Circuit.Connect(load, register.Inputs.First(p => p.Name == "LD"));
         m.Circuit.Connect(clock, register.Inputs.First(p => p.Name == "CLK"));
-        var display = m.Add(new HexDisplay(), "Q");
+        var display = m.Add(new NumberDisplay(), "Q");
         for (int i = 0; i < 4; i++) m.Circuit.Connect(register.Outputs[i], display.Inputs[i]);
         return m.Make("REG");
     }

@@ -38,7 +38,7 @@ Don't "unify" them.
   `Components/CustomChip.cs` is the component.
 - `Model/Pin.cs`, `Wire.cs`, `Geometry.cs` (`Point2`, `Rect2`, `PinSide`), `PropertyDescriptor.cs`.
 - `Simulation/Simulator.cs`: event-driven, unit-delay simulator; `IClockSource`.
-- `Components/`: `Gate`, `Inputs` (switch, button, clock, constant, DIP), `Outputs` (LED, hex/number/7-seg
+- `Components/`: `Gate`, `Inputs` (switch, button, clock, constant, DIP), `Outputs` (LED, number/7-seg
   displays, note), `Chip` + `SequentialChip` bases, `ArithmeticChips`, `RoutingChips`, `MemoryChips`.
 - `Components/ComponentRegistry.cs`: the catalogue. Registration order is palette order.
 - `Serialization/CircuitSerializer.cs`: the JSON `.logic` format (also used for undo snapshots and the clipboard).
@@ -222,6 +222,8 @@ copy/paste, and will not save. If you add component data, make sure it round-tri
 
 **File format compatibility.** The `.logic` JSON identifies components by **`TypeId`** and wires by **pin index**.
 - Never rename an existing `TypeId` or reorder or remove existing pins. Old files would load wrong or drop wires. Add new pins at the end, or add a new type.
+- A type that is dropped is replaced as files are read: see `CircuitSerializer.ReplaceHexDisplays` (the Hex Display became a
+  `NumberDisplay`), tested with a file from before. The replacement must keep the pins, and chips must keep what they remember.
 - Unknown types and out-of-range pins load as warnings, not errors.
 - The pin order of a user-made chip follows from its definition, which every file carries: keep `ChipDefinition.FindPorts` stable.
 - `CircuitDocument.CurrentVersion` is 1. Bump it only for a change older builds cannot read, and keep loading v1.

@@ -297,7 +297,7 @@ public class TutorialTests
 
         s.Dial(11);
         Assert.Equal(11, s.Shows("Decimal"));
-        Assert.Equal(11, s.Part<HexDisplay>("Hex").Value);
+        Assert.Equal("B", s.Part<NumberDisplay>("Hex").Text);
     }
 
     [Fact]

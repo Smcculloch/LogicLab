@@ -12,7 +12,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 ## Features
 
 - **Three parts menus** on the left: **Gates** (AND, OR, NOT, NAND, NOR, XOR, XNOR, Buffer, switches,
-  buttons, clock, DIP switches, LEDs, hex digit, number display, 7-segment display, text notes) and **Chips**
+  buttons, clock, DIP switches, LEDs, number display, 7-segment display, text notes) and **Chips**
   (half/full adder, 4-bit adder, adder/subtractor, comparator, multiplier, ALU, multiplexers,
   demultiplexer, decoders, priority encoder, 7-segment decoder, SR/D latches, D/JK/T flip-flops,
   register, counter, shift register, 16x4 and 256x8 RAM, 256x8 ROM) and **Breadboard** (below). The search box
@@ -74,8 +74,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **Workspace**: drag parts in (or click a part, then click the workspace), drag between pins to wire,
   live green/grey signal colouring, curved or straight wires, feedback wires that route around parts,
   zoom, scrolling with scroll bars, box selection, copy/paste/duplicate, rotate, unlimited undo/redo.
-- **Displays**: wires always carry binary. The *Hex Display* is one digit with a built-in hex decoder
-  (4 bits = 0-F). The *Number Display* shows 1-8 bits as decimal (optionally signed two's complement),
+- **Displays**: wires always carry binary. The *Number Display* shows 1-8 bits as decimal (optionally signed two's complement),
   hexadecimal or binary, doing internally what a binary-to-BCD converter and digit decoders do in hardware.
 - **Properties panel**: labels, gate input count (2-8), clock frequency, LED colour and built-in resistor,
   DIP width, lead spacing and offset, battery lead order, plus live pin values for the selection.
