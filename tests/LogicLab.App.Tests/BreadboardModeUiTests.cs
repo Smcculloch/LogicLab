@@ -206,15 +206,10 @@ public class BreadboardModeUiTests
         Assert.Single(jumper.Bends);
 
         // Double-click the bend to remove it; undo brings it back.
-        // Both clicks go in back to back, without pumping in between, so a slow test run cannot turn them into two
-        // single clicks.
         var bend = w.At(jumper.Bends[0]);
-        w.MouseMove(bend);
-        w.MouseDown(bend, MouseButton.Left);
-        w.MouseUp(bend, MouseButton.Left);
-        w.MouseDown(bend, MouseButton.Left);
-        w.MouseUp(bend, MouseButton.Left);
-        Ui.Pump();
+        w.CanvasClick(bend, 1);
+        Assert.Single(jumper.Bends);
+        w.CanvasClick(bend, 2);
         Assert.Empty(jumper.Bends);
         w.Key(Key.Z, KeyModifiers.Control);
         Ui.Pump();
@@ -319,6 +314,49 @@ public class BreadboardModeUiTests
             CloseUp(w, transistor.Bounds.Center + new Point2(60, 40));
             w.Snapshot(snapshot + "-transistors");
         }
+    }
+
+    /// <summary>The window's own timer runs the simulation (the other tests turn it off and advance time themselves).</summary>
+    [AvaloniaFact]
+    public async Task TheSimulationFollowsRealTime()
+    {
+        var w = Ui.Open();
+        OpenKit(w, "Ben Eater: 555 Astable");
+        var sim = w.Canvas.Workspace.Simulator;
+        Assert.Equal(0, sim.Time);
+        w.FollowsRealTime = true;
+        for (int i = 0; i < 200 && sim.Time < 0.1; i++)
+        {
+            await Task.Delay(15, TestContext.Current.CancellationToken); // lets the window's event loop run, timers and all
+        }
+        w.FollowsRealTime = false;
+        Assert.True(sim.Time >= 0.1, $"only {sim.Time:0.000} s simulated");
+    }
+
+    /// <summary>
+    /// Two quick clicks at one point of the screen are not a double-click when the view moved in between and another
+    /// part is there now: the second click selects that part, like any first click.
+    /// </summary>
+    [AvaloniaFact]
+    public void QuickClicksOnTwoPartsAreNotADoubleClick()
+    {
+        var w = Ui.Open();
+        OpenKit(w, "Ben Eater: Clock Module");
+        var chips = w.Circuit().Components.OfType<DipPart>().Take(2).ToList();
+        int activated = 0;
+        w.Canvas.ComponentActivated += (_, _) => activated++;
+
+        CloseUp(w, chips[0].Bounds.Center, 2);
+        w.CanvasClick(w.At(chips[0].Bounds.Center), 1);
+        Assert.Equal([chips[0]], w.Canvas.Selection);
+        CloseUp(w, chips[1].Bounds.Center, 2);
+        w.CanvasClick(w.At(chips[1].Bounds.Center), 2);
+        Assert.Equal([chips[1]], w.Canvas.Selection);
+        Assert.Equal(0, activated);
+
+        // On the part the first click selected, it is one.
+        w.CanvasClick(w.At(chips[1].Bounds.Center), 2);
+        Assert.Equal(1, activated);
     }
 
     [AvaloniaFact]

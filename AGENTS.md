@@ -245,6 +245,8 @@ handled in `OnWindowKeyDown` (canvas keys in `CircuitCanvas.OnKeyDown`). Keep th
   `ChipCpu` against a `FakeIo`.
 - Core: `new Bench()` → `Switch()`/`Add(...)`/`Wire(...)`/`Set(...)`/`SetBits(...)` → `Settle()` (asserts the circuit settled) → assert on `Pin.Value` or `Bench.Read(pins)`.
 - UI: `[AvaloniaFact]`, `var w = Ui.Open();`, then `w.Tile("AND")`, `w.At(x, y)` (world → window coordinates), `w.Click`, `w.Drag`, `w.Key`, `w.Search`, `w.Circuit()`. Call `Ui.Pump()` after poking state directly. Pass `new RecentFiles(Ui.TempStorePath())` (the default for `Ui.Open`) so tests never touch real user settings.
+- `Ui.Open` turns `MainWindow.FollowsRealTime` off, so nothing simulates until the test runs the simulator (`Advance`). For a
+  double-click use `w.CanvasClick(point, 2)`: two real clicks count as one only if the machine is fast enough.
 - `MainWindow` exposes `internal` members for tests (`InternalsVisibleTo LogicLab.App.Tests`). Prefer that over reflection.
 - New behaviour gets a test. Run the full `dotnet test LogicLab.slnx` before calling work done.
 

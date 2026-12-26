@@ -31,6 +31,9 @@ internal static class Ui
     {
         var window = new MainWindow(null, recent ?? new RecentFiles(TempStorePath())) { Width = 1440, Height = 900 };
         window.Show();
+        // Simulated input runs every event that is due. On a slow machine a heavy circuit's next tick is always due by
+        // the end of the last one, so each click would wait for a lull.
+        window.FollowsRealTime = false;
         Pump();
         return window;
     }
@@ -71,6 +74,20 @@ internal static class Ui
         w.MouseMove(p, raw);
         w.MouseDown(p, MouseButton.Left, raw);
         w.MouseUp(p, MouseButton.Left, raw);
+        Pump();
+    }
+
+    /// <summary>
+    /// A press and release on the canvas that counts as the given click of a quick series (2 = a double-click). The
+    /// count normally comes from the real time between clicks, which a slow test run can stretch and a fast one shrink.
+    /// </summary>
+    public static void CanvasClick(this MainWindow w, Point p, int clickCount)
+    {
+        var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true);
+        w.Canvas.RaiseEvent(new PointerPressedEventArgs(w.Canvas, pointer, w, p, 0,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, clickCount));
+        w.Canvas.RaiseEvent(new PointerReleasedEventArgs(w.Canvas, pointer, w, p, 0,
+            new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
         Pump();
     }
 

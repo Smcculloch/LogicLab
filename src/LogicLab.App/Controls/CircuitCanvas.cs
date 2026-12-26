@@ -739,7 +739,9 @@ public sealed class CircuitCanvas : Control
 
         if (hit.Component is { } component)
         {
-            if (e.ClickCount == 2 && !component.IsInteractive)
+            // The first click must have selected this part: two quick clicks at one point of the screen can land on
+            // different parts when the view moves in between.
+            if (e.ClickCount == 2 && !component.IsInteractive && selection.Contains(component))
             {
                 ComponentActivated?.Invoke(this, component);
                 mode = Mode.None;

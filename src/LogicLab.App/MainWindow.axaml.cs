@@ -122,6 +122,13 @@ public partial class MainWindow : Window
 
     // ---- Simulation loop ------------------------------------------------------------------------
 
+    /// <summary>Whether the simulation follows real time. Tests turn this off and advance it themselves.</summary>
+    internal bool FollowsRealTime
+    {
+        get => timer.IsEnabled;
+        set => timer.IsEnabled = value;
+    }
+
     private void OnTick(object? sender, EventArgs e)
     {
         double now = clock.Elapsed.TotalSeconds;
