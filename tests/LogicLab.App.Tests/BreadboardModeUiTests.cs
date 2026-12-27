@@ -298,6 +298,7 @@ public class BreadboardModeUiTests
     [InlineData("Neural Net: One Neuron", "76-one-neuron")]
     [InlineData("Neural Net: XOR Network", "77-xor-network")]
     [InlineData("Neural Net: A Neuron That Learns", "78-learning-neuron")]
+    [InlineData("Neural Net: Multiply and Add", "83-multiply-and-add")]
     public void LogicChipProjectsRunInTheWindow(string example, string snapshot)
     {
         var w = Ui.Open();

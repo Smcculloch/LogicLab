@@ -158,4 +158,72 @@ public static partial class ExampleCircuits
             foreach (var slide in b.Circuit.Components.OfType<SlideSwitch>()) slide.IsOn = slide.Label != answers[0];
             r.Join("Green", via.PinNumber(6), Led(b, board, 25, "Green"));
         });
+
+    /// <summary>
+    /// The one thing a neural network does over and over, in hardware: a 2-bit multiplier (four ANDs and an adder) into an
+    /// 8-bit adder and a register, which adds input × weight to a total at every click.
+    /// </summary>
+    private static Circuit MultiplyAndAdd()
+    {
+        var b = new Builder(CircuitStyle.Breadboard);
+        var numbers = b.Board(BreadboardSize.Full, 0, 0);
+        var multiply = b.Board(BreadboardSize.Full, 0, 230);
+        var add = b.Board(BreadboardSize.Full, 0, 460);
+        PowerTheRails(b, numbers, 5);
+        PowerBoardBelow(b, numbers, multiply);
+        PowerBoardBelow(b, multiply, add);
+        var r = new Router(b);
+
+        var x = NumberSwitches(b, r, numbers, 4, 2, "Input ");
+        var w = NumberSwitches(b, r, numbers, 16, 2, "Weight ");
+        var clock = Button(b, r, numbers, 31, "Add");
+        var clear = Button(b, r, numbers, 37, "Clear", activeLow: true);
+
+        // Multiplying as on paper: the input times each bit of the weight, the second row one place to the left.
+        //         x1w0  x0w0
+        //   x1w1  x0w1
+        var and = b.Plug(new Ic7408(), multiply, "F4", label: "AND");
+        var rows = b.Plug(new Ic74283(), multiply, "F15", label: "Multiply");
+        PowerChips(r, and, rows);
+        r.Join("Yellow", x[0], and.PinNumber(1), and.PinNumber(9));
+        r.Join("Yellow", x[1], and.PinNumber(4), and.PinNumber(12));
+        r.Join("Blue", w[0], and.PinNumber(2), and.PinNumber(5));
+        r.Join("Blue", w[1], and.PinNumber(10), and.PinNumber(13));
+        r.Join("White", and.PinNumber(6), rows.PinNumber(Ic74283.A[0]));     // x1w0
+        r.Join("White", and.PinNumber(8), rows.PinNumber(Ic74283.B[0]));     // x0w1
+        r.Join("White", and.PinNumber(11), rows.PinNumber(Ic74283.A[1]));    // x1w1
+        foreach (int pin in new[] { Ic74283.B[1], Ic74283.A[2], Ic74283.B[2], Ic74283.A[3], Ic74283.B[3], 7 }) r.Rail(rows.PinNumber(pin), plus: false);
+        Pin[] product = [and.PinNumber(3), .. Ic74283.Sum[..3].Select(rows.PinNumber)];
+        Lights(b, r, multiply, "Yellow", product);
+
+        // The total, and what it will be after the next click.
+        DipPart[] adder = [b.Plug(new Ic74283(), add, "F4", label: "Add 3-0"), b.Plug(new Ic74283(), add, "F13", label: "Add 7-4")];
+        var total = b.Plug(new Ic74273(), add, "F23", label: "Total");
+        PowerChips(r, [.. adder, total]);
+        r.Rail(adder[0].PinNumber(7), plus: false);
+        r.Join("Orange", adder[0].PinNumber(9), adder[1].PinNumber(7));      // the carry
+        for (int i = 0; i < 8; i++)
+        {
+            var part = adder[i / 4];
+            if (i < 4) r.Join("White", product[i], part.PinNumber(Ic74283.B[i]));
+            else r.Rail(part.PinNumber(Ic74283.B[i - 4]), plus: false);
+            r.Join("Green", total.PinNumber(Ic74273.Q[i]), part.PinNumber(Ic74283.A[i % 4]));
+            r.Join("Blue", part.PinNumber(Ic74283.Sum[i % 4]), total.PinNumber(Ic74273.D[i]));
+        }
+        r.Join("Orange", clock, total.PinNumber(11));
+        r.Join("Purple", clear, total.PinNumber(1));
+        Lights(b, r, add, "Green", [.. Ic74273.Q.Select(total.PinNumber)]);
+
+        b.Note(numbers.X + numbers.Width + 40, multiply.Y - 100,
+            "Multiply and add: the one thing a neural network does,\nover and over.\n\n" +
+            "A neuron takes each input times its weight, and adds\nthem all up. Say its inputs are 3, 1 and 2, and their\nweights 2, 3 and 1:\n\n" +
+            "1. Press Clear.\n" +
+            "2. Set Input to 3 (both switches on) and Weight to 2\n   (only Weight 1). The yellow LEDs show 3 × 2 = 6, in\n   binary: 0110. Click Add: the green LEDs show 6.\n" +
+            "3. Set 1 and 3, and click Add. Now they show 9.\n" +
+            "4. Set 2 and 1, and click Add: 11, or 00001011.\n\n" +
+            "Middle board: multiplying as you do on paper, but with\nonly 0s and 1s each step is an AND. The 74HC283 adds the\ntwo rows.\n\n" +
+            "Bottom board: two more 74HC283s add that to the total,\nand at the click the 74HC273 takes the answer. Each\nmultiply-and-add takes one tick of a clock.\n\n" +
+            "The 6502 has no circuit to multiply. For two 8-bit numbers\nit needs a loop, and more than a hundred ticks. Graphics\nchips have thousands of circuits like this one side by\nside, for larger numbers. That is why neural networks run\non them.", 11);
+        return b.Circuit;
+    }
 }

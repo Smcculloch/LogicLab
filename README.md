@@ -145,7 +145,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     *One Neuron*, with a knob for each weight and one for the threshold, which you turn from an OR gate into an AND
     gate, and *XOR Network*, three neurons in two layers that do what one neuron cannot. And *A Neuron That Learns*,
     a program on the 6502 computer that finds the weights by itself: set the right answers on four switches and
-    watch its attempts on the LCD
+    watch its attempts on the LCD. *Multiply and Add* does the sum of a neuron in hardware, one input a click: the
+    circuit that graphics chips have thousands of
 
 ## Install
 

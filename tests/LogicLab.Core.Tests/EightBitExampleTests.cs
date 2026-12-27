@@ -1,4 +1,5 @@
 using LogicLab.Core.Electronics;
+using LogicLab.Core.Electronics.Computer;
 using LogicLab.Core.Examples;
 using LogicLab.Core.Model;
 using LogicLab.Core.Simulation;
@@ -225,5 +226,101 @@ public class EightBitExampleTests
         Assert.Equal(0, m.Read("Red"));
         m.Press("Reset", false);
         m.AssertNoWarnings();
+    }
+
+    // ---- Multiply and add -------------------------------------------------------------------
+
+    private static void MultiplyAndAdd(Module module, int input, int weight)
+    {
+        module.SetNumber("Input ", 2, input);
+        module.SetNumber("Weight ", 2, weight);
+        module.Run(0.015);
+        module.Press("Add", true);
+        module.Press("Add", false);
+    }
+
+    [Fact]
+    public void MultipliesAndAddsAsItsNotesSay()
+    {
+        var module = new Module("Neural Net: Multiply and Add");
+        module.Press("Clear", true);
+        module.Press("Clear", false);
+        foreach (var (input, weight, product, total) in new[] { (3, 2, 6, 6), (1, 3, 3, 9), (2, 1, 2, 11) })
+        {
+            MultiplyAndAdd(module, input, weight);
+            Assert.Equal((product, total), (module.Read("Yellow"), module.Read("Green")));
+        }
+        module.AssertNoWarnings();
+        module.Press("Clear", true);
+        Assert.Equal(0, module.Read("Green"));
+        module.Press("Clear", false);
+        Assert.Equal(0, module.Read("Green"));
+    }
+
+    [Fact]
+    public void MultipliesEveryPairAndKeepsAnEightBitTotal()
+    {
+        var module = new Module("Neural Net: Multiply and Add");
+        int total = 0;
+        for (int i = 0; i < 48; i++) // every pair, three times round
+        {
+            int input = i & 3, weight = i >> 2 & 3;
+            MultiplyAndAdd(module, input, weight);
+            total += input * weight;
+            var chip = module.Circuit.Components.OfType<Ic74273>().Single();
+            Assert.Equal(total & 255, chip.Value);
+            if (i < 16) Assert.Equal((input * weight, total), (module.Read("Yellow"), module.Read("Green")));
+        }
+        for (int i = 0; i < 18; i++) MultiplyAndAdd(module, 3, 3); // past 255 it starts again from 0
+        Assert.Equal(total + 18 * 9 & 255, module.Read("Green"));
+        module.AssertNoWarnings();
+    }
+
+    /// <summary>What the notes say of the 6502, for the usual way to multiply on it: shift, and add if the bit was 1.</summary>
+    [Fact]
+    public void A6502NeedsMoreThanAHundredTicks()
+    {
+        var program = AssembledProgram.Assemble("""
+              .org $8000
+              ldx #8
+              lda #0
+              lsr $01       ; the lowest bit of the weight
+            loop:
+              bcc skip
+              clc
+              adc $00
+            skip:
+              ror           ; the answer moves right, its low byte into $01
+              ror $01
+              dex
+              bne loop
+              tay
+              clc           ; add it to the total
+              lda $01
+              adc $02
+              sta $02
+              tya
+              adc $03
+              sta $03
+            done:
+              jmp done
+            """);
+        Assert.True(program.IsValid, string.Join('\n', program.Errors));
+        foreach (var (input, weight) in new[] { (0, 0), (200, 1), (170, 85), (255, 255) })
+        {
+            var memory = program.Memory.ToArray();
+            (memory[0], memory[1], memory[2], memory[3]) = ((byte)input, (byte)weight, 100, 1);
+            var cpu = new W65C02();
+            while (!cpu.Bus.Sync) cpu.Clock(0);
+            cpu.Jump(0x8000);
+            long start = cpu.Cycles;
+            while (cpu.Bus.Address != program.Symbols["done"])
+            {
+                if (!cpu.Bus.IsRead) memory[cpu.Bus.Address] = cpu.Bus.Data;
+                cpu.Clock(cpu.Bus.IsRead ? memory[cpu.Bus.Address] : (byte)0);
+            }
+            Assert.Equal(input * weight + 356 & 0xFFFF, memory[2] | memory[3] << 8);
+            Assert.InRange(cpu.Cycles - start, 101, 250);
+        }
     }
 }
