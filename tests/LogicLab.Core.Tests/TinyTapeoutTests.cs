@@ -54,6 +54,8 @@ public class TinyTapeoutTests
         foreach (var (pin, signal) in project.Pins) Assert.Contains($"  {pin}: \"{signal}\"\n", project.Files["info.yaml"]);
         Assert.Contains($"top_module:  \"{project.TopModule}\"", project.Files["info.yaml"]);
         Assert.Contains($"module {project.TopModule} (", project.Files["src/project.v"]);
+        // How their tools find the top module (find_top_verilog in tt-support-tools): once, or they stop.
+        Assert.Single(Regex.Matches(project.Files["src/project.v"], @"(?:^|\s)module\s+(\w+)"), m => m.Groups[1].Value == project.TopModule);
         Assert.Contains($"  {project.TopModule} user_project (", project.Files["test/tb.v"]);
         Assert.Matches("^tt_um_someone_[a-z0-9_]+$", project.TopModule);
         Assert.Contains(clocks > 0 ? "clock_hz:     10000000\n" : "clock_hz:     0\n", project.Files["info.yaml"]);

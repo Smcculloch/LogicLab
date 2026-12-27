@@ -113,9 +113,10 @@ public static class TinyTapeout
             if (inputs.Count < Pins) unused.Add(VerilogBit.Join(Enumerable.Range(inputs.Count, Pins - inputs.Count).Select(i => new VerilogBit("ui_in", i, Pins))));
             if (firstIn > 0) unused.Add(VerilogBit.Join(Enumerable.Range(0, firstIn).Select(i => new VerilogBit("uio_in", i, Pins))));
 
+            // Their tools look for the word before the name anywhere, comments included, and stop if it is there twice.
             return $$"""
                 {{Header("//")}}
-                // The module {{top}} has the pins that every Tiny Tapeout project has. The circuit itself is {{export.TopModule}}, below.
+                // First the pins that every Tiny Tapeout project has. The circuit itself is {{export.TopModule}}, below.
 
                 `default_nettype none
 
