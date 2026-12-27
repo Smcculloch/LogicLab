@@ -8,7 +8,7 @@ using Board = LogicLab.Core.Electronics.Breadboard;
 namespace LogicLab.Core.Tests;
 
 /// <summary>
-/// The lessons under File > Open Example > Tutorials. Each test is a student: it does what the notes ask, checks that
+/// The lessons of the Library's courses. Each test is a student: it does what the notes ask, checks that
 /// what they promise happens, that the exercise does not work yet, and that the printed answer solves it.
 /// </summary>
 public class TutorialTests

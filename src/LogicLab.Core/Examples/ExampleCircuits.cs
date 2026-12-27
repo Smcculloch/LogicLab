@@ -4,7 +4,7 @@ using LogicLab.Core.Model;
 namespace LogicLab.Core.Examples;
 
 /// <summary>
-/// A ready-made circuit. Examples with a <paramref name="Folder"/> sit in a submenu of their category, where they are
+/// A ready-made circuit. Examples with a <paramref name="Folder"/> belong together, and are
 /// listed by <see cref="ShortName"/>.
 /// </summary>
 public sealed record Example(string Name, string Category, string Description, Func<Circuit> Build, string? Folder = null)
@@ -18,7 +18,7 @@ public sealed record Example(string Name, string Category, string Description, F
     public bool IsLesson => Category == ExampleCircuits.Tutorials;
 }
 
-/// <summary>Ready-made circuits available from File > Examples, grouped by category.</summary>
+/// <summary>Ready-made circuits for the Library, which shows them on its <see cref="Shelves"/>.</summary>
 public static partial class ExampleCircuits
 {
     public const string BasicGates = "Basic Gates";

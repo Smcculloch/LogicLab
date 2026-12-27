@@ -117,7 +117,7 @@ public static partial class ExampleCircuits
         public void Answer(string text)
         {
             var next = Text(X, Y, 100, number < course.Length
-                ? $"NEXT: File > Open Example > Tutorials, lesson {number + 1}: {course[number].Title}."
+                ? $"NEXT: lesson {number + 1} in the Library, on the left: {course[number].Title}."
                 : "That was the last lesson. Well done! The other examples are yours to explore and change.");
             Text(X, next.Y + next.Height + 10, 150, "Answer (try it first, then zoom in): " + text, 8);
         }

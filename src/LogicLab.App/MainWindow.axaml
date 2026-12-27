@@ -14,7 +14,7 @@
         <MenuItem Header="New _Breadboard Project" InputGesture="Ctrl+Shift+N" Click="OnNewBreadboard" />
         <MenuItem Header="_Open…" InputGesture="Ctrl+O" Click="OnOpen" />
         <MenuItem Header="Open _Recent" x:Name="RecentMenu" />
-        <MenuItem Header="Open _Example" x:Name="ExamplesMenu" />
+        <MenuItem Header="Open _Example…" InputGesture="Ctrl+L" Click="OnOpenLibrary" x:Name="ExamplesMenu" ToolTip.Tip="Show the Library in the sidebar: courses for beginners, and ready-made circuits." />
         <MenuItem Header="Start Example A_gain" Click="OnStartAgain" x:Name="StartAgainMenu" ToolTip.Tip="Put the lesson or example back to how it was when you opened it. Undo brings your changes back." />
         <MenuItem Header="_Close" InputGesture="Ctrl+W" Click="OnCloseTab" />
         <Separator />
@@ -47,6 +47,7 @@
         <MenuItem Header="_Actual Size" InputGesture="Ctrl+D0" Click="OnZoomReset" />
         <MenuItem Header="_Fit to Circuit" InputGesture="F" Click="OnFit" />
         <Separator />
+        <MenuItem Header="Side_bar" InputGesture="Ctrl+B" ToggleType="CheckBox" Click="OnToggleSidebar" x:Name="SidebarMenu" ToolTip.Tip="The parts and the Library, on the left. Hide them to give the circuit more room." />
         <MenuItem Header="_Oscilloscope" InputGesture="F8" ToggleType="CheckBox" Click="OnToggleScope" x:Name="ScopeMenu" ToolTip.Tip="Draws how signals change over time. Right-click a pin, a hole or a wire to put a probe on it." />
         <Separator />
         <MenuItem Header="Show _Grid" ToggleType="CheckBox" IsChecked="True" Click="OnToggleGrid" x:Name="GridMenu" />
@@ -128,8 +129,8 @@
     </Border>
 
     <!-- Main area -->
-    <Grid ColumnDefinitions="264,1,*,1,290">
-      <Border Classes="side">
+    <Grid x:Name="MainArea" ColumnDefinitions="264,Auto,*,1,290">
+      <Border Classes="side" x:Name="Sidebar">
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="16,14,12,2">
             <Border Width="30" Height="30" CornerRadius="8">
@@ -146,10 +147,20 @@
               <TextBlock Text="Logic &amp; electronics sandbox" FontSize="10.5" Classes="dim" />
             </StackPanel>
           </StackPanel>
-          <c:PaletteView x:Name="Palette" />
+          <Border DockPanel.Dock="Top" Classes="segment" Margin="12,12,12,0">
+            <Grid ColumnDefinitions="*,*">
+              <ToggleButton x:Name="PartsPage" Classes="segment" Content="Parts" Click="OnShowParts" ToolTip.Tip="What circuits are made of" />
+              <ToggleButton x:Name="LibraryPage" Classes="segment" Grid.Column="1" Content="Library" Click="OnShowLibrary" ToolTip.Tip="Courses for beginners, and ready-made circuits (Ctrl+L)" />
+            </Grid>
+          </Border>
+          <Panel>
+            <c:PaletteView x:Name="Palette" />
+            <c:LibraryView x:Name="Library" IsVisible="False" />
+          </Panel>
         </DockPanel>
       </Border>
-      <Border Grid.Column="1" Background="{StaticResource PanelBorderBrush}" />
+      <GridSplitter Grid.Column="1" x:Name="SidebarSplitter" Width="5" ResizeDirection="Columns" Background="{StaticResource PanelBrush}" />
+      <Border Grid.Column="1" x:Name="SidebarEdge" Width="1" HorizontalAlignment="Right" IsHitTestVisible="False" Background="{StaticResource PanelBorderBrush}" />
       <DockPanel Grid.Column="2">
       <c:DocumentTabStrip x:Name="Tabs" DockPanel.Dock="Top" IsVisible="False" />
       <Grid x:Name="WorkArea" RowDefinitions="*,Auto,Auto">
@@ -163,7 +174,7 @@
             <TextBlock Text="Start building" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
             <TextBlock Text="Drag gates, chips or breadboard parts from the left panel onto this workspace," Classes="dim" HorizontalAlignment="Center" />
             <TextBlock Text="then drag between pins to wire them together." Classes="dim" HorizontalAlignment="Center" />
-            <TextBlock Text="Or open File ▸ Open Example to explore." Classes="dim" HorizontalAlignment="Center" Margin="0,6,0,0" />
+            <TextBlock Text="New here? The Library on the left has courses and ready-made circuits." Classes="dim" HorizontalAlignment="Center" Margin="0,6,0,0" />
           </StackPanel>
         </Border>
       </Panel>

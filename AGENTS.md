@@ -48,7 +48,7 @@ Don't "unify" them.
 - `Verilog/`: File > Export Verilog. `VerilogWriter` (a module per user-made chip), `VerilogLibrary` (the ready-made chips in
   Verilog) and `StorageFinder` (recognises flip-flops and latches made of gates). `TinyTapeout` writes the files of a Tiny Tapeout project around it.
 - `Editing/UndoHistory.cs`: snapshot-based undo/redo of serialized strings.
-- `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
+- `Examples/ExampleCircuits.cs`: the circuits in the Library, built in code with a small `Builder`
   (`BreadboardExamples.cs` holds the breadboard ones, `BenEaterExamples.cs` the clock module and latches,
   `EightBitExamples.cs` the modules of the 8-bit computer,
   `NeuronExamples.cs` the neural networks (op-amps, and one that learns on the 6502 computer),
@@ -56,6 +56,7 @@ Don't "unify" them.
   `ProcessorExamples.cs` the 8-bit processor made of gates, with its little assembler,
   `Processor6502Examples.cs` the 6502 made of gates, with `Microcode6502.cs` and `Decoders6502.cs`; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`),
   `GateTutorials.cs`, `BreadboardTutorials.cs` and `ComputerTutorials.cs` (the 6502 computer in ten steps) hold the three beginners' courses.
+  `ExampleShelves.cs` sorts them into the Library's shelves (`Shelves`) and picks the `NextLesson`.
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
   pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips), `RegisterChips` (the 74xx of the 8-bit computer);
@@ -79,6 +80,8 @@ Don't "unify" them.
 - `Controls/ScopePanel.cs` + `ScopeView.cs` (the screen), `MainWindow.Scope.cs`, `ScopeSettings.cs` (one per `Document`) and
   `Controls/CircuitCanvas.Probes.cs`: the oscilloscope.
 - `Controls/PaletteView.cs` + `ComponentPreview.cs`: the Gates/Chips/Breadboard sidebar with search.
+- `Controls/LibraryView.cs` + `MainWindow.Library.cs`: the sidebar's other page, with the courses and examples, and the sidebar itself (page, width,
+  hidden). `OpenFromLibrary` goes to the tab of an example that is open, and puts a new one in the place of an unchanged one (`Document.IsUnchangedExample`).
 - `Controls/PropertiesPanel.cs`: property editors generated from `PropertyDescriptor`s, live pin values, and the workspace help card.
   Breadboard parts get warning/measurement/terminal cards; the HT46R47 gets program (a `ProgramListing`), pins and
   variables cards; the EEPROM a program card that follows the 6502, and the 6502 registers and a bus monitor. Live values refresh through `RefreshLiveValues()` (every 100 ms from `MainWindow.OnTick`).
@@ -92,7 +95,7 @@ Don't "unify" them.
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
 - `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `BurnRenderer.cs` draws overheated and burnt LEDs and their smoke (last, over everything). `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
 - `RecentFiles.cs`: MRU list in `%APPDATA%\LogicLab` / `~/.config/LogicLab`. Best effort: it never throws at the user.
-- `Preferences.cs`: settings remembered between sessions (Simulation > Parts Can Burn Out), stored the same way.
+- `Preferences.cs`: settings remembered between sessions (Simulation > Parts Can Burn Out, the sidebar, the lessons done, which are known by their full name: renaming one loses its tick), stored the same way.
 - `Dialogs.cs`: minimal message boxes built in code.
 
 ## Core concepts and invariants
@@ -290,7 +293,8 @@ its `Bench` (a 5 V battery, switches with pull-downs) and, for anything clocked,
 **Add a palette category.** Add a `Category*` const in `ComponentRegistry` and a colour in `Paint.CategoryColor`.
 
 **Add an example.** Add a builder method and an entry in `ExampleCircuits.All` (name, category, description, and
-optionally a folder: a submenu of its category, where the menu shows `ShortName`, the name after its "Prefix: ").
+optionally a folder, where it is shown by its `ShortName`, the name after its "Prefix: "). `ExampleCircuits.Shelves` says which shelf
+of the Library a folder or category is on; a new one gets a shelf of its own at the end until it is put in the plan.
 Every breadboard project sits in a folder. `ExampleTests.AllExamplesSettleWithUniqueNames` checks it settles. Add a
 behaviour test alongside the others. Breadboard builds with chips are easiest with the `Router` (in
 `ComputerExamples.cs`), which lays each jumper between free holes and keeps it off the others, and the blocks in `BenEaterExamples.cs` (buttons,

@@ -36,19 +36,6 @@ public class TutorialUiTests
         w.Snapshot($"90-tutorial-{index + 1:00}");
     }
 
-    [AvaloniaFact]
-    public void TutorialsAreTheFirstFoldersWithTheirLessonsInOrder()
-    {
-        var w = Ui.Open();
-        var tutorials = w.ExamplesMenu.ItemsSource!.OfType<MenuItem>().First();
-        Assert.Equal("Tutorials", tutorials.Header);
-        var courses = tutorials.ItemsSource!.OfType<MenuItem>().ToList();
-        Assert.Equal(["Logic Gates", "Breadboard", "Build a 6502 Computer"], courses.Select(c => c.Header as string));
-        Assert.Equal("1. On and off", courses[0].ItemsSource!.OfType<MenuItem>().First().Header);
-        Assert.Equal("11. Build a counter", courses[1].ItemsSource!.OfType<MenuItem>().Last().Header);
-        Assert.Equal("10. Do not wait, interrupt", courses[2].ItemsSource!.OfType<MenuItem>().Last().Header);
-    }
-
     /// <summary>The second breadboard lesson's exercise: pressing R twice turns the LED round, still in the same two holes.</summary>
     [AvaloniaFact]
     public void PressingRTwiceTurnsTheBackwardsLedRound()

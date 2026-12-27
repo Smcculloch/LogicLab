@@ -65,6 +65,7 @@ public partial class MainWindow : Window
         Properties.Attach(Canvas);
         AttachChips();
         AttachScope();
+        AttachLibrary();
 
         Canvas.SelectionChanged += (_, _) => UpdateCommands();
         Canvas.ViewChanged += (_, _) => ZoomText.Text = $"{Canvas.Zoom * 100:0}%";
@@ -81,7 +82,6 @@ public partial class MainWindow : Window
         Tabs.TabCloseRequested += async (_, doc) => await CloseDocumentAsync(doc);
 
         Activate(AddDocument(new Workspace()));
-        BuildExamplesMenu();
         BuildRecentMenu();
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnTabSwitchKeyDown, RoutingStrategies.Tunnel);
@@ -243,6 +243,7 @@ public partial class MainWindow : Window
         Palette.ShowChipsOf(Current.Circuit);
         StartAgainMenu.IsEnabled = Current.Example is not null;
         StartAgainMenu.Header = Current.Example is { IsLesson: true } ? "Start Lesson A_gain" : "Start Example A_gain";
+        Library.Show(Current.Example);
         ShowScope();
         MakeChipMenu.IsEnabled = Current.Circuit.Style == CircuitStyle.Schematic;
         CountText.Text = $"{Current.Circuit.Components.Count} parts · {Current.Circuit.Wires.Count} wires";
@@ -269,9 +270,10 @@ public partial class MainWindow : Window
     /// Shows a newly created or loaded workspace in its own tab. An untouched, empty "Untitled" tab is
     /// replaced rather than kept, so opening your first file doesn't leave a useless blank tab behind.
     /// </summary>
-    private void ShowInTab(Workspace workspace, ViewDto? view)
+    /// <param name="replaceActive">Whether the tab being shown makes way. A blank one that nobody has touched always does.</param>
+    private void ShowInTab(Workspace workspace, ViewDto? view, bool replaceActive = false)
     {
-        var replaced = active.IsPristine ? active : null;
+        var replaced = active.IsPristine || replaceActive ? active : null;
         var doc = AddDocument(workspace, replaced is null ? null : documents.IndexOf(replaced));
         if (replaced is not null) documents.Remove(replaced);
         doc.View = view;
@@ -337,45 +339,12 @@ public partial class MainWindow : Window
 
     // ---- Menus ----------------------------------------------------------------------------------
 
-    private void BuildExamplesMenu()
-    {
-        var categories = new List<MenuItem>();
-        foreach (var group in ExampleCircuits.All.GroupBy(e => e.Category))
-        {
-            // Examples without a folder go straight in the category's menu; a folder becomes a submenu where its first
-            // example would be.
-            var items = new List<MenuItem>();
-            var folders = new Dictionary<string, (MenuItem Menu, List<MenuItem> Items)>();
-            foreach (var example in group)
-            {
-                var item = new MenuItem { Header = example.ShortName };
-                ToolTip.SetTip(item, example.Description);
-                item.Click += (_, _) => OpenExample(example);
-                if (example.Folder is null)
-                {
-                    items.Add(item);
-                    continue;
-                }
-                if (!folders.TryGetValue(example.Folder, out var folder))
-                {
-                    folders[example.Folder] = folder = (new MenuItem { Header = example.Folder }, []);
-                    items.Add(folder.Menu);
-                }
-                folder.Items.Add(item);
-            }
-            // Only now, with each folder's list complete: a menu item decides whether it has a submenu when it is given
-            // its items, and a plain list does not tell it about items added later.
-            foreach (var (menu, folderItems) in folders.Values) menu.ItemsSource = folderItems;
-            categories.Add(new MenuItem { Header = group.Key, ItemsSource = items });
-        }
-        ExamplesMenu.ItemsSource = categories;
-    }
-
-    internal void OpenExample(Example example)
+    internal void OpenExample(Example example, bool replaceActive = false)
     {
         var workspace = new Workspace();
         workspace.Load(example);
-        ShowInTab(workspace, view: null);
+        if (example.IsLesson) preferences.LastLesson = example.Name;
+        ShowInTab(workspace, view: null, replaceActive);
         HintText.Text = example.Description;
     }
 
@@ -438,6 +407,8 @@ public partial class MainWindow : Window
             (Key.F5, _, _) => () => OnRunPause(null, e),
             (Key.F10, _, _) => () => OnStep(null, e),
             (Key.F8, _, _) => () => OnToggleScope(null, e),
+            (Key.L, true, false) => () => OnOpenLibrary(null, e),
+            (Key.B, true, false) => () => OnToggleSidebar(null, e),
             (Key.F1, _, _) => () => OnShortcuts(null, e),
             (Key.S, true, false) => () => OnSave(null, e),
             (Key.S, true, true) => () => OnSaveAs(null, e),
@@ -808,6 +779,7 @@ public partial class MainWindow : Window
         Arrows  nudge selection (Shift: bigger steps)     F  fit to circuit
         F8  oscilloscope: right-click a pin, hole or wire to probe it. In the oscilloscope, the wheel changes the
             time scale, dragging looks back in time.
+        Ctrl+L  library of courses and examples (Ctrl+click opens one in a new tab)     Ctrl+B  show or hide the sidebar
         F5  run / pause clock     F10  step one pulse     Ctrl+R  reset
         Ctrl+N / O / S  new, open, save     Ctrl+Shift+N  new breadboard project
         Ctrl+W  close tab     Ctrl+Tab  next tab     Ctrl+M  make a chip of this circuit

@@ -5,7 +5,7 @@ multiplexers, flip-flops, registers, counters, RAM), wire them up, and watch sig
 Or build breadboard circuits from batteries, resistors, LEDs, transistors, 7400-series logic chips, a 555
 timer, a programmable HT46R47 microcontroller, or a whole 6502 computer, and watch the voltages.
 
-New to electronics or logic? Start with the courses in File > Open Example > Tutorials.
+New to electronics or logic? Start with the courses in the Library, on the left.
 
 Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs on Windows, Linux and macOS.
 
@@ -98,7 +98,10 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **Burnt-out LEDs**: give an LED too much current and it overheats, glowing hotter and hotter, then pops in a puff of
   smoke and stops working, as a real one does. Fix the circuit, then click *Replace LED* in the panel (or right-click
   the LED). Brief spikes do no harm. Untick Simulation > Parts Can Burn Out to get a warning only.
-- **Tutorials** (File > Open Example > Tutorials): three courses, 33 lessons in all, for a complete beginner. Each lesson
+- **The Library** (Ctrl+L), beside the parts in the sidebar: every course and example by subject, with a search that looks
+  through their descriptions too. Tick lessons off as you go, and it says which one is next, also the next time you start
+  LogicLab. Drag the sidebar's edge to make it wider, or hide it (Ctrl+B) to give the circuit more room.
+- **Tutorials** (in the Library): three courses, 33 lessons in all, for a complete beginner. Each lesson
   is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
   answer is there in small print).
   - *Logic Gates*: switches and lights, AND/OR/NOT, NAND/NOR/XOR, turning a sentence into gates, binary, adding,
@@ -117,7 +120,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   signal has its own numbered lane with its frequency and how much of the time it is high, or its lowest and highest
   voltage. A trigger holds a repeating signal still, and you can drag the picture back to see what happened earlier.
   Probes are saved with the circuit.
-- **Examples** (File > Open Example), grouped by category:
+- **Examples** (in the Library):
   - *Basic Gates*: logic gates tour, NAND is universal, majority vote
   - *Combinational Circuits*: half adder, full adder, 2-bit adder, 4-bit ripple-carry adder, 1-bit comparator,
     2-to-1 multiplexer, 2-to-4 decoder
@@ -220,6 +223,8 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | Zoom | Ctrl+wheel or touchpad pinch |
 | Edit | Del delete, R rotate, Ctrl+C/X/V/D, Ctrl+Z/Y, arrows nudge the selection, F fit |
 | Oscilloscope | F8 opens it. Right-click a pin, a hole, a leg or a wire and choose *Probe*, or press *Add Probe* and click one. In the oscilloscope: the wheel changes the time scale, dragging looks back in time, pointing reads the values, clicking a name selects the part and × removes the probe |
+| Library | Ctrl+L opens it to search; Enter opens the first example found, Esc goes back to the circuit. Click an example to open it: one you have not changed makes way for the next, and Ctrl+click opens a new tab. Click the circle beside a lesson to tick it off |
+| Sidebar | Ctrl+B hides or shows it; drag its edge to change its width |
 | Simulation | F5 run/pause clock, F10 step one pulse, Ctrl+R reset |
 | Tabs | Ctrl+N new, Ctrl+Shift+N new breadboard project, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab switch, middle-click a tab to close it |
 

@@ -32,6 +32,9 @@
     <StreamGeometry x:Key="IconZoomOut">F0 M10,2.5 A7.5,7.5 0 1 1 10,17.5 A7.5,7.5 0 1 1 10,2.5 Z M10,5 A5,5 0 1 0 10,15 A5,5 0 1 0 10,5 Z M7,9 H13 V11 H7 Z M15.5,14 L22,20.5 L20.5,22 L14,15.5 Z</StreamGeometry>
     <StreamGeometry x:Key="IconFit">M3,3 H10 V5.5 H5.5 V10 H3 Z M14,3 H21 V10 H18.5 V5.5 H14 Z M3,14 H5.5 V18.5 H10 V21 H3 Z M18.5,14 H21 V21 H14 V18.5 H18.5 Z M9,9 H15 V15 H9 Z</StreamGeometry>
     <StreamGeometry x:Key="IconSearch">F0 M10,2.5 A7.5,7.5 0 1 1 10,17.5 A7.5,7.5 0 1 1 10,2.5 Z M10,5 A5,5 0 1 0 10,15 A5,5 0 1 0 10,5 Z M15.5,14 L22,20.5 L20.5,22 L14,15.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconTick">M4.5,12.5 L7,10 L10.5,13.5 L17.5,6 L20,8.5 L10.5,18.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconOpenShelf">M5,8 H19 L12,17 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconClosedShelf">M8,5 L17,12 L8,19 Z</StreamGeometry>
     <StreamGeometry x:Key="IconLogo">M3,4 H11 C17,4 21,7.5 21,12 C21,16.5 17,20 11,20 H3 Z</StreamGeometry>
   </Application.Resources>
 
@@ -181,6 +184,59 @@
       <Setter Property="Foreground" Value="#C9D3E2" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- Library -->
+    <Style Selector="Button.shelf, Button.entry, Button.tick">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.shelf">
+      <Setter Property="Padding" Value="6,7" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.entry">
+      <Setter Property="Padding" Value="7,5" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="Button.shelf:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.entry:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource CardHoverBrush}" />
+    </Style>
+    <Style Selector="Border.entry">
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.entry.open">
+      <Setter Property="Background" Value="{StaticResource CardBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.tick">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.tick:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource CardHoverBrush}" />
+    </Style>
+    <Style Selector="Button.tick Border">
+      <Setter Property="Width" Value="15" />
+      <Setter Property="Height" Value="15" />
+      <Setter Property="CornerRadius" Value="7.5" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="BorderBrush" Value="{StaticResource TextDimBrush}" />
+    </Style>
+    <Style Selector="Button.tick.done Border">
+      <Setter Property="Background" Value="{StaticResource HighBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource HighBrush}" />
     </Style>
 
     <!-- Document tabs -->

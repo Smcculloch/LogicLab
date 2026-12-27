@@ -41,7 +41,7 @@ public class ExampleCopyUiTests
         int parts = w.Circuit().Components.Count, wires = w.Circuit().Wires.Count;
         Assert.True(w.StartAgainMenu.IsEnabled);
         Assert.Contains(what, (string)w.StartAgainMenu.Header!, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(Texts(w.Properties), t => t.Contains($"the original {what} is always in the menu"));
+        Assert.Contains(Texts(w.Properties), t => t.Contains($"the original {what} is always in the Library"));
         w.Snapshot($"110-start-again-{what}");
 
         DeleteEverything(w);
@@ -91,7 +91,7 @@ public class ExampleCopyUiTests
             Ui.Pump();
             Assert.Null(w.Canvas.Workspace.Example);
             Assert.False(w.StartAgainMenu.IsEnabled);
-            Assert.DoesNotContain(Texts(w.Properties), t => t.Contains("always in the menu"));
+            Assert.DoesNotContain(Texts(w.Properties), t => t.Contains("always in the Library"));
             Assert.Equal("Save circuit", w.SaveOptions().Title);
         }
         finally

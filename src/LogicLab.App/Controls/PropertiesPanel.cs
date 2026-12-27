@@ -740,7 +740,7 @@ public sealed class PropertiesPanel : UserControl
                 Spacing = 10,
                 Children =
                 {
-                    Paragraph($"Play around freely: the original {what} is always in the menu, and nothing you do here changes it. Saving makes a copy of your own."),
+                    Paragraph($"Play around freely: the original {what} is always in the Library, and nothing you do here changes it. Saving makes a copy of your own."),
                     ActionButton("Start again", () => StartAgainRequested?.Invoke(this, EventArgs.Empty)),
                 },
             }));
@@ -752,7 +752,7 @@ public sealed class PropertiesPanel : UserControl
                 Spacing = 8,
                 Children =
                 {
-                    Bullet("New to this? Start with lesson 1: File ▸ Open Example ▸ Tutorials ▸ Breadboard."),
+                    Bullet("New to this? The Library on the left has a course that starts with your first LED."),
                     Bullet("Parts are drawn at real size: one hole is 0.1 inch. Lay it out here, then copy it hole for hole onto a real breadboard."),
                     Bullet("Drag parts from the left onto the board. A leg in a hole is connected to every hole in the same strip; hover a hole to see its strip."),
                     Bullet("Drag from a hole to another hole to add a jumper wire. Right-click a wire (or select it) to change its colour; drag a selected wire to bend it."),
@@ -766,7 +766,7 @@ public sealed class PropertiesPanel : UserControl
             Spacing = 8,
             Children =
             {
-                Bullet("New to this? Start with lesson 1: File ▸ Open Example ▸ Tutorials ▸ Logic Gates."),
+                Bullet("New to this? The Library on the left has a course that starts with a switch and a light."),
                 Bullet("Drag gates or chips from the left onto the workspace (or click one, then click the workspace)."),
                 Bullet("Drag from any pin to another pin to connect a wire. Wires carry 1 (green) or 0."),
                 Bullet("Drag the input end of a wire away to disconnect it."),
@@ -774,7 +774,7 @@ public sealed class PropertiesPanel : UserControl
                 Bullet("Double-click a part to edit its label and settings. Double-click an HT46R47 to edit its program."),
                 Bullet("Make your own chips: build a circuit with switches and LEDs, then File ▸ Make Chip. Double-click a chip to see inside it."),
                 Bullet("The Breadboard tab has real electronics: batteries, resistors, LEDs, transistors and a programmable HT46R47 microcontroller. Wires there are coloured by voltage."),
-                Bullet("Try File ▸ Open Example for ready-made circuits, or File ▸ New Breadboard Project to lay parts out on real breadboards."),
+                Bullet("Look in the Library for ready-made circuits, or try File ▸ New Breadboard Project to lay parts out on real breadboards."),
             },
         }));
 
@@ -793,6 +793,8 @@ public sealed class PropertiesPanel : UserControl
                 Shortcut("Run / pause clock", "F5"),
                 Shortcut("Step clock", "F10"),
                 Shortcut("Oscilloscope", "F8, right-click a pin to probe it"),
+                Shortcut("Library", "Ctrl+L"),
+                Shortcut("Show / hide the sidebar", "Ctrl+B"),
                 Shortcut("New breadboard project", "Ctrl+Shift+N"),
                 Shortcut("Make a chip", "Ctrl+M"),
             },

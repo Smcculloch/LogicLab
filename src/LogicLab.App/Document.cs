@@ -17,4 +17,8 @@ public sealed class Document(Workspace workspace)
     public bool IsPristine =>
         Workspace.FilePath is null && !Workspace.IsDirty && Workspace.Circuit.Components.Count == 0
         && !Workspace.History.CanUndo && !Workspace.History.CanRedo;
+
+    /// <summary>An example nobody has changed: nothing is lost when the next one takes its place.</summary>
+    public bool IsUnchangedExample =>
+        Workspace.Example is not null && !Workspace.IsDirty && !Workspace.History.CanUndo && !Workspace.History.CanRedo;
 }
