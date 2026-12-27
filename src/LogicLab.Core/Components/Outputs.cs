@@ -274,7 +274,7 @@ public sealed class Note : Component
     private void Measure()
     {
         var lines = Lines;
-        int longest = Math.Max(4, lines.Max(l => l.Length));
+        int longest = Math.Max(4, lines.Max(l => l.TrimEnd().Length));
         Width = Math.Ceiling((longest * fontSize * 0.58 + 20) / 10) * 10;
         Height = Math.Ceiling((lines.Count * fontSize * 1.35 + 14) / 10) * 10;
     }

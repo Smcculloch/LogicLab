@@ -48,7 +48,7 @@ public class VerilogUiTests
     [AvaloniaFact]
     public void ALoopOfGatesIsPointedOutBeforeSaving()
     {
-        var dialog = Export("Gates Tutorial: 8. Remembering", "121-verilog-loop");
+        var dialog = Export("Gates Tutorial: 9. Remembering", "121-verilog-loop");
         Assert.Contains("wired in a loop", Text(dialog));
         dialog.Close();
     }

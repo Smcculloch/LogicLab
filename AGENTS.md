@@ -82,6 +82,7 @@ Don't "unify" them.
 - `Controls/PaletteView.cs` + `ComponentPreview.cs`: the Gates/Chips/Breadboard sidebar with search.
 - `Controls/LibraryView.cs` + `MainWindow.Library.cs`: the sidebar's other page, with the courses and examples, and the sidebar itself (page, width,
   hidden). `OpenFromLibrary` goes to the tab of an example that is open, and puts a new one in the place of an unchanged one (`Document.IsUnchangedExample`).
+  `LessonView.cs` shows an open lesson's notes there, as text from `ExampleCircuits.NotesOf`: a note's line that ends in a space goes on in the next one.
 - `Controls/PropertiesPanel.cs`: property editors generated from `PropertyDescriptor`s, live pin values, and the workspace help card.
   Breadboard parts get warning/measurement/terminal cards; the HT46R47 gets program (a `ProgramListing`), pins and
   variables cards; the EEPROM a program card that follows the 6502, and the 6502 registers and a bus monitor. Live values refresh through `RefreshLiveValues()` (every 100 ms from `MainWindow.OnTick`).
@@ -95,7 +96,7 @@ Don't "unify" them.
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
 - `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `BurnRenderer.cs` draws overheated and burnt LEDs and their smoke (last, over everything). `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
 - `RecentFiles.cs`: MRU list in `%APPDATA%\LogicLab` / `~/.config/LogicLab`. Best effort: it never throws at the user.
-- `Preferences.cs`: settings remembered between sessions (Simulation > Parts Can Burn Out, the sidebar, the lessons done, which are known by their full name: renaming one loses its tick), stored the same way.
+- `Preferences.cs`: settings remembered between sessions (Simulation > Parts Can Burn Out, the sidebar, the lessons done, which are known by course and title without the number: renaming one loses its tick, adding one before it does not), stored the same way.
 - `Dialogs.cs`: minimal message boxes built in code.
 
 ## Core concepts and invariants

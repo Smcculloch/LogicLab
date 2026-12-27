@@ -216,6 +216,18 @@
       <Setter Property="Background" Value="{StaticResource CardBrush}" />
       <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
     </Style>
+    <Style Selector="Border.exercise">
+      <Setter Property="Background" Value="{StaticResource CardBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="10" />
+    </Style>
+    <Style Selector="Border.code">
+      <Setter Property="Background" Value="{StaticResource WindowBrush}" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="4,8" />
+    </Style>
     <Style Selector="Button.tick">
       <Setter Property="Width" Value="26" />
       <Setter Property="Height" Value="28" />

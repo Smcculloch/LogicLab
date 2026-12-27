@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace LogicLab.App;
 
@@ -53,13 +54,21 @@ public sealed class Preferences
 
     // ---- The sidebar and the Library ------------------------------------------------------------
 
-    /// <summary>Whether the reader has ticked this lesson off. Lessons are known by their full name.</summary>
-    public bool IsDone(string lesson) => values.DoneLessons?.Contains(lesson) == true;
+    /// <summary>
+    /// Whether the reader has ticked this lesson off. Lessons are known by their course and title, whatever their number:
+    /// that changes when a lesson is added before them.
+    /// </summary>
+    public bool IsDone(string lesson) => values.DoneLessons?.Any(l => IsSameLesson(l, lesson)) == true;
+
+    public static bool IsSameLesson(string? a, string? b) => a is not null && b is not null && WithoutNumber(a) == WithoutNumber(b);
+
+    /// <summary>"Gates Tutorial: 7. Choosing" is "Gates Tutorial: Choosing".</summary>
+    private static string WithoutNumber(string lesson) => Regex.Replace(lesson, @": \d+\. ", ": ");
 
     public void SetDone(string lesson, bool done)
     {
         if (IsDone(lesson) == done) return;
-        var others = (values.DoneLessons ?? []).Where(l => l != lesson);
+        var others = (values.DoneLessons ?? []).Where(l => !IsSameLesson(l, lesson));
         values = values with { DoneLessons = done ? [.. others, lesson] : [.. others] };
         Save();
     }

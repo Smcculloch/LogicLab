@@ -11,6 +11,9 @@ namespace LogicLab.Core.Examples;
 // with short notes beside the parts they explain, and ends in an exercise: a circuit with something missing. The answer
 // is there too, in print small enough that it has to be looked for. The tests do what the answers say.
 
+/// <summary>A lesson's notes as plain paragraphs: what it is about, its steps (indented lines are code) and the answer to its exercise.</summary>
+public sealed record LessonNotes(string Goal, IReadOnlyList<string> Steps, string Answer);
+
 public static partial class ExampleCircuits
 {
     public const string Tutorials = "Tutorials";
@@ -24,7 +27,26 @@ public static partial class ExampleCircuits
     private static IEnumerable<Example> Course(string folder, string prefix, Lesson[] lessons) =>
         lessons.Select((l, i) => new Example($"{prefix}: {i + 1}. {l.Title}", Tutorials, l.Description, l.Build, folder));
 
-    /// <summary>Breaks each paragraph into lines of at most <paramref name="width"/> characters. An indented one, which is code, stays as it is.</summary>
+    // ---- Notes as text --------------------------------------------------------------------------
+
+    private const string Next = "NEXT: ", AnswerMark = "Answer (try it first, then zoom in): ", PointerMark = " ▼";
+
+    /// <summary>What a lesson says, for showing beside the circuit: without its title, the pointers to parts and where to go next.</summary>
+    public static LessonNotes NotesOf(Example lesson)
+    {
+        var notes = lesson.Build().Components.OfType<Note>().Select(n => Unwrap(n.Text)).ToList();
+        string answer = notes.Single(n => n.StartsWith(AnswerMark, StringComparison.Ordinal))[AnswerMark.Length..];
+        var steps = notes.Skip(1).Where(n => !n.StartsWith(AnswerMark, StringComparison.Ordinal) && !n.StartsWith(Next, StringComparison.Ordinal)
+            && !n.EndsWith(PointerMark, StringComparison.Ordinal)).ToList();
+        return new LessonNotes(steps[0], steps[1..], char.ToUpperInvariant(answer[0]) + answer[1..]);
+    }
+
+    private static string Unwrap(string text) => text.Replace(" \n", " ");
+
+    /// <summary>
+    /// Breaks each paragraph into lines of at most <paramref name="width"/> characters. As in e-mail, a line that ends in a
+    /// space goes on in the next one, so that the paragraph can be put together again. An indented one, which is code, stays as it is.
+    /// </summary>
     private static string Wrap(string text, int width)
     {
         var result = new StringBuilder();
@@ -41,7 +63,7 @@ public static partial class ExampleCircuits
             {
                 if (column > 0 && column + 1 + word.Length > width)
                 {
-                    result.Append('\n');
+                    result.Append(" \n");
                     column = 0;
                 }
                 else if (column > 0)
@@ -117,15 +139,15 @@ public static partial class ExampleCircuits
         public void Answer(string text)
         {
             var next = Text(X, Y, 100, number < course.Length
-                ? $"NEXT: lesson {number + 1} in the Library, on the left: {course[number].Title}."
+                ? $"{Next}lesson {number + 1} in the Library, on the left: {course[number].Title}."
                 : "That was the last lesson. Well done! The other examples are yours to explore and change.");
-            Text(X, next.Y + next.Height + 10, 150, "Answer (try it first, then zoom in): " + text, 8);
+            Text(X, next.Y + next.Height + 10, 150, AnswerMark + text, 8);
         }
 
         /// <summary>A pointer above the board, saying which note belongs to the parts below it.</summary>
         public void Pointer(Breadboard board, int column, string text)
         {
-            var note = b.Note(0, 0, text + " ▼", 9);
+            var note = b.Note(0, 0, text + PointerMark, 9);
             note.X = Math.Floor((board.Hole($"A{column}")!.WorldPosition.X - note.Width / 2) / 10) * 10;
             note.Y = -40;
         }

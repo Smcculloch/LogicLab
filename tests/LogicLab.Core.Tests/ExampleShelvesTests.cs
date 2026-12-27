@@ -49,7 +49,7 @@ public class ExampleShelvesTests
         Assert.Equal(Lesson("Gates Tutorial: 7."), Next(fifth));
 
         // After the last lesson of a course comes the next course.
-        var last = Lesson("Gates Tutorial: 12.");
+        var last = Lesson("Gates Tutorial: 14.");
         done.Add(last);
         Assert.Equal(Lesson("Breadboard Tutorial: 1."), Next(last));
 

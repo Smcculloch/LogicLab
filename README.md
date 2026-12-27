@@ -100,8 +100,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   the LED). Brief spikes do no harm. Untick Simulation > Parts Can Burn Out to get a warning only.
 - **The Library** (Ctrl+L), beside the parts in the sidebar: every course and example by subject, with a search that looks
   through their descriptions too. Tick lessons off as you go, and it says which one is next, also the next time you start
-  LogicLab. Drag the sidebar's edge to make it wider, or hide it (Ctrl+B) to give the circuit more room.
-- **Tutorials** (in the Library): three courses, 33 lessons in all, for a complete beginner. Each lesson
+  LogicLab. An open lesson's notes are shown there in full, with the answer kept back until you ask. Drag the sidebar's edge to make it wider, or hide it (Ctrl+B) to give the circuit more room.
+- **Tutorials** (in the Library): three courses, 35 lessons in all, for a complete beginner. Each lesson
   is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
   answer is there in small print).
   - *Logic Gates*: switches and lights, AND/OR/NOT, NAND/NOR/XOR, turning a sentence into gates, binary, adding,

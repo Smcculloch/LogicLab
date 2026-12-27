@@ -152,10 +152,10 @@ public class TutorialTests
     public void TheCoursesComeFirstWithNumberedLessons()
     {
         var lessons = ExampleCircuits.All.TakeWhile(e => e.Category == ExampleCircuits.Tutorials).ToList();
-        Assert.Equal(33, lessons.Count);
-        Assert.Equal(33, ExampleCircuits.All.Count(e => e.Category == ExampleCircuits.Tutorials));
+        Assert.Equal(35, lessons.Count);
+        Assert.Equal(35, ExampleCircuits.All.Count(e => e.Category == ExampleCircuits.Tutorials));
         var courses = lessons.GroupBy(e => e.Folder).ToList();
-        Assert.Equal([(ExampleCircuits.GateCourse, 12), (ExampleCircuits.BreadboardCourse, 11), (ExampleCircuits.ComputerCourse, 10)], courses.Select(c => (c.Key!, c.Count())));
+        Assert.Equal([(ExampleCircuits.GateCourse, 14), (ExampleCircuits.BreadboardCourse, 11), (ExampleCircuits.ComputerCourse, 10)], courses.Select(c => (c.Key!, c.Count())));
         foreach (var course in courses) Assert.Equal(Enumerable.Range(1, course.Count()), course.Select(e => int.Parse(e.ShortName.Split('.')[0])));
     }
 
@@ -170,7 +170,7 @@ public class TutorialTests
         var parts = circuit.Components.ToList();
         foreach (var note in parts.OfType<Note>())
         {
-            Assert.All(note.Text.Split('\n'), line => Assert.True(line.Length <= 150, line));
+            Assert.All(note.Text.Split('\n'), line => Assert.True(line.TrimEnd().Length <= 150, line));
             var box = note.Bounds;
             foreach (var other in parts.Where(o => o != note))
             {
@@ -188,6 +188,27 @@ public class TutorialTests
             foreach (var leg in part.Legs)
                 Assert.True(Board.FindHole(circuit, part.LocalToWorld(leg.Local.X, leg.Local.Y)) is not null, $"{part.TypeId} {part.Label} leg {leg.Name} is not in a hole");
         }
+    }
+
+    /// <summary>The notes as text say the same as those on the page, without the line breaks that only fit the page.</summary>
+    [Theory]
+    [MemberData(nameof(Lessons))]
+    public void NotesCanBeReadAsText(string name)
+    {
+        var lesson = ExampleCircuits.All.Single(e => e.Name == name);
+        var notes = ExampleCircuits.NotesOf(lesson);
+        Assert.NotEmpty(notes.Goal);
+        Assert.True(notes.Steps.Count >= 2);
+        Assert.True(char.IsUpper(notes.Answer[0]) || !char.IsLetter(notes.Answer[0]));
+        Assert.All(notes.Steps.Prepend(notes.Goal).Append(notes.Answer), n =>
+        {
+            Assert.DoesNotContain(" \n", n);
+            Assert.DoesNotContain("▼", n);
+            Assert.DoesNotContain("NEXT:", n);
+        });
+        static string Words(string text) => string.Join(' ', text.Split((char[])[' ', '\n'], StringSplitOptions.RemoveEmptyEntries));
+        var onPage = lesson.Build().Components.OfType<Note>().Select(n => Words(n.Text)).ToList();
+        Assert.All(notes.Steps, n => Assert.Contains(Words(n), onPage));
     }
 
     // ---- Logic gates ----------------------------------------------------------------------------
@@ -356,9 +377,42 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Gates8Remembering()
+    public void Gates8InsideChoosers()
     {
         var s = new Student("Gates Tutorial: 8");
+        var chip = new Simulator(new Circuit());
+        var decoder = chip.Circuit.Add(new Decoder2To4());
+        var inputs = Enumerable.Range(0, 3).Select(_ => chip.Circuit.Add(new ToggleSwitch())).ToList();
+        for (int i = 0; i < 3; i++) chip.Circuit.Connect(inputs[i].Outputs[0], decoder.Inputs[i]);
+        // The gates do exactly what the chip of the last lesson does.
+        for (int v = 0; v < 8; v++)
+        {
+            for (int i = 0; i < 3; i++) { inputs[i].IsOn = (v >> i & 1) != 0; chip.Circuit.MarkDirty(inputs[i]); }
+            chip.Propagate();
+            s.Switch(("A0 (worth 1)", (v & 1) != 0), ("A1 (worth 2)", (v & 2) != 0), ("EN", (v & 4) != 0));
+            for (int i = 0; i < 4; i++) Assert.Equal(decoder.Outputs[i].Value, s.Lit($"Y{i}"));
+        }
+
+        s.Check("Chosen", on => on[(on[4] ? 1 : 0) + (on[5] ? 2 : 0)], "I0", "I1", "I2", "I3", "S0", "S1");
+
+        // The exercise: without EN both decoders are off.
+        var a2 = s.Part<ToggleSwitch>("A2").Outputs[0];
+        var not = s.Part<Gate>("My NOT");
+        for (int i = 0; i < 8; i++) Assert.False(s.Lit($"{i}"));
+        s.Wire(a2, s.Part<Decoder2To4>("Second").Inputs[2]);
+        s.Wire(a2, not.Inputs[0]);
+        s.Wire(not.Outputs[0], s.Part<Decoder2To4>("First").Inputs[2]);
+        for (int v = 0; v < 8; v++)
+        {
+            s.Switch(("A0", (v & 1) != 0), ("A1", (v & 2) != 0), ("A2", (v & 4) != 0));
+            for (int i = 0; i < 8; i++) Assert.Equal(i == v, s.Lit($"{i}"));
+        }
+    }
+
+    [Fact]
+    public void Gates9Remembering()
+    {
+        var s = new Student("Gates Tutorial: 9");
         Assert.False(s.Lit("Stuck on"));
         s.Press("Press me");
         Assert.True(s.Lit("Stuck on"));
@@ -396,9 +450,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Gates9FlipFlops()
+    public void Gates10FlipFlops()
     {
-        var s = new Student("Gates Tutorial: 9");
+        var s = new Student("Gates Tutorial: 10");
         s.Switch(("Clock", true));
         s.Switch(("D", true));
         Assert.True(s.Lit("Latch"));
@@ -421,9 +475,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Gates10Counters()
+    public void Gates11Counters()
     {
-        var s = new Student("Gates Tutorial: 10");
+        var s = new Student("Gates Tutorial: 11");
         s.Dial(6);
         s.Press("Store");
         Assert.Equal(0, s.Shows("Stored"));
@@ -453,9 +507,68 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Gates11AddingMachine()
+    public void Gates12InsideMemory()
     {
-        var s = new Student("Gates Tutorial: 11");
+        var s = new Student("Gates Tutorial: 12");
+        // 1. The latch made of gates.
+        Assert.False(s.Lit("Latch"));
+        s.Switch(("D", true));
+        Assert.True(s.Lit("Latch"));
+        s.Switch(("D", false));
+        Assert.False(s.Lit("Latch"));
+        s.Switch(("EN", false));
+        s.Switch(("D", true));
+        Assert.False(s.Lit("Latch"));
+        s.Switch(("EN", true));
+        s.Switch(("EN", false));
+        s.Switch(("D", false));
+        Assert.True(s.Lit("Latch"));
+
+        // 2. Two latches: Q changes only when the clock goes on.
+        s.Switch(("Data", true));
+        Assert.True(s.Lit("Waiting"));
+        Assert.False(s.Lit("Q"));
+        s.Switch(("Clock", true));
+        Assert.True(s.Lit("Q"));
+        s.Switch(("Data", false));
+        Assert.True(s.Lit("Waiting") && s.Lit("Q"));
+        s.Switch(("Clock", false));
+        Assert.False(s.Lit("Waiting"));
+        Assert.True(s.Lit("Q"));
+        s.Switch(("Clock", true));
+        Assert.False(s.Lit("Q"));
+
+        // 3. The register's bit stores itself again until Load is on.
+        s.Switch(("New", true));
+        s.Sim.StepClock();
+        Assert.False(s.Lit("Kept"));
+        s.Switch(("Load", true));
+        Assert.False(s.Lit("Kept"));
+        s.Sim.StepClock();
+        Assert.True(s.Lit("Kept"));
+        s.Switch(("Load", false), ("New", false));
+        s.Sim.StepClock();
+        Assert.True(s.Lit("Kept"));
+
+        // The exercise: only the bit worth 1 works before the wires are in.
+        DFlipFlop bit0 = s.Part<DFlipFlop>("Bit 0"), bit1 = s.Part<DFlipFlop>("Bit 1");
+        var xor = s.Part<Gate>("My XOR");
+        for (int i = 0; i < 4; i++) { Assert.False(s.Lit("Worth 2")); s.Sim.StepClock(); }
+        s.Wire(bit0.Outputs[0], xor.Inputs[0]);
+        s.Wire(bit1.Outputs[0], xor.Inputs[1]);
+        s.Wire(xor.Outputs[0], bit1.Inputs[0]);
+        s.Sim.Reset();
+        for (int tick = 0; tick < 9; tick++)
+        {
+            Assert.Equal(tick % 4, (s.Lit("Worth 2") ? 2 : 0) + (s.Lit("Worth 1") ? 1 : 0));
+            s.Sim.StepClock();
+        }
+    }
+
+    [Fact]
+    public void Gates13AddingMachine()
+    {
+        var s = new Student("Gates Tutorial: 13");
         s.Press("Add");
         Assert.Equal(0, s.Shows("Total"));
         var adder = s.Part<Adder4>();
@@ -478,9 +591,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Gates12OwnChips()
+    public void Gates14OwnChips()
     {
-        var s = new Student("Gates Tutorial: 12");
+        var s = new Student("Gates Tutorial: 14");
         s.Check("S", on => on[0] != on[1], "A", "B");
         s.Check("C", on => on[0] && on[1], "A", "B");
         Assert.Equal(2, s.Circuit.Components.OfType<CustomChip>().First().Definition.ToCircuit(s.Circuit.Chips).Components.OfType<Gate>().Count());
@@ -511,7 +624,7 @@ public class TutorialTests
     [Fact]
     public void TheLessonsChipsAreTheSameEachTime()
     {
-        var chips = Enumerable.Range(0, 2).Select(_ => new Student("Gates Tutorial: 12").Circuit.Chips).ToList();
+        var chips = Enumerable.Range(0, 2).Select(_ => new Student("Gates Tutorial: 14").Circuit.Chips).ToList();
         Assert.Equal(2, chips[0].All.Count);
         Assert.All(chips[0].All, c => Assert.True(chips[0].HasSame(c.Id, chips[1])));
     }

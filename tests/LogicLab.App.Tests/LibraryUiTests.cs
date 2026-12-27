@@ -41,6 +41,12 @@ public class LibraryUiTests
     private static void Press(MainWindow w, string kind, string name, KeyModifiers modifiers = KeyModifiers.None) =>
         Press(w, Buttons(w, kind).Single(b => AutomationProperties.GetName(b) == name), modifiers);
 
+    private static void PressText(MainWindow w, string text) =>
+        Press(w, w.Library.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text && b.IsEffectivelyVisible));
+
+    /// <summary>From a lesson's notes to the list.</summary>
+    private static void Back(MainWindow w) => Press(w, "entry", "All lessons and examples");
+
     private static void Find(MainWindow w, string text)
     {
         w.Library.GetVisualDescendants().OfType<TextBox>().Single().Text = text;
@@ -54,7 +60,7 @@ public class LibraryUiTests
         w.Snapshot("120-library");
         Assert.Equal(ExampleCircuits.Shelves.Select(s => s.Title), Names(w, "shelf"));
         // Someone new sees the first course, and where to start.
-        Assert.Equal(12, Names(w, "entry").Count);
+        Assert.Equal(14, Names(w, "entry").Count);
         Assert.Contains("NEW HERE? START WITH THIS", Texts(w));
 
         Press(w, "shelf", "Logic Gates");
@@ -78,24 +84,40 @@ public class LibraryUiTests
         var w = Open(new Preferences(store));
         Press(w, "action", "1. On and off");
         Assert.Equal("Gates Tutorial: 1. On and off", w.Canvas.Workspace.DisplayName);
-        Assert.Empty(Names(w, "action")); // nothing to continue with: it is open
         w.Snapshot("122-library-lesson");
 
-        Press(w, w.Library.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Mark as done"));
-        Assert.Contains("1/12", Texts(w));
+        // Its notes are in the sidebar, with the answer kept back.
+        Assert.Contains("Everything a computer does is made of signals that are either on or off. In this lesson you make some, and carry them along wires.", Texts(w));
+        Assert.DoesNotContain(Texts(w), t => t.StartsWith("One wire, from My switch"));
+        PressText(w, "Show the answer");
+        Assert.Contains(Texts(w), t => t.StartsWith("One wire, from My switch"));
+
+        PressText(w, "Mark as done");
+        PressText(w, "✓  Done");
+        PressText(w, "Mark as done");
+        w.Snapshot("122-library-lesson-done");
+        Back(w);
+        Assert.Contains("1/14", Texts(w));
         Assert.Contains("NEXT LESSON", Texts(w));
         w.Snapshot("123-library-done");
         Press(w, "action", "2. AND, OR, NOT");
         Assert.Equal("Gates Tutorial: 2. AND, OR, NOT", w.Canvas.Workspace.DisplayName);
         Assert.Single(w.Documents); // the first lesson was not changed, so it made way
+        Press(w, "action", "Next lesson");
+        Assert.Contains("3. NAND, NOR, XOR", Texts(w));
+        Press(w, "action", "Next lesson");
+        Assert.Equal("Gates Tutorial: 4. From words to gates", w.Canvas.Workspace.DisplayName);
+        Back(w);
+        PressText(w, "Read the notes");
+        Assert.Contains("4. From words to gates", Texts(w));
 
         // Next time the Library is still there, and says where to go on.
         var again = Ui.Open(preferences: new Preferences(store));
         Assert.True(again.Library.IsEffectivelyVisible);
         Assert.Contains("CONTINUE", Texts(again));
-        Assert.Equal(["2. AND, OR, NOT"], Names(again, "action"));
+        Assert.Equal(["4. From words to gates"], Names(again, "action"));
         Press(again, "tick", "1. On and off: done");
-        Assert.Contains("0/12", Texts(again));
+        Assert.Contains("0/14", Texts(again));
         Assert.False(new Preferences(store).IsDone("Gates Tutorial: 1. On and off"));
     }
 
@@ -103,26 +125,67 @@ public class LibraryUiTests
     public void ChangedAndOpenExamplesKeepTheirTabs()
     {
         var w = Open();
-        Press(w, "entry", "1. On and off");
+        void Lesson(string name, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            Press(w, "entry", name, modifiers);
+            Back(w);
+        }
+        Lesson("1. On and off");
         w.Canvas.Workspace.Edit(() => w.Circuit().Add(new Led()));
         Ui.Pump();
         int parts = w.Circuit().Components.Count;
 
-        Press(w, "entry", "2. AND, OR, NOT");
+        Lesson("2. AND, OR, NOT");
         Assert.Equal(2, w.Documents.Count);
-        Press(w, "entry", "3. NAND, NOR, XOR");
+        Lesson("3. NAND, NOR, XOR");
         Assert.Equal(["Gates Tutorial: 1. On and off", "Gates Tutorial: 3. NAND, NOR, XOR"], w.Documents.Select(d => d.Workspace.DisplayName));
 
         // Clicking one that is open goes to it, changes and all.
-        Press(w, "entry", "1. On and off");
+        Lesson("1. On and off");
         Assert.Equal(2, w.Documents.Count);
         Assert.Equal(parts, w.Circuit().Components.Count);
         Assert.True(w.Canvas.Workspace.IsDirty);
 
         // Ctrl+click always opens a new tab.
-        Press(w, "entry", "3. NAND, NOR, XOR");
-        Press(w, "entry", "4. From words to gates", KeyModifiers.Control);
+        Lesson("3. NAND, NOR, XOR");
+        Lesson("4. From words to gates", KeyModifiers.Control);
         Assert.Equal(3, w.Documents.Count);
+    }
+
+    [AvaloniaFact]
+    public void TheNotesFollowTheTab()
+    {
+        var w = Open();
+        Press(w, "entry", "8. Inside a decoder and a mux");
+        w.Snapshot("128-library-notes");
+        Assert.Contains("8. Inside a decoder and a mux", Texts(w));
+        w.OpenExample(ExampleCircuits.All.Single(e => e.Name == "Half Adder"));
+        Ui.Pump();
+        Assert.Equal(ExampleCircuits.Shelves.Count, Names(w, "shelf").Count); // an example has no notes there: the list is back
+        w.OpenExample(ExampleCircuits.All.Single(e => e.Name.StartsWith("6502 Tutorial: 4.", StringComparison.Ordinal)));
+        Ui.Pump();
+        Assert.Contains("4. Your first program", Texts(w));
+        w.Snapshot("129-library-notes-6502");
+        // The last lesson of a course leads to the next course, and the very last one nowhere.
+        w.OpenExample(ExampleCircuits.All.Single(e => e.Name.StartsWith("Gates Tutorial: 14.", StringComparison.Ordinal)));
+        Ui.Pump();
+        Assert.Contains("Next course: Breadboard", Texts(w));
+        w.OpenExample(ExampleCircuits.All.Single(e => e.Name.StartsWith("6502 Tutorial: 10.", StringComparison.Ordinal)));
+        Ui.Pump();
+        Assert.DoesNotContain("Next lesson", Names(w, "action"));
+    }
+
+    [AvaloniaFact]
+    public void TicksSurviveANewLessonBeforeThem()
+    {
+        // As saved when Remembering was lesson 8.
+        var preferences = new Preferences(Ui.TempStorePath()) { LastLesson = "Gates Tutorial: 8. Remembering" };
+        preferences.SetDone("Gates Tutorial: 8. Remembering", true);
+        var w = Open(preferences);
+        Assert.Contains("9. Remembering: done", Names(w, "tick"));
+        Assert.Equal(["10. Clocks and flip-flops"], Names(w, "action"));
+        Press(w, "tick", "9. Remembering: done");
+        Assert.False(preferences.IsDone("Gates Tutorial: 8. Remembering"));
     }
 
     [AvaloniaFact]

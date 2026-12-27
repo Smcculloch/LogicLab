@@ -173,7 +173,7 @@ public class VerilogTests
     [Fact]
     public void ALoopThatIsNoFlipFlopGivesAWarning()
     {
-        var export = VerilogWriter.Export(Example("Gates Tutorial: 8. Remembering"), "Lesson");
+        var export = VerilogWriter.Export(Example("Gates Tutorial: 9. Remembering"), "Lesson");
         Assert.Contains("loop", Assert.Single(export.Warnings));
         // A counter that feeds back into its own inputs is no such loop: its flip-flops are in between.
         Assert.Empty(VerilogWriter.Export(Example("3-bit Ripple Counter"), "Counter").Warnings);

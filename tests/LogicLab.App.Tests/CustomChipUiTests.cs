@@ -310,12 +310,12 @@ public class CustomChipUiTests
         Assert.Equal(0x32, rom.Outputs.Select((p, i) => p.Value ? 1 << i : 0).Sum());
     }
 
-    /// <summary>What lesson 12 asks for: a box around part of the page, and Ctrl+M.</summary>
+    /// <summary>What lesson 14 asks for: a box around part of the page, and Ctrl+M.</summary>
     [AvaloniaFact]
     public void ABoxAroundPartOfTheLessonMakesAChipOfJustThat()
     {
         var w = Ui.Open();
-        w.OpenExample(LogicLab.Core.Examples.ExampleCircuits.All.First(e => e.Name.StartsWith("Gates Tutorial: 12.", StringComparison.Ordinal)));
+        w.OpenExample(LogicLab.Core.Examples.ExampleCircuits.All.First(e => e.Name.StartsWith("Gates Tutorial: 14.", StringComparison.Ordinal)));
         Ui.Pump();
         T Part<T>(string label) where T : Component => w.Circuit().Components.OfType<T>().Single(c => c.Label == label);
         var (p, second, sum, carry) = (Part<ToggleSwitch>("P"), Part<CustomChip>("Second"), Part<Led>("Sum"), Part<Led>("Carry out"));

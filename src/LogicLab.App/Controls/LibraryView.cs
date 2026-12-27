@@ -13,7 +13,7 @@ namespace LogicLab.App.Controls;
 
 /// <summary>
 /// The sidebar's second page: every course and example, on shelves that open and close. It stays where it is while
-/// circuits are opened from it, remembers which lessons are done, and says which one comes next.
+/// circuits are opened from it, remembers which lessons are done, and says which one comes next. While a lesson is open it can show its notes instead.
 /// </summary>
 public sealed class LibraryView : UserControl
 {
@@ -21,6 +21,9 @@ public sealed class LibraryView : UserControl
     private readonly Border next = new();
     private readonly StackPanel list = new() { Spacing = 2, Margin = new Thickness(8, 4, 10, 18) };
     private readonly HashSet<string> openShelves = [];
+    private readonly DockPanel shelves;
+    private readonly LessonView notes = new() { IsVisible = false };
+    private bool reading;
     private Preferences? preferences;
     private Example? shown;
     private Control? shownRow;
@@ -41,7 +44,7 @@ public sealed class LibraryView : UserControl
 
         var header = new StackPanel { Spacing = 10, Margin = new Thickness(12, 12, 12, 6), Children = { search, next } };
         DockPanel.SetDock(header, Dock.Top);
-        Content = new DockPanel
+        shelves = new DockPanel
         {
             Children =
             {
@@ -49,6 +52,10 @@ public sealed class LibraryView : UserControl
                 new ScrollViewer { Content = list, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
             },
         };
+        Content = new Panel { Children = { shelves, notes } };
+        notes.BackRequested += (_, _) => Read(false);
+        notes.DoneChanged += (_, done) => SetDone(shown!, done);
+        notes.LessonRequested += (_, lesson) => Request(lesson, newTab: false);
         PropertyChanged += (_, e) =>
         {
             if (e.Property == IsVisibleProperty && IsVisible) RevealShown();
@@ -81,6 +88,7 @@ public sealed class LibraryView : UserControl
 
     public void FocusSearch()
     {
+        Read(false);
         // The page may have become visible only just now, and cannot take the focus before it is laid out.
         Dispatcher.UIThread.Post(() =>
         {
@@ -94,9 +102,36 @@ public sealed class LibraryView : UserControl
         if (IsVisible) Dispatcher.UIThread.Post(() => shownRow?.BringIntoView(), DispatcherPriority.Loaded);
     }
 
+    /// <summary>Turns to the notes of the lesson being shown, or back to the list.</summary>
+    private void Read(bool on)
+    {
+        if (reading == on) return;
+        reading = on;
+        Rebuild();
+        RevealShown();
+    }
+
+    /// <summary>Opening a lesson also opens its notes. The window then calls <see cref="Show"/>, unless it was the one shown already.</summary>
+    private void Request(Example example, bool newTab)
+    {
+        reading = example.IsLesson;
+        ExampleRequested?.Invoke(this, (example, newTab));
+        Rebuild();
+    }
+
+    private void ShowNotes()
+    {
+        bool visible = reading && shown is { IsLesson: true };
+        notes.IsVisible = visible;
+        shelves.IsVisible = !visible;
+        if (!visible) return;
+        var following = ExampleCircuits.All.SkipWhile(e => e != shown).Skip(1).FirstOrDefault(e => e.IsLesson);
+        notes.Show(shown!, ShelfOf(shown!).Title, IsDone(shown!), following, following is null ? "" : ShelfOf(following).Title);
+    }
+
     // ---- Progress ---------------------------------------------------------------------------
 
-    private Example? LastLesson => ExampleCircuits.All.FirstOrDefault(e => e.IsLesson && e.Name == preferences?.LastLesson);
+    private Example? LastLesson => ExampleCircuits.All.FirstOrDefault(e => e.IsLesson && Preferences.IsSameLesson(e.Name, preferences?.LastLesson));
 
     private bool IsDone(Example lesson) => preferences?.IsDone(lesson.Name) == true;
 
@@ -130,7 +165,7 @@ public sealed class LibraryView : UserControl
         else if (e.Key == Key.Enter && Words is { Length: > 0 } words)
         {
             var first = ExampleCircuits.Shelves.SelectMany(s => s.Parts.SelectMany(p => p.Examples.Where(x => Matches(words, s, p, x)))).FirstOrDefault();
-            if (first is not null) ExampleRequested?.Invoke(this, (first, e.KeyModifiers.HasFlag(KeyModifiers.Control)));
+            if (first is not null) Request(first, e.KeyModifiers.HasFlag(KeyModifiers.Control));
             e.Handled = true;
         }
     }
@@ -142,6 +177,7 @@ public sealed class LibraryView : UserControl
         var words = Words;
         bool searching = words.Length > 0;
         shownRow = null;
+        ShowNotes();
         ShowNext(searching);
         list.Children.Clear();
 
@@ -260,11 +296,11 @@ public sealed class LibraryView : UserControl
         if (example.IsLesson)
         {
             row.Children.Add(Tick(example));
-            if (isShown && !IsDone(example))
+            if (isShown)
             {
-                var finish = new Button { Content = "Mark as done", FontSize = 12, Margin = new Thickness(7, 3, 7, 8), CornerRadius = new CornerRadius(7) };
-                finish.Click += (_, _) => SetDone(example, true);
-                body.Children.Add(finish);
+                var read = new Button { Content = "Read the notes", FontSize = 12, Margin = new Thickness(7, 3, 7, 8), CornerRadius = new CornerRadius(7) };
+                read.Click += (_, _) => Read(true);
+                body.Children.Add(read);
             }
         }
         var frame = new Border { Classes = { "entry" }, Child = row };
@@ -311,7 +347,7 @@ public sealed class LibraryView : UserControl
         {
             bool inNewTab = newTab;
             newTab = false;
-            ExampleRequested?.Invoke(this, (example, inNewTab));
+            Request(example, inNewTab);
         };
         return button;
     }

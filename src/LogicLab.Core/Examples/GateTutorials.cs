@@ -16,9 +16,11 @@ public static partial class ExampleCircuits
         new("Counting in binary", "How a handful of on/off wires can hold a number.", LessonBinary),
         new("Adding", "Half adders, full adders, and how a chain of them adds big numbers.", LessonAdding),
         new("Choosing", "Multiplexers and decoders: circuits that pick one of many.", LessonChoosing),
+        new("Inside a decoder and a mux", "The gates in the chips of the last lesson, and how small ones make a big one.", LessonInsideChoosers),
         new("Remembering", "Feed a gate's output back to its input and it remembers.", LessonRemembering),
         new("Clocks and flip-flops", "Making everything happen at the same moment.", LessonFlipFlops),
         new("Counters and registers", "Chips that hold a whole number, and change it on the clock.", LessonCounters),
+        new("Inside the memory chips", "What a latch, a flip-flop, a register and a counter are made of.", LessonInsideMemory),
         new("An adding machine", "Put it all together: a machine that adds up a list of numbers.", LessonAddingMachine),
         new("Your own chips", "Put a circuit in a chip of your own, and chips inside chips.", LessonOwnChips),
     ];
@@ -291,7 +293,7 @@ public static partial class ExampleCircuits
         b.Wire(or.Outputs[0], b.Led(x + 440, y + 60, "Chosen").Inputs[0]);
 
         y = p.Step("2. A decoder does the reverse: a number goes in, and the one output with that number turns on. Memory uses one to find the right row.\n\n" +
-                   "Set the number to 0, 1, 2 and 3. EN (enable) must be on, or no output is.", 180);
+                   "Set the number to 0, 1, 2 and 3. EN (enable) must be on, or no output is. The next lesson opens the chip up.", 180);
         var decoder = b.At(new Decoder2To4(), x + 160, y);
         b.Wire(b.Switch(x, y, "1").Outputs[0], decoder.Inputs[0]);
         b.Wire(b.Switch(x, y + 70, "2").Outputs[0], decoder.Inputs[1]);
@@ -312,10 +314,83 @@ public static partial class ExampleCircuits
         return b.Circuit;
     }
 
-    private static Circuit LessonRemembering()
+    /// <summary>An AND or OR gate with more than two inputs.</summary>
+    private static Gate Wide(Builder b, GateKind kind, int inputs, double x, double y, string label = "")
+    {
+        var gate = new Gate(kind);
+        gate.SetProperty("Inputs", inputs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return b.At(gate, x, y, label);
+    }
+
+    private static Circuit LessonInsideChoosers()
     {
         var b = new Builder();
         var p = new Page(b, GateLessons, 8);
+        p.Heading("The decoder and the big mux of the last lesson were closed boxes. Here they are opened up: there is nothing inside but the gates you know.");
+        const double x = Page.CircuitX;
+
+        double y = p.Step("1. A decoder. There is an AND gate for each output, and each gate waits for one number.\n\n" +
+                          "Take the gate of Y2. The number 2 is A1 on and A0 off, so the gate gets A1 as it is, and A0 through a NOT. Only the number 2 turns both of those on.\n\n" +
+                          "EN goes to all four gates. Turn it off, and none of them can be on.\n\nTry 0, 1, 2 and 3, and look at the green wires going into the gate that is on.", 320);
+        var a0 = b.Switch(x, y, "A0 (worth 1)");
+        var a1 = b.Switch(x, y + 110, "A1 (worth 2)");
+        var enable = b.At(new ToggleSwitch { IsOn = true }, x, y + 260, "EN");
+        var not0 = b.Gate(GateKind.Not, x + 120, y + 40);
+        var not1 = b.Gate(GateKind.Not, x + 120, y + 150);
+        b.Wire(a0.Outputs[0], not0.Inputs[0]);
+        b.Wire(a1.Outputs[0], not1.Inputs[0]);
+        for (int i = 0; i < 4; i++)
+        {
+            var and = Wide(b, GateKind.And, 3, x + 270, y + 80 * i);
+            b.Wire(((i & 1) != 0 ? a0 : (Component)not0).Outputs[0], and.Inputs[0]);
+            b.Wire(((i & 2) != 0 ? a1 : (Component)not1).Outputs[0], and.Inputs[1]);
+            b.Wire(enable.Outputs[0], and.Inputs[2]);
+            b.Wire(and.Outputs[0], b.Led(x + 410, y + 80 * i + 10, $"Y{i}", "Yellow").Inputs[0]);
+        }
+
+        y = p.Step("2. A mux with four inputs. The doors from the last lesson are back: one AND gate for each input. A door is open while its other wire is on.\n\n" +
+                   "With two inputs a NOT was enough to open just one door. With four that is a job for a decoder. S0 and S1 give it a number, and it opens the door with that number.\n\n" +
+                   "The OR gate collects what comes through. Turn on I2 only, then find the number that lights Chosen.", 460);
+        var decoder = b.At(new Decoder2To4(), x + 120, y + 300);
+        b.Wire(b.Switch(x, y + 290, "S0").Outputs[0], decoder.Inputs[0]);
+        b.Wire(b.Switch(x, y + 350, "S1").Outputs[0], decoder.Inputs[1]);
+        b.Wire(b.At(new Constant(), x, y + 410).Outputs[0], decoder.Inputs[2]);
+        var or = Wide(b, GateKind.Or, 4, x + 470, y + 90);
+        for (int i = 0; i < 4; i++)
+        {
+            var door = b.Gate(GateKind.And, x + 330, y + 70 * i);
+            b.Wire(b.Switch(x, y + 70 * i, $"I{i}").Outputs[0], door.Inputs[0]);
+            b.Wire(decoder.Outputs[i], door.Inputs[1]);
+            b.Wire(door.Outputs[0], or.Inputs[i]);
+        }
+        b.Wire(or.Outputs[0], b.Led(x + 600, y + 110, "Chosen").Inputs[0]);
+
+        y = p.Step("YOUR TURN. Three bits can name eight things, 0 to 7, but this decoder has only four outputs. So take two of them.\n\n" +
+                   "A0 and A1 already go to both. A2 is worth 4, so it says which one must answer: the first for 0 to 3, the second for 4 to 7. " +
+                   "That is what EN is good for. Add three wires, then try every number.\n\n" +
+                   "A computer finds the right one of its memory chips in just this way.", 370);
+        var low = b.At(new Decoder2To4(), x + 270, y, "First");
+        var high = b.At(new Decoder2To4(), x + 270, y + 190, "Second");
+        var bit0 = b.Switch(x, y, "A0");
+        var bit1 = b.Switch(x, y + 70, "A1");
+        b.Switch(x, y + 250, "A2");
+        b.Gate(GateKind.Not, x + 110, y + 320, "My NOT");
+        foreach (var half in new[] { low, high })
+        {
+            b.Wire(bit0.Outputs[0], half.Inputs[0]);
+            b.Wire(bit1.Outputs[0], half.Inputs[1]);
+        }
+        for (int i = 0; i < 8; i++)
+            b.Wire((i < 4 ? low : high).Outputs[i % 4], b.Led(x + 450 + i % 2 * 60, y + 47 * i, $"{i}", "Orange").Inputs[0]);
+
+        p.Answer("A2 to the second decoder's EN; A2 to the NOT as well, and the NOT to the first decoder's EN. Now exactly one of the two is on.");
+        return b.Circuit;
+    }
+
+    private static Circuit LessonRemembering()
+    {
+        var b = new Builder();
+        var p = new Page(b, GateLessons, 9);
         p.Heading("So far the lights depended only on the switches right now. Join an output back to an input and a circuit can remember what happened before.");
         const double x = Page.CircuitX;
 
@@ -340,7 +415,7 @@ public static partial class ExampleCircuits
         b.Wire(top.Outputs[0], b.Led(x + 290, y + 10, "Q").Inputs[0]);
         b.Wire(bottom.Outputs[0], b.Led(x + 290, y + 90, "NOT Q", "Red").Inputs[0]);
 
-        y = p.Step("3. The D latch is easier to use. While EN (enable) is on, Q copies D. Turn EN off and Q keeps its value, whatever D does.", 110);
+        y = p.Step("3. The D latch is easier to use. While EN (enable) is on, Q copies D. Turn EN off and Q keeps its value, whatever D does.\n\nLesson 12 shows the gates inside it.", 110);
         var latch = b.At(new DLatch(), x + 130, y);
         b.Wire(b.Switch(x, y, "D").Outputs[0], latch.Inputs[0]);
         b.Wire(b.Switch(x, y + 60, "EN").Outputs[0], latch.Inputs[1]);
@@ -364,7 +439,7 @@ public static partial class ExampleCircuits
     private static Circuit LessonFlipFlops()
     {
         var b = new Builder();
-        var p = new Page(b, GateLessons, 9);
+        var p = new Page(b, GateLessons, 10);
         p.Heading("With thousands of latches it must be clear when each one may change. The answer is a clock, and memory that only looks at the moment it ticks.");
         const double x = Page.CircuitX;
 
@@ -402,7 +477,7 @@ public static partial class ExampleCircuits
     private static Circuit LessonCounters()
     {
         var b = new Builder();
-        var p = new Page(b, GateLessons, 10);
+        var p = new Page(b, GateLessons, 11);
         p.Heading("Put four flip-flops side by side on one clock and you can store a number from 0 to 15. Two chips do this, for two different jobs.");
         const double x = Page.CircuitX;
 
@@ -430,15 +505,89 @@ public static partial class ExampleCircuits
         return b.Circuit;
     }
 
+    private static Circuit LessonInsideMemory()
+    {
+        var b = new Builder();
+        var p = new Page(b, GateLessons, 12);
+        p.Heading("A latch, a flip-flop, a register, a counter: all of them were closed boxes so far. This lesson opens them, and finds a latch at the bottom of every one.");
+        const double x = Page.CircuitX;
+
+        double y = p.Step("1. The D latch. On the right are the two NOR gates of lesson 9, where one input sets Q and the other resets it.\n\n" +
+                          "In front of them are two doors. While EN is on, one of them opens: D sets Q, and NOT D resets it. So Q copies D. " +
+                          "With EN off both doors are shut, and the loop remembers.", 150);
+        var d = b.Switch(x, y, "D");
+        var en = b.At(new ToggleSwitch { IsOn = true }, x, y + 90, "EN"); // off, the loop would start with anything at all
+        var not = b.Gate(GateKind.Not, x + 110, y);
+        var resets = b.Gate(GateKind.And, x + 220, y + 10);
+        var sets = b.Gate(GateKind.And, x + 220, y + 100);
+        var top = b.Gate(GateKind.Nor, x + 350, y + 20);
+        var bottom = b.Gate(GateKind.Nor, x + 350, y + 90);
+        b.Wire(d.Outputs[0], not.Inputs[0]);
+        b.Wire(not.Outputs[0], resets.Inputs[0]);
+        b.Wire(en.Outputs[0], resets.Inputs[1]);
+        b.Wire(d.Outputs[0], sets.Inputs[0]);
+        b.Wire(en.Outputs[0], sets.Inputs[1]);
+        b.Wire(resets.Outputs[0], top.Inputs[0]);
+        b.Wire(bottom.Outputs[0], top.Inputs[1]);
+        b.Wire(top.Outputs[0], bottom.Inputs[0]);
+        b.Wire(sets.Outputs[0], bottom.Inputs[1]);
+        b.Wire(top.Outputs[0], b.Led(x + 490, y + 20, "Latch").Inputs[0]);
+
+        y = p.Step("2. The flip-flop is two latches in a row, like the two doors of an airlock: when one opens, the other shuts.\n\n" +
+                   "While Clock is off, the first latch lets the data in, as far as Waiting. Turn Clock on: the first shuts, the second opens, and Q gets what was waiting.\n\n" +
+                   "Change Data now. Nothing happens, because the first door is shut. Q can only change at the moment the clock goes on.", 210);
+        var data = b.Switch(x, y, "Data");
+        var tick = b.Switch(x, y + 130, "Clock");
+        var shut = b.Gate(GateKind.Not, x + 100, y + 70);
+        var first = b.At(new DLatch(), x + 210, y, "First latch");
+        var second = b.At(new DLatch(), x + 420, y, "Second latch");
+        b.Wire(data.Outputs[0], first.Inputs[0]);
+        b.Wire(tick.Outputs[0], shut.Inputs[0]);
+        b.Wire(shut.Outputs[0], first.Inputs[1]);
+        b.Wire(first.Outputs[0], second.Inputs[0]);
+        b.Wire(tick.Outputs[0], second.Inputs[1]);
+        b.Wire(first.Outputs[0], b.Led(x + 420, y + 150, "Waiting", "Yellow").Inputs[0]);
+        b.Wire(second.Outputs[0], b.Led(x + 640, y + 20, "Q").Inputs[0]);
+
+        y = p.Step("3. One bit of a register. The clock never stops, so how does a register keep its number? By storing it again at every tick!\n\n" +
+                   "While Load is off, the mux gives the flip-flop its own output back. Turn Load on and it takes New instead, at the next tick.\n\n" +
+                   "The register chip is four of these, with one Load and one clock for all.", 230);
+        var mux = b.At(new Mux2(), x + 140, y);
+        var kept = b.At(new DFlipFlop(), x + 340, y);
+        b.Wire(kept.Outputs[0], mux.Inputs[0]);
+        b.Wire(b.Switch(x, y + 50, "New").Outputs[0], mux.Inputs[1]);
+        b.Wire(b.Switch(x, y + 120, "Load").Outputs[0], mux.Inputs[2]);
+        b.Wire(mux.Outputs[0], kept.Inputs[0]);
+        b.Wire(b.At(new ClockSource { Frequency = 1 }, x, y + 190, "Clock").Outputs[0], kept.Inputs[1]);
+        b.Wire(kept.Outputs[0], b.Led(x + 560, y + 20, "Kept").Inputs[0]);
+
+        y = p.Step("YOUR TURN. A counter is flip-flops that know when to change. All of them get the same clock.\n\n" +
+                   "The bit worth 1 changes at every tick, so it gets its own opposite, ~Q, as its next value. It works already.\n\n" +
+                   "The bit worth 2 changes only when the bit worth 1 is on. An XOR gate does that: while one input is on, it gives the opposite of the other. " +
+                   "Add three wires, and watch the lights count 0, 1, 2, 3.", 300);
+        var clock = b.At(new ClockSource { Frequency = 1 }, x, y + 60, "Same clock");
+        var one = b.At(new DFlipFlop(), x + 250, y, "Bit 0");
+        var two = b.At(new DFlipFlop(), x + 250, y + 180, "Bit 1");
+        b.Wire(one.Outputs[1], one.Inputs[0]);
+        b.Wire(clock.Outputs[0], one.Inputs[1]);
+        b.Wire(clock.Outputs[0], two.Inputs[1]);
+        b.Gate(GateKind.Xor, x, y + 200, "My XOR");
+        b.Wire(one.Outputs[0], b.Led(x + 480, y + 20, "Worth 1", "Orange").Inputs[0]);
+        b.Wire(two.Outputs[0], b.Led(x + 480, y + 200, "Worth 2", "Orange").Inputs[0]);
+
+        p.Answer("the Q of each flip-flop to the XOR's inputs, and the XOR to D of Bit 1. A bit worth 4 would change when both others are on: another XOR, and an AND.");
+        return b.Circuit;
+    }
+
     private static Circuit LessonAddingMachine()
     {
         var b = new Builder();
-        var p = new Page(b, GateLessons, 11);
+        var p = new Page(b, GateLessons, 13);
         p.Heading("Your first computer, nearly. It keeps a running total: set a number, press Add, set another, press Add. All its parts are from earlier lessons.");
         double y = p.Y;
         p.Text(0, y, 25, "INPUT (lesson 5)\nThe number to add, with the top switch worth 1.", 11);
         p.Text(200, y, 31, "ADDER (lesson 6)\nFour full adders in one chip. A is the total so far, B the input. It always shows their sum on S.", 11);
-        p.Text(450, y, 31, "REGISTER (lesson 10)\nHolds the total. At each press of Add it takes whatever is on its D inputs.", 11);
+        p.Text(450, y, 31, "REGISTER (lesson 11)\nHolds the total. At each press of Add it takes whatever is on its D inputs.", 11);
         p.Text(700, y, 25, "DISPLAY\nThe total. After 15 it starts again at 0.", 11);
         y += 130;
 
@@ -461,7 +610,7 @@ public static partial class ExampleCircuits
         ],
         [
             "Then test it. Press Clear, set 3 and press Add, set 5 and press Add. You should see 8.\n\n" +
-            "Why does the loop not run away? Because the register only looks at the moment you press Add. That is what lesson 9 was for.",
+            "Why does the loop not run away? Because the register only looks at the moment you press Add. That is what lesson 10 was for.",
         ],
         [
             "TAKE IT FURTHER. Swap the adder for an ADD / SUB chip and a switch, so it can subtract too. Or replace the Add button by a clock and " +
@@ -471,7 +620,7 @@ public static partial class ExampleCircuits
         return b.Circuit;
     }
 
-    // ---- Lesson 12: chips made of circuits ------------------------------------------------------
+    // ---- Lesson 14: chips made of circuits ------------------------------------------------------
     //
     // Their ids are fixed, and so are those of the parts inside, so that opening the lesson again gives the same chips.
 
@@ -513,7 +662,7 @@ public static partial class ExampleCircuits
     private static Circuit LessonOwnChips()
     {
         var b = new Builder();
-        var p = new Page(b, GateLessons, 12);
+        var p = new Page(b, GateLessons, 14);
         ChipDefinition half = HalfAdderChip(), full = FullAdderChip(half);
         b.Circuit.UseChips([half, full]);
         CustomChip Half(double x, double y, string label = "") => b.At(new CustomChip(b.Circuit.Chips, half.Id), x, y, label);
