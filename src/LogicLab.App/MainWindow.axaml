@@ -21,6 +21,7 @@
         <MenuItem Header="_Save" InputGesture="Ctrl+S" Click="OnSave" />
         <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Click="OnSaveAs" />
         <MenuItem Header="Export _Image…" Click="OnExportImage" />
+        <MenuItem Header="Export _Verilog…" Click="OnExportVerilog" x:Name="ExportVerilogMenu" ToolTip.Tip="Write this circuit in the language that FPGAs and chip factories take." />
         <Separator />
         <MenuItem Header="_Make Chip…" InputGesture="Ctrl+M" Click="OnMakeChip" x:Name="MakeChipMenu" ToolTip.Tip="Turn this circuit, or the parts selected in it, into a chip you can use in other circuits." />
         <Separator />

@@ -86,6 +86,10 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **Files**: circuits save to readable JSON (`.logic`), including switch positions and memory contents.
   Export the circuit as a PNG image. **File > Open Recent** lists the last 10 files (stored in
   `%APPDATA%\LogicLab` on Windows, `~/.config/LogicLab` on Linux).
+- **Verilog** (File > Export Verilog): write a circuit of gates and chips in the language that FPGAs and chip factories
+  take. Its switches, buttons and clocks become input pins, its LEDs and displays output pins, and each chip of your own a
+  module. Flip-flops you made out of gates are recognised and written as real ones, since the tools that make chips cannot
+  work with gates in a loop. All 6502 examples can be exported too.
 - **Tabs**: open several projects at once; the tab strip appears as soon as a second one is open.
   Each tab keeps its own undo history and view; only the visible tab's clocks run.
 - **Burnt-out LEDs**: give an LED too much current and it overheats, glowing hotter and hotter, then pops in a puff of

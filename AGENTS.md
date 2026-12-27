@@ -16,6 +16,9 @@ dotnet run --project src/LogicLab.App [-- path/to/circuit.logic]
 Set `LOGICLAB_SCREENSHOTS=<folder>` when running the UI tests to save PNGs of the window (`Ui.Snapshot`).
 That is the way to check visual changes without a display.
 
+The tests that compare exported Verilog with the simulator need [Icarus Verilog](https://github.com/steveicarus/iverilog): on the path, or in
+the folder `LOGICLAB_IVERILOG` names. Without it they are skipped; CI has it on Linux.
+
 ## Layout
 
 | Path | Role |
@@ -42,6 +45,8 @@ Don't "unify" them.
   displays, note), `Chip` + `SequentialChip` bases, `ArithmeticChips`, `RoutingChips`, `MemoryChips`.
 - `Components/ComponentRegistry.cs`: the catalogue. Registration order is palette order.
 - `Serialization/CircuitSerializer.cs`: the JSON `.logic` format (also used for undo snapshots and the clipboard).
+- `Verilog/`: File > Export Verilog. `VerilogWriter` (a module per user-made chip), `VerilogLibrary` (the ready-made chips in
+  Verilog) and `StorageFinder` (recognises flip-flops and latches made of gates).
 - `Editing/UndoHistory.cs`: snapshot-based undo/redo of serialized strings.
 - `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
   (`BreadboardExamples.cs` holds the breadboard ones, `BenEaterExamples.cs` the clock module and latches,
@@ -81,6 +86,7 @@ Don't "unify" them.
   owned by `MainWindow.OpenProgramEditor`; it finds its chip again by `Id`, since undo replaces the circuit's objects.
   The chip keeps its source in a "Program" property; `ChipLanguage.cs` says how to compile it, its examples and its
   reference card (ChipBASIC for the HT46R47, 6502 assembly for the EEPROM).
+- `MainWindow.Verilog.cs`: the export's summary and file dialog.
 - `MainWindow.Chips.cs`, `MakeChipDialog.cs`, `ChipLibrary.cs`: the user's own chips. The library is a folder of `.logic` files
   (`chips`, beside the recent files), each the inside of one chip.
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
@@ -129,6 +135,13 @@ inputs in, settles the inside completely and copies the outputs out, so from out
   power-on depends on the order of its gates; the processor's flip-flop is ordered to give 0 (`ProcessorTests`).
 - An unstable inside makes the simulator report `IsUnstable`. Clocks inside a chip are pins, so only top-level clocks tick.
 - Look up a component's name and category with `ComponentRegistry.Describe(component)`, which knows user-made chips; `Find(typeId)` does not.
+
+**Verilog.** The circuit is taken as a `ChipDefinition`, so what is a pin, and its name, is the same as for Make Chip.
+- Tools for real chips cannot work with loops of gates. `StorageFinder` takes any chip of two or three inputs with a loop of its own through
+  every state it can reach, one input change at a time, and if it does what a D flip-flop, D latch or set-reset latch does in all of them (either clock edge,
+  with or without a set or clear, inputs active high or low, outputs inverted or not) it is written as one. Any other loop is reported as a warning.
+- `rst_n` is added to whatever has memory, and gives the state LogicLab starts in: a real flip-flop starts with anything at all.
+- A chip's Verilog in `VerilogLibrary` must do exactly what its `Evaluate` does. Change the two together; `VerilogTests` runs both side by side.
 
 **Breadboard electronics.** Breadboard parts derive from `ElectricalPart` and have **terminals** (`PinKind.Terminal`,
 `AddTerminal`) instead of inputs/outputs. Terminal wires (`Wire.IsElectrical`) have no direction: a terminal takes any
@@ -243,7 +256,7 @@ copy/paste, and will not save. If you add component data, make sure it round-tri
 
 **Add a chip.** Subclass `Chip` (or `SequentialChip` / `BitStorageChip` / `WordStorageChip` for memory) in
 `Components/`, pass the pin names to the base constructor (helpers: `Bus("D", 4)`, `Concat(...)`), implement `Evaluate`,
-and register it in `ComponentRegistry.Build()` with a display name and a one-line description. Rendering, palette,
+and register it in `ComponentRegistry.Build()` with a display name and a one-line description. Add its Verilog to `VerilogLibrary`. Rendering, palette,
 properties and save/load then work automatically. For a live readout inside the chip body, add a case to
 `ComponentRenderer.DrawChipContents` (and override `ExtraWidth` if it needs room). Add truth-table or sequence tests in
 `SimulationTests.cs` using the `Bench` helper.
