@@ -102,12 +102,17 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     yourself
 - Lessons and examples are yours to play with. The originals are part of the program, so nothing overwrites them:
   File > Start Lesson Again (or Start Example Again) puts one back as it was, and saving makes a copy of your own.
+- **An oscilloscope** (View > Oscilloscope, F8) that draws up to eight signals over time, in both worlds: the 0s and 1s of
+  gates and chips, and the voltages on a breadboard. Right-click a pin, a hole, a leg or a wire to put a probe on it. Each
+  signal has its own numbered lane with its frequency and how much of the time it is high, or its lowest and highest
+  voltage. A trigger holds a repeating signal still, and you can drag the picture back to see what happened earlier.
+  Probes are saved with the circuit.
 - **Examples** (File > Open Example), grouped by category:
   - *Basic Gates*: logic gates tour, NAND is universal, majority vote
   - *Combinational Circuits*: half adder, full adder, 2-bit adder, 4-bit ripple-carry adder, 1-bit comparator,
     2-to-1 multiplexer, 2-to-4 decoder
   - *Memory & Counting*: SR latch, 3-bit ripple counter
-  - *Using Chips*: 4-bit adder, counter, ALU playground, accumulator (a tiny CPU datapath), a ROM that spells
+  - *Using Chips*: 4-bit adder, counter, the bits of a counter on the oscilloscope, ALU playground, accumulator (a tiny CPU datapath), a ROM that spells
     a message
   - *Processor from Gates*: an 8-bit processor made of 579 gates in chips inside chips, down to the NANDs of each
     flip-flop, with a program counter, ALU, 256 bytes of data and 25 instructions. It runs three programs (Fibonacci
@@ -129,9 +134,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     colour) and *Slot Machine* (four LEDs spin like reels until the button stops them). The kit's chip comes
     with its games built in; here the chip runs a ChipBASIC program that plays the same game (select the chip
     to read it). In each, the 3 × AA holder lies on its side beside the board, its leads running straight to
-    the + and − rows. Two logic chip projects on a 400 or 830-hole board, with power on the rails: an *AND
+    the + and − rows. Three logic chip projects on a 400 or 830-hole board, with power on the rails: an *AND
     gate* (a 74HC08 with two buttons and an LED) and a *binary counter* (a 555 ticking a 74LS161, its outputs
-    counting 0 to 15 on four LEDs). The circuits from *Ben Eater's first videos*: the 555 as an *astable*
+    counting 0 to 15 on four LEDs), and a *555 on the oscilloscope*, whose capacitor you see fill and empty. The circuits from *Ben Eater's first videos*: the 555 as an *astable*
     (blinking), a *monostable* (one pulse per button press) and a *bistable* (set and reset buttons), the
     complete *clock module* they make with a 74HC04, 74HC08 and 74HC32 (automatic or stepped by hand, with a
     halt switch), an *SR latch* from two NOR gates, a *D latch* and a *D flip-flop* (the latch with an RC
@@ -203,6 +208,7 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | Scroll | Mouse wheel or two-finger touchpad swipe (Shift+wheel scrolls sideways); drag the scroll bars or click their track; right-drag, middle-drag or Space+drag; arrow keys when nothing is selected |
 | Zoom | Ctrl+wheel or touchpad pinch |
 | Edit | Del delete, R rotate, Ctrl+C/X/V/D, Ctrl+Z/Y, arrows nudge the selection, F fit |
+| Oscilloscope | F8 opens it. Right-click a pin, a hole, a leg or a wire and choose *Probe*, or press *Add Probe* and click one. In the oscilloscope: the wheel changes the time scale, dragging looks back in time, pointing reads the values, clicking a name selects the part and × removes the probe |
 | Simulation | F5 run/pause clock, F10 step one pulse, Ctrl+R reset |
 | Tabs | Ctrl+N new, Ctrl+Shift+N new breadboard project, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab switch, middle-click a tab to close it |
 

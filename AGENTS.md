@@ -37,7 +37,7 @@ Don't "unify" them.
 - `Model/ChipDefinition.cs`: `ChipDefinition` (the circuit inside a user-made chip) and `ChipSet` (the ones a project can use).
   `Components/CustomChip.cs` is the component.
 - `Model/Pin.cs`, `Wire.cs`, `Geometry.cs` (`Point2`, `Rect2`, `PinSide`), `PropertyDescriptor.cs`.
-- `Simulation/Simulator.cs`: event-driven, unit-delay simulator; `IClockSource`.
+- `Simulation/Simulator.cs`: event-driven, unit-delay simulator; `IClockSource`. `Trace.cs` is what an oscilloscope probe (`Model/Probe.cs`) has seen.
 - `Components/`: `Gate`, `Inputs` (switch, button, clock, constant, DIP), `Outputs` (LED, number/7-seg
   displays, note), `Chip` + `SequentialChip` bases, `ArithmeticChips`, `RoutingChips`, `MemoryChips`.
 - `Components/ComponentRegistry.cs`: the catalogue. Registration order is palette order.
@@ -71,6 +71,8 @@ Don't "unify" them.
 - `Workspace.cs`: one open circuit with its simulator, undo history, file path and dirty flag. `Example` is the lesson or example it is, until
   saved: those have no file, so Save asks for a copy and `StartAgain` puts the original back (undoable). `Document.cs` is a tab (workspace + saved view).
 - `Controls/CircuitCanvas.cs`: the editor surface. Pan/zoom, hit testing, selection, wiring, drag, placement ghost, scroll bars, context menu, copy/paste, PNG export.
+- `Controls/ScopePanel.cs` + `ScopeView.cs` (the screen), `MainWindow.Scope.cs`, `ScopeSettings.cs` (one per `Document`) and
+  `Controls/CircuitCanvas.Probes.cs`: the oscilloscope.
 - `Controls/PaletteView.cs` + `ComponentPreview.cs`: the Gates/Chips/Breadboard sidebar with search.
 - `Controls/PropertiesPanel.cs`: property editors generated from `PropertyDescriptor`s, live pin values, and the workspace help card.
   Breadboard parts get warning/measurement/terminal cards; the HT46R47 gets program (a `ProgramListing`), pins and
@@ -100,8 +102,15 @@ oscillation. Past `MaxWaves` it sets `IsUnstable` (shown as "UNSTABLE" in the st
 - `Evaluate()` must be a function of the inputs (`In`, `InBits`) and internal state only, and must write outputs only through `Out` / `OutBits` (which set `Pin.Next`). Never set `Pin.Value` directly.
 - After changing a component's state outside evaluation (UI interaction, tests), call `Circuit.MarkDirty(component)`.
 - `SequentialChip.RisingEdge()` must be called **exactly once per `Evaluate()`**, because it updates the remembered clock level. It persists that level (`"clk"` in state) so reloading never fabricates an edge.
-- `Simulator.Settle()` is "power-on": all components re-evaluate with edge detection suppressed. `Reset()` clears memory and then settles. `Run(dt)` sub-steps so that every clock edge propagates before the next one. `StepClock()` gives one full pulse.
+- `Simulator.Settle()` is "power-on": all components re-evaluate with edge detection suppressed. `Reset()` clears memory and then settles. `Run(dt)` stops at every clock edge, so each comes exactly on time and propagates before the next one. `StepClock()` gives one full pulse.
 - Time-dependent sources implement `IClockSource`.
+
+**Oscilloscope.** `Circuit.Probes` holds up to eight `Probe`s, each on a pin by kind and index (like a wire in a file; a
+user-made chip's follow the name). They are saved in the file's `probes`, so they undo, but are not copied and pasted. The
+`Simulator` records a `Trace` per probe: logic pins after every `Propagate`, terminals after every solution of the network
+(`ElectricalNetwork.Solved`). Within `Run` the logic goes first, so terminals have their own time (`electricalTime`). A
+trace stores only changes, belongs to the simulator, and so starts again after an undo or `Reset`. How the
+oscilloscope is set (open, time scale, trigger) is in the file's `view`, outside undo.
 
 **User-made chips.** A `CustomChip` (type `CUSTOM`) holds its own inner `Circuit` and `Simulator`. `Evaluate()` copies its
 inputs in, settles the inside completely and copies the outputs out, so from outside it has one unit of gate delay.

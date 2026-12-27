@@ -792,6 +792,7 @@ public sealed class PropertiesPanel : UserControl
                 Shortcut("Delete", "Del"),
                 Shortcut("Run / pause clock", "F5"),
                 Shortcut("Step clock", "F10"),
+                Shortcut("Oscilloscope", "F8, right-click a pin to probe it"),
                 Shortcut("New breadboard project", "Ctrl+Shift+N"),
                 Shortcut("Make a chip", "Ctrl+M"),
             },

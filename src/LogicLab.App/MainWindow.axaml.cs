@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         Palette.Hint += (_, text) => HintText.Text = text;
         Properties.Attach(Canvas);
         AttachChips();
+        AttachScope();
 
         Canvas.SelectionChanged += (_, _) => UpdateCommands();
         Canvas.ViewChanged += (_, _) => ZoomText.Text = $"{Canvas.Zoom * 100:0}%";
@@ -156,10 +157,12 @@ public partial class MainWindow : Window
             lastGeneration = sim.Generation;
             Canvas.InvalidateVisual();
         }
+        if (Scope.IsVisible) Scope.View.InvalidateVisual();
 
         if (now - lastStatus > 0.1)
         {
             lastStatus = now;
+            if (Scope.IsVisible) Scope.View.RefreshLabels();
             UpdateSimStatus();
             Properties.RefreshLiveValues();
         }
@@ -240,6 +243,7 @@ public partial class MainWindow : Window
         Palette.ShowChipsOf(Current.Circuit);
         StartAgainMenu.IsEnabled = Current.Example is not null;
         StartAgainMenu.Header = Current.Example is { IsLesson: true } ? "Start Lesson A_gain" : "Start Example A_gain";
+        ShowScope();
         MakeChipMenu.IsEnabled = Current.Circuit.Style == CircuitStyle.Schematic;
         CountText.Text = $"{Current.Circuit.Components.Count} parts · {Current.Circuit.Wires.Count} wires";
         UpdateCommands();
@@ -271,6 +275,8 @@ public partial class MainWindow : Window
         var doc = AddDocument(workspace, replaced is null ? null : documents.IndexOf(replaced));
         if (replaced is not null) documents.Remove(replaced);
         doc.View = view;
+        doc.Scope = ScopeSettings.From(view?.Scope);
+        if (view?.Scope is null) doc.Scope.IsOpen = workspace.Circuit.Probes.Count > 0;
         Activate(doc);
     }
 
@@ -280,6 +286,8 @@ public partial class MainWindow : Window
         if (active is not null && documents.Contains(active)) active.View = Canvas.GetView();
         active = doc;
         Canvas.Workspace = doc.Workspace;
+        ShowScope();
+        WorkArea.UpdateLayout(); // the oscilloscope takes its room before the circuit is fitted to what is left
         Canvas.SetView(doc.View); // null fits the circuit to the window
         lastGeneration = -1;
         HintText.Text = "";
@@ -429,6 +437,7 @@ public partial class MainWindow : Window
         {
             (Key.F5, _, _) => () => OnRunPause(null, e),
             (Key.F10, _, _) => () => OnStep(null, e),
+            (Key.F8, _, _) => () => OnToggleScope(null, e),
             (Key.F1, _, _) => () => OnShortcuts(null, e),
             (Key.S, true, false) => () => OnSave(null, e),
             (Key.S, true, true) => () => OnSaveAs(null, e),
@@ -591,7 +600,9 @@ public partial class MainWindow : Window
         try
         {
             var saved = Current;
-            saved.Save(path, Canvas.GetView());
+            var view = Canvas.GetView();
+            view.Scope = active.Scope.ToSave();
+            saved.Save(path, view);
             if (chipLibrary.IsInFolder(path))
             {
                 if (chip is not null) await ChipSavedAsync(saved, chip);
@@ -795,6 +806,8 @@ public partial class MainWindow : Window
         Ctrl+C / X / V  copy, cut, paste        Ctrl+D  duplicate
         Ctrl+Z / Ctrl+Y  undo, redo             Ctrl+A  select all
         Arrows  nudge selection (Shift: bigger steps)     F  fit to circuit
+        F8  oscilloscope: right-click a pin, hole or wire to probe it. In the oscilloscope, the wheel changes the
+            time scale, dragging looks back in time.
         F5  run / pause clock     F10  step one pulse     Ctrl+R  reset
         Ctrl+N / O / S  new, open, save     Ctrl+Shift+N  new breadboard project
         Ctrl+W  close tab     Ctrl+Tab  next tab     Ctrl+M  make a chip of this circuit

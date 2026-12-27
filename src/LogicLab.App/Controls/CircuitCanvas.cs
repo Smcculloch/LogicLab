@@ -12,14 +12,14 @@ using LogicLab.Core.Serialization;
 namespace LogicLab.App.Controls;
 
 /// <summary>The workspace: renders the circuit and handles all editing gestures.</summary>
-public sealed class CircuitCanvas : Control
+public sealed partial class CircuitCanvas : Control
 {
     public const double Snap = 10;
     public const double GridSize = 20;
     public const double MinZoom = 0.1;
     public const double MaxZoom = 4;
 
-    private enum Mode { None, Pan, Move, RubberBand, Wire, Place, ScrollBar, Bend }
+    private enum Mode { None, Pan, Move, RubberBand, Wire, Place, ScrollBar, Bend, Probe }
 
     internal enum ScrollAxis { None, Horizontal, Vertical }
 
@@ -270,7 +270,7 @@ public sealed class CircuitCanvas : Control
             ctx.DrawRectangle(Paint.RubberBandFill, Paint.RubberBandPen, rect);
         }
 
-        if (mode == Mode.None && hoverPin is not null) DrawPinTooltip(ctx, hoverPin);
+        if (mode is Mode.None or Mode.Probe && hoverPin is not null) DrawPinTooltip(ctx, hoverPin);
         DrawScrollBars(ctx);
     }
 
@@ -444,12 +444,14 @@ public sealed class CircuitCanvas : Control
                 ctx.DrawGeometry(null, Paint.WireDraftPen, path.ToGeometry());
             }
         }
-        else if (mode == Mode.None && hoverPin is not null)
+        else if (mode is Mode.None or Mode.Probe && hoverPin is not null)
         {
             // Hovering a hole shows every hole its metal strip joins.
             if (hoverPin.Owner is Breadboard board) PhysicalRenderer.DrawStrip(ctx, board, hoverPin);
             else DrawPinRing(ctx, hoverPin, 7.5);
         }
+
+        DrawProbes(ctx);
 
         if (mode == Mode.Place && ghost is not null && ghostVisible)
         {
@@ -727,6 +729,15 @@ public sealed class CircuitCanvas : Control
             return;
         }
 
+        if (mode == Mode.Probe && !props.IsMiddleButtonPressed)
+        {
+            // A click on nothing leaves it waiting, so a near miss costs only another try.
+            var target = props.IsLeftButtonPressed ? ProbeTarget(world) : null;
+            if (target is not null || !props.IsLeftButtonPressed) EndProbing();
+            if (target is not null) AddProbe(target);
+            return;
+        }
+
         if (props.IsMiddleButtonPressed || props.IsRightButtonPressed || (props.IsLeftButtonPressed && spaceDown))
         {
             mode = Mode.Pan;
@@ -969,6 +980,11 @@ public sealed class CircuitCanvas : Control
                 DragScrollBar(screen);
                 break;
 
+            case Mode.Probe:
+                UpdateHover(world);
+                Cursor = CrossCursor;
+                break;
+
             case Mode.None:
                 var bar = HitScrollBar(screen);
                 if (bar != hoverBar)
@@ -1011,6 +1027,7 @@ public sealed class CircuitCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (mode == Mode.Probe) return;
         var world = ScreenToWorld(e.GetPosition(this));
         var finished = mode;
         mode = Mode.None;
@@ -1221,6 +1238,7 @@ public sealed class CircuitCanvas : Control
             workspace.CancelEdit();
         }
         if (mode == Mode.Place) ghost = null;
+        if (mode == Mode.Probe) EndProbing();
         mode = Mode.None;
         wireStart = wireTarget = null;
         InvalidateVisual();
@@ -1528,6 +1546,11 @@ public sealed class CircuitCanvas : Control
             items.Add(new Separator());
             items.Add(Item("Fit to Circuit", "F", FitToContent));
             items.Add(Item("Reset Zoom", "Ctrl+D0", ResetZoom));
+        }
+        if (ProbeCommand(world) is { } probe)
+        {
+            items.Insert(0, probe);
+            items.Insert(1, new Separator());
         }
         InvalidateVisual();
         var menu = new ContextMenu { ItemsSource = items };

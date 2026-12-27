@@ -46,6 +46,8 @@
         <MenuItem Header="_Actual Size" InputGesture="Ctrl+D0" Click="OnZoomReset" />
         <MenuItem Header="_Fit to Circuit" InputGesture="F" Click="OnFit" />
         <Separator />
+        <MenuItem Header="_Oscilloscope" InputGesture="F8" ToggleType="CheckBox" Click="OnToggleScope" x:Name="ScopeMenu" ToolTip.Tip="Draws how signals change over time. Right-click a pin, a hole or a wire to put a probe on it." />
+        <Separator />
         <MenuItem Header="Show _Grid" ToggleType="CheckBox" IsChecked="True" Click="OnToggleGrid" x:Name="GridMenu" />
         <MenuItem Header="Show Gate _Names" ToggleType="CheckBox" IsChecked="True" Click="OnToggleGateNames" x:Name="GateNamesMenu" />
         <MenuItem Header="Show _Pin Labels" ToggleType="CheckBox" IsChecked="True" Click="OnTogglePinLabels" x:Name="PinLabelsMenu" />
@@ -88,6 +90,7 @@
           </Button>
           <Button Classes="tool" ToolTip.Tip="Step one clock pulse (F10)" Click="OnStep"><PathIcon Data="{StaticResource IconStep}" /></Button>
           <Button Classes="tool" ToolTip.Tip="Reset memory and clocks (Ctrl+R)" Click="OnReset"><PathIcon Data="{StaticResource IconReset}" /></Button>
+          <Button Classes="tool" ToolTip.Tip="Oscilloscope: see signals change over time (F8)" Click="OnToggleScope"><PathIcon Data="{StaticResource IconScope}" /></Button>
           <TextBlock Text="Speed" Classes="dim" FontSize="12" VerticalAlignment="Center" Margin="10,0,6,0" />
           <ComboBox x:Name="SpeedBox" Width="86" SelectedIndex="2" VerticalAlignment="Center" FontSize="12" ToolTip.Tip="Simulation speed multiplier for all clocks">
             <ComboBoxItem Content="0.25×" />
@@ -148,6 +151,9 @@
       <Border Grid.Column="1" Background="{StaticResource PanelBorderBrush}" />
       <DockPanel Grid.Column="2">
       <c:DocumentTabStrip x:Name="Tabs" DockPanel.Dock="Top" IsVisible="False" />
+      <Grid x:Name="WorkArea" RowDefinitions="*,Auto,Auto">
+      <GridSplitter x:Name="ScopeSplitter" Grid.Row="1" Height="5" ResizeDirection="Rows" Background="{StaticResource PanelBorderBrush}" IsVisible="False" />
+      <c:ScopePanel x:Name="Scope" Grid.Row="2" IsVisible="False" />
       <Panel>
         <c:CircuitCanvas x:Name="Canvas" />
         <Border x:Name="EmptyHint" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -160,6 +166,7 @@
           </StackPanel>
         </Border>
       </Panel>
+      </Grid>
       </DockPanel>
       <Border Grid.Column="3" Background="{StaticResource PanelBorderBrush}" />
       <Border Grid.Column="4" Classes="side">

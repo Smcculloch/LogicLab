@@ -72,6 +72,7 @@ public sealed class Circuit
         foreach (var pin in component.Pins)
             foreach (var wire in pin.wires.ToList())
                 Disconnect(wire);
+        probes.RemoveAll(p => p.Part == component);
         components.Remove(component);
         TopologyVersion++;
         electricalDirty = true;
@@ -79,6 +80,32 @@ public sealed class Circuit
             dirtyOrder.Remove(component);
         component.IsDirty = false;
     }
+
+    // ---- Oscilloscope probes ----------------------------------------------------------------
+
+    private readonly List<Probe> probes = [];
+
+    /// <summary>The oscilloscope's probes, in the order of their channels.</summary>
+    public IReadOnlyList<Probe> Probes => probes;
+
+    public Probe? FindProbe(Pin pin) => probes.FirstOrDefault(p => p.Pin == pin);
+
+    /// <summary>
+    /// Puts a probe on a pin, on the first free channel or the one given if that is free. Returns the one already there, or
+    /// null when every channel is taken.
+    /// </summary>
+    public Probe? AddProbe(Pin pin, int channel = -1)
+    {
+        if (FindProbe(pin) is { } there) return there;
+        bool Free(int c) => probes.All(p => p.Channel != c);
+        if (channel is < 0 or >= Probe.Max || !Free(channel)) channel = Enumerable.Range(0, Probe.Max).FirstOrDefault(Free, -1);
+        if (channel < 0 || !components.Contains(pin.Owner)) return null;
+        var probe = new Probe(pin, channel);
+        probes.Insert(probes.Count(p => p.Channel < channel), probe);
+        return probe;
+    }
+
+    public void RemoveProbe(Probe probe) => probes.Remove(probe);
 
     public Component? Find(Guid id) => components.FirstOrDefault(c => c.Id == id);
 
@@ -176,6 +203,7 @@ public sealed class Circuit
                 Connect(from.Outputs[fromIndex], to.Inputs[toIndex]);
             }
         }
+        probes.RemoveAll(p => p.Pin is null);
         TopologyVersion++;
         MarkDirty(component);
     }
@@ -217,6 +245,11 @@ public sealed class Circuit
                 if (target.Owner != chip && Output(name) is { } pin) Connect(pin, target);
             foreach (var (source, target) in loops)
                 if (Output(source) is { } a && Input(target) is { } b) Connect(a, b);
+            foreach (var probe in probes.Where(p => p.Part == chip).ToList())
+            {
+                if (probe.Pins.FirstOrDefault(p => p.Name == probe.Name) is { } pin) probe.Index = pin.Index;
+                else probes.Remove(probe);
+            }
             TopologyVersion++;
             MarkDirty(chip);
         }

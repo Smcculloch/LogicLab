@@ -550,6 +550,25 @@ public static partial class ExampleCircuits
         return b.Circuit;
     }
 
+    private static Circuit TimerOnScope()
+    {
+        var b = new Builder(CircuitStyle.Breadboard);
+        var board = b.Board(BreadboardSize.Half, 0, 0);
+        PowerTheRails(b, board, 5);
+        ClockModule(b, board, 14);
+        b.Circuit.AddProbe(board.Hole("E16")!);    // THR, pin 6
+        b.Circuit.AddProbe(board.Hole("F16")!);    // OUT, pin 3
+        b.Note(0, 220, "The 555 blinks the LED, and the oscilloscope shows how. The numbered\n" +
+                       "flags are its probes: 1 on the capacitor, 2 on the output.\n\n" +
+                       "The capacitor fills through the resistors, fast at first and then more\n" +
+                       "slowly. At ⅔ of the supply, 3.3 V, the 555 switches its output off and\n" +
+                       "empties the capacitor. At ⅓, 1.7 V, it starts again.\n\n" +
+                       "Point at the picture to read the voltages. Select the 10 µF capacitor\n" +
+                       "and make it 4.7 µF: it fills twice as fast, so the light blinks twice as\n" +
+                       "fast. Right-click any leg, hole or wire to probe that too.", 11);
+        return b.Circuit;
+    }
+
     /// <summary>
     /// A 555 clock driving a 74HC161 counter, its four outputs on LEDs: the bits count up in binary, the rightmost
     /// LED being bit 0 (QA).

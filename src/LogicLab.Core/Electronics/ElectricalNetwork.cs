@@ -88,6 +88,9 @@ public sealed class ElectricalNetwork
     /// <summary>Time steps taken so far (for tests and profiling).</summary>
     internal long StepsTaken { get; private set; }
 
+    /// <summary>Called after every solution with the time it took, 0 when time stood still, for the oscilloscope.</summary>
+    internal Action<double>? Solved { get; init; }
+
     /// <summary>The sparse solver, for tests.</summary>
     internal SparseSolver Solver => stamper.Matrix;
 
@@ -472,6 +475,7 @@ public sealed class ElectricalNetwork
             part.Accept(dt);
             if (dt > 0) part.Wear(dt, PartsBurnOut);
         }
+        Solved?.Invoke(dt);
     }
 
     /// <summary>

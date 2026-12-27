@@ -266,6 +266,22 @@ public class CustomChipTests
     }
 
     [Fact]
+    public void AProbeFollowsItsPinWhenTheChipChanges()
+    {
+        var before = HalfAdder();
+        var after = HalfAdder(before.Id, carryFirst: true);
+        var circuit = new Circuit();
+        Assert.Null(circuit.UseChips([before]));
+        var chip = circuit.Add(new CustomChip(circuit.Chips, before.Id));
+        var probe = circuit.AddProbe(chip.Outputs[1])!;
+        string name = chip.Outputs[1].Name;
+        Assert.Null(circuit.UseChips([after]));
+        Assert.NotEqual(name, chip.Outputs[1].Name);
+        Assert.Equal(name, probe.Pin!.Name);
+        Assert.Same(probe, Assert.Single(circuit.Probes));
+    }
+
+    [Fact]
     public void EachCopyHasItsOwnMemoryAndTheyShiftTogether()
     {
         // A shift register of three copies: each clock edge moves every bit along by exactly one.

@@ -9,6 +9,9 @@ public interface IClockSource
 {
     double Frequency { get; }
 
+    /// <summary>The time until the next toggle.</summary>
+    double UntilToggle { get; }
+
     /// <summary>Advances time; returns true if the output toggled. Toggles at most once per call.</summary>
     bool Advance(double seconds);
 
@@ -26,7 +29,7 @@ public sealed class Simulator(Circuit circuit)
     public Circuit Circuit { get; } = circuit;
 
     /// <summary>The analogue side: voltages and currents of the breadboard parts.</summary>
-    public ElectricalNetwork Electrical => electrical ??= new(Circuit);
+    public ElectricalNetwork Electrical => electrical ??= new(Circuit) { Solved = ElectricalSolved };
 
     private ElectricalNetwork? electrical; // made when first asked for: the circuits inside chips never need one
     private List<Component> current = [], next = [];
@@ -35,8 +38,8 @@ public sealed class Simulator(Circuit circuit)
     /// <summary>Waves allowed per <see cref="Propagate"/> before the circuit is declared unstable.</summary>
     public int MaxWaves { get; set; } = 1000;
 
-    /// <summary>Upper bound on clock sub-steps per <see cref="Run"/> call.</summary>
-    public int MaxSubSteps { get; set; } = 256;
+    /// <summary>Upper bound on clock edges per <see cref="Run"/> call; clocks lose the rest.</summary>
+    public int MaxSubSteps { get; set; } = 1024;
 
     /// <summary>True when the last propagation did not settle (e.g. a ring oscillator).</summary>
     public bool IsUnstable { get; private set; }
@@ -45,6 +48,49 @@ public sealed class Simulator(Circuit circuit)
     public long Generation { get; private set; }
 
     public double Time { get; private set; }
+
+    // ---- Oscilloscope -----------------------------------------------------------------------
+
+    private readonly Dictionary<Probe, Trace> traces = [];
+
+    /// <summary>
+    /// How far the breadboard parts have got. Within <see cref="Run"/> the logic goes first, so for a moment they are behind
+    /// <see cref="Time"/>.
+    /// </summary>
+    private double electricalTime;
+
+    /// <summary>What a probe has seen since it was put there, or since the last reset.</summary>
+    public Trace TraceOf(Probe probe)
+    {
+        if (traces.TryGetValue(probe, out var trace)) return trace;
+        foreach (var gone in traces.Keys.Where(p => !Circuit.Probes.Contains(p)).ToList()) traces.Remove(gone);
+        return traces[probe] = new Trace();
+    }
+
+    private void RecordLogic()
+    {
+        foreach (var probe in Circuit.Probes)
+            if (!probe.IsElectrical && probe.Pin is { } pin)
+                TraceOf(probe).Add(Time, pin.Value ? 1 : 0, edge: true);
+    }
+
+    private void ElectricalSolved(double dt)
+    {
+        electricalTime += dt;
+        // Steps only grow long while the capacitors hardly move, so a jump at the end of one is a chip or switch switching.
+        RecordVoltages(edge: dt is 0 or > 2 * ElectricalNetwork.MaxStep);
+    }
+
+    private void RecordVoltages(bool edge)
+    {
+        foreach (var probe in Circuit.Probes)
+        {
+            if (!probe.IsElectrical || probe.Pin is not { } pin) continue;
+            var trace = TraceOf(probe);
+            bool jumped = trace.Count > 0 && Math.Abs(pin.Voltage - trace[trace.Count - 1].Value) > 0.1;
+            trace.Add(electricalTime, pin.Voltage, edge && jumped);
+        }
+    }
 
     /// <summary>
     /// Evaluates dirty components until the circuit settles, and re-solves the breadboard parts if anything about
@@ -58,6 +104,7 @@ public sealed class Simulator(Circuit circuit)
             Electrical.SolveStatic();
             Generation++;
         }
+        RecordLogic();
         return settled;
     }
 
@@ -132,8 +179,8 @@ public sealed class Simulator(Circuit circuit)
     }
 
     /// <summary>
-    /// Advances simulated time by <paramref name="seconds"/>, splitting into sub-steps so every clock edge
-    /// is propagated before the next one.
+    /// Advances simulated time by <paramref name="seconds"/>, stopping at every clock edge, so each comes exactly on time
+    /// and is propagated before the next one.
     /// </summary>
     public void Run(double seconds)
     {
@@ -147,16 +194,17 @@ public sealed class Simulator(Circuit circuit)
         {
             Propagate();
             Time += seconds;
+            RecordLogic();
             AdvanceElectrical(seconds);
             return;
         }
 
-        double maxFrequency = clocks.Max(c => c.Frequency);
-        int steps = Math.Clamp((int)Math.Ceiling(seconds * maxFrequency * 2 + 1e-9), 1, MaxSubSteps);
-        double dt = seconds / steps;
-        for (int i = 0; i < steps; i++)
+        double end = Time + seconds, remaining = seconds;
+        for (int taken = 1; remaining > 0; taken++)
         {
-            Time += dt;
+            double dt = taken < MaxSubSteps ? Math.Min(remaining, clocks.Min(c => c.UntilToggle)) : remaining;
+            remaining -= dt;
+            Time = end - remaining;
             foreach (var clock in clocks)
                 if (clock.Advance(dt))
                     Circuit.MarkDirty((Component)clock);
@@ -167,6 +215,13 @@ public sealed class Simulator(Circuit circuit)
 
     /// <summary>Lets time pass for capacitors, LEDs' persistence and microcontrollers.</summary>
     private void AdvanceElectrical(double seconds)
+    {
+        AdvanceParts(seconds);
+        electricalTime = Time;
+        RecordVoltages(edge: true);
+    }
+
+    private void AdvanceParts(double seconds)
     {
         if (!Electrical.HasParts) return;
         if (Electrical.IsDynamic)
@@ -182,12 +237,18 @@ public sealed class Simulator(Circuit circuit)
         }
     }
 
-    /// <summary>Toggles every clock twice, producing one full pulse (and one rising edge).</summary>
+    /// <summary>
+    /// Toggles every clock twice, producing one full pulse (and one rising edge). It takes as long as a pulse of the
+    /// fastest clock does, so stepping draws the same picture on the oscilloscope as running.
+    /// </summary>
     public void StepClock()
     {
         var clocks = Circuit.Components.OfType<IClockSource>().ToList();
+        double halfPeriod = clocks.Count > 0 ? 0.5 / clocks.Max(c => c.Frequency) : 0;
         for (int half = 0; half < 2; half++)
         {
+            Time += halfPeriod;
+            electricalTime = Time;
             foreach (var clock in clocks)
             {
                 clock.Toggle();
@@ -236,7 +297,8 @@ public sealed class Simulator(Circuit circuit)
     /// <summary>Clears all memory elements and clocks, then re-settles the circuit.</summary>
     public void Reset()
     {
-        Time = 0;
+        Time = electricalTime = 0;
+        traces.Clear();
         foreach (var c in Circuit.Components) c.Reset();
         Electrical.Reset();
         Settle();

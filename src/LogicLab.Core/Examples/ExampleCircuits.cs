@@ -59,6 +59,7 @@ public static partial class ExampleCircuits
 
         new("4-bit Adder", UsingChips, "Two DIP switches added by a 4-bit adder chip, shown in hex.", Adder4Demo),
         new("Counter", UsingChips, "A clock drives a 4-bit counter and hex display.", CounterDemo),
+        new("Counter on the Oscilloscope", UsingChips, "Four outputs of a counter drawn over time: each changes half as often as the one before.", CounterOnScope),
         new("ALU Playground", UsingChips, "Pick two numbers and an operation for the 4-bit ALU.", AluDemo),
         new("Accumulator", UsingChips, "A register and adder in a loop: each press adds the input to the total, like a tiny CPU.", Accumulator),
         new("ROM Message", UsingChips, "A counter steps through a ROM whose bytes light the segments of a display: it spells HELLO. Select the ROM to type your own.", RomMessage),
@@ -84,6 +85,7 @@ public static partial class ExampleCircuits
         new("Kit Game: Slot Machine", BreadboardProjects, "Four LEDs spin like slot-machine reels until the button stops them; all four off wins.", KitSlotMachine, KitFolder),
         new("Chip: AND Gate", BreadboardProjects, "A 74HC08 logic chip on a breadboard: two buttons and an LED that lights only while both are pressed.", ChipAndGate, ChipsFolder),
         new("Chip: Binary Counter", BreadboardProjects, "A 555 clock ticking a 74LS161 counter: four LEDs count 0 to 15 in binary.", ChipBinaryCounter, ChipsFolder),
+        new("Chip: 555 on the Oscilloscope", BreadboardProjects, "The oscilloscope shows what makes a 555 tick: a capacitor filling and emptying between ⅓ and ⅔ of the supply.", TimerOnScope, ChipsFolder),
         new("Ben Eater: 555 Astable", BreadboardProjects, "Clock module part 1: a 555 timer that blinks an LED about 1.5 times a second on its own.", ChipTimerBlinker, BenEaterFolder),
         new("Ben Eater: 555 Monostable", BreadboardProjects, "Clock module part 2: each press of the button gives one clean pulse, a quarter of a second long, for stepping the clock by hand.", TimerMonostable, BenEaterFolder),
         new("Ben Eater: 555 Bistable", BreadboardProjects, "Clock module part 3: a 555 as a flip-flop. Set turns the LED on and it stays on until Reset.", TimerBistable, BenEaterFolder),
@@ -521,6 +523,25 @@ public static partial class ExampleCircuits
         b.Wire(clear.Outputs[0], counter.Inputs[7]);
         b.Bus(counter, 0, hex, 0, 4);
         b.Wire(counter.Outputs[4], carry.Inputs[0]);
+        return b.Circuit;
+    }
+
+    private static Circuit CounterOnScope()
+    {
+        var b = new Builder();
+        var clock = b.At(new ClockSource { Frequency = 4 }, 60, 200, "Clock");
+        var on = b.At(new ToggleSwitch { IsOn = true }, 60, 130, "Enable");
+        var counter = b.At(new Counter4(), 240, 60, "Counter");
+        var number = b.At(new NumberDisplay(), 440, 70, "Count");
+        b.Wire(on.Outputs[0], counter.Inputs[5]);
+        b.Wire(clock.Outputs[0], counter.Inputs[6]);
+        b.Bus(counter, 0, number, 0, 4);
+        b.Circuit.AddProbe(clock.Outputs[0]);
+        for (int i = 0; i < 4; i++) b.Circuit.AddProbe(counter.Outputs[i]);
+        b.Note(580, 60, "The oscilloscope below draws signals over time: high is 1, low is 0,\nand the newest is at the right.\n\n" +
+                        "Channel 1 is the clock, 4 ticks a second (4 Hz). Channels 2 to 5 are\nthe bits of the count. Q0 changes at every tick, so it takes two ticks\nto go up and down: 2 Hz. Each next bit takes twice as long again.\n\n" +
+                        "- The mouse wheel over the oscilloscope shows more or less time.\n- Point at it to read the count at any moment: Q3 down there is worth\n  8, then 4, 2 and 1.\n" +
+                        "- Drag it to the right to look back in time.\n- Trigger: channel 5 makes the picture stand still.\n- Right-click any pin or wire to probe it.", 12);
         return b.Circuit;
     }
 

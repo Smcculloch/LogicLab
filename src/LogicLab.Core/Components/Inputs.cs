@@ -80,12 +80,14 @@ public sealed class ClockSource : Component, IClockSource
 
     public override void Evaluate() => Out(0, State);
 
+    public double UntilToggle => Math.Max(0, 0.5 / Frequency - phase);
+
     public bool Advance(double seconds)
     {
         double half = 0.5 / Frequency;
         phase += seconds;
-        if (phase < half) return false;
-        phase = Math.Min(phase - half, half);
+        if (phase < half - 1e-12) return false; // the edge is due, give or take a rounding error
+        phase = Math.Clamp(phase - half, 0, half);
         State = !State;
         return true;
     }

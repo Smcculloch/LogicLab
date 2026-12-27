@@ -59,6 +59,17 @@ public static class Paint
 
     public static readonly BoxShadows ComponentShadow = new(new BoxShadow { OffsetX = 0, OffsetY = 3, Blur = 10, Color = Color.FromArgb(120, 0, 0, 0) });
 
+    /// <summary>
+    /// The oscilloscope's channels, in this order: neighbours stay apart for colour-blind eyes too, and on this background.
+    /// </summary>
+    private static readonly ImmutableSolidColorBrush[] ChannelBrushes =
+        [.. new[] { "#338CED", "#E76624", "#00A888", "#D28E05", "#E24D8B", "#0AAC23", "#9887EF", "#EB6263" }.Select(c => new ImmutableSolidColorBrush(Color.Parse(c)))];
+
+    private static readonly IPen[] ChannelPens = [.. ChannelBrushes.Select(b => new ImmutablePen(b, 1.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round))];
+
+    public static IImmutableSolidColorBrush ChannelBrush(int channel) => ChannelBrushes[channel % ChannelBrushes.Length];
+    public static IPen ChannelPen(int channel) => ChannelPens[channel % ChannelPens.Length];
+
     public static Color CategoryColor(string? category) => category switch
     {
         ComponentRegistry.CategoryArithmetic => Color.Parse("#4C8DFF"),

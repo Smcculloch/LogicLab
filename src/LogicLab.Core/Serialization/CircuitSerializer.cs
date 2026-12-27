@@ -18,6 +18,9 @@ public sealed class CircuitDocument
     /// <summary>Wires between breadboard terminals. Absent (null) when the circuit has none.</summary>
     public List<LinkDto>? Links { get; set; }
 
+    /// <summary>The oscilloscope's probes. Absent when there are none.</summary>
+    public List<ProbeDto>? Probes { get; set; }
+
     public ViewDto? View { get; set; }
 
     /// <summary>The user-made chips in the circuit, and those inside them. Absent when there are none.</summary>
@@ -81,11 +84,36 @@ public sealed class LinkDto
     public List<double[]>? Bends { get; set; }
 }
 
+/// <summary>An oscilloscope probe: on a pin of a part, by number.</summary>
+public sealed class ProbeDto
+{
+    public Guid Part { get; set; }
+
+    /// <summary>"input", "output" or "terminal".</summary>
+    public string Kind { get; set; } = "";
+
+    public int Pin { get; set; }
+    public int Channel { get; set; }
+}
+
+/// <summary>How the oscilloscope was set.</summary>
+public sealed class ScopeDto
+{
+    public bool Open { get; set; }
+    public double SecondsPerDivision { get; set; }
+
+    /// <summary>The channel that holds the picture still, or absent for none.</summary>
+    public int? Trigger { get; set; }
+}
+
 public sealed class ViewDto
 {
     public double PanX { get; set; }
     public double PanY { get; set; }
     public double Zoom { get; set; } = 1;
+
+    /// <summary>Absent when the oscilloscope was never used.</summary>
+    public ScopeDto? Scope { get; set; }
 }
 
 public sealed record LoadResult(Circuit Circuit, ViewDto? View, IReadOnlyList<string> Warnings, IReadOnlyList<Component> Added);
@@ -156,6 +184,8 @@ public static class CircuitSerializer
             }
             doc.Wires.Add(new WireDto { From = w.From.Owner.Id, FromPin = w.From.Index, To = w.To.Owner.Id, ToPin = w.To.Index });
         }
+        if (subset is null && circuit.Probes.Count > 0)
+            doc.Probes = [.. circuit.Probes.Select(p => new ProbeDto { Part = p.Part.Id, Kind = p.Kind.ToString().ToLowerInvariant(), Pin = p.Index, Channel = p.Channel })];
         return doc;
     }
 
@@ -221,6 +251,14 @@ public static class CircuitSerializer
             link.Color = l.Color;
             // Bends move with the pasted parts, like the parts themselves.
             link.Bends = (l.Bends ?? []).Where(p => p is { Length: 2 }).Select(p => new Point2(p[0] + offset.X, p[1] + offset.Y)).ToList();
+        }
+
+        // Pasted parts come without probes: the originals keep theirs.
+        foreach (var p in target is null ? doc.Probes ?? [] : [])
+        {
+            if (!map.TryGetValue(p.Part, out var part)) continue;
+            var pins = p.Kind switch { "input" => part.Inputs, "output" => part.Outputs, "terminal" => part.Terminals, _ => [] };
+            if (p.Pin >= 0 && p.Pin < pins.Count) circuit.AddProbe(pins[p.Pin], p.Channel);
         }
 
         return new LoadResult(circuit, doc.View, warnings, added);
