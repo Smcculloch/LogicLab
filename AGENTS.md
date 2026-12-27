@@ -46,7 +46,7 @@ Don't "unify" them.
 - `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
   (`BreadboardExamples.cs` holds the breadboard ones, `BenEaterExamples.cs` the clock module and latches,
   `EightBitExamples.cs` the modules of the 8-bit computer,
-  `NeuronExamples.cs` the op-amp neural networks,
+  `NeuronExamples.cs` the neural networks (op-amps, and one that learns on the 6502 computer),
   `ComputerExamples.cs` the 6502 computer,
   `ProcessorExamples.cs` the 8-bit processor made of gates, with its little assembler,
   `Processor6502Examples.cs` the 6502 made of gates, with `Microcode6502.cs` and `Decoders6502.cs`; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`),
@@ -288,6 +288,10 @@ position) and a builder that lays out its notes with `Page`: `Heading`, then `St
 who has never done this: plain words, one idea at a time, and nothing the simulator doesn't show. Every lesson has a test in
 `TutorialTests.cs` that does what the notes ask, checks each number they promise, and solves the exercise with the printed
 answer, hole for hole; change the two together. Chips made for a lesson or example (`Builder.Chip`) have fixed ids. Another test checks that no note covers anything.
+
+**Add a program for the 6502 computer.** Add it to `ExampleRoms` (the EEPROM's editor offers it too) and build its circuit with
+`Computer6502`, whose `more` wires extra parts to the VIA's free pins. The full board runs only about a thousand cycles per real second, so
+test the program on the bare `W65C02`, `W65C22` and `Hd44780` as `NeuronProgramTests` does, and on the board only its wiring.
 
 **Add a shortcut or menu command.** The menu lives in `MainWindow.axaml` with handlers in `MainWindow.axaml.cs`, and keys are
 handled in `OnWindowKeyDown` (canvas keys in `CircuitCanvas.OnKeyDown`). Keep the help text in sync: the README

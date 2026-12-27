@@ -104,6 +104,7 @@ public static partial class ExampleCircuits
         new("6502 Computer: Hello, World", BreadboardProjects, "Ben Eater's 6502 computer on three boards: CPU, EEPROM, RAM, VIA and a 16x2 LCD that says hello.", ComputerHelloWorld, ComputerFolder),
         new("Neural Net: One Neuron", BreadboardProjects, "An artificial neuron from an op-amp: two switches, a knob for each weight and one for the threshold. Turn it from OR into AND.", OneNeuron, NeuronFolder),
         new("Neural Net: XOR Network", BreadboardProjects, "Three neurons in two layers on one LM324 work out XOR, which no single neuron can.", XorNetwork, NeuronFolder),
+        new("Neural Net: A Neuron That Learns", BreadboardProjects, "A program on the 6502 computer finds the weights of a neuron by itself. You set the right answers on four switches.", LearningNeuron, NeuronFolder),
     ];
 
     private sealed partial class Builder

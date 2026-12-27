@@ -1,4 +1,5 @@
 using LogicLab.Core.Electronics;
+using LogicLab.Core.Electronics.Computer;
 using LogicLab.Core.Model;
 
 namespace LogicLab.Core.Examples;
@@ -127,4 +128,34 @@ public static partial class ExampleCircuits
                        "input combination goes wrong first.", 11);
         return b.Circuit;
     }
+
+    /// <summary>
+    /// The neuron of <see cref="OneNeuron"/> as a program on the 6502 computer, which sets its own weights and threshold by
+    /// the perceptron rule. Four switches on a board of their own hold the truth table to learn.
+    /// </summary>
+    private static Circuit LearningNeuron() => Computer6502(ExampleRoms.Neuron,
+        "A neuron that learns. In One Neuron you turned the knobs for the weights and the threshold. Here a program\n" +
+        "on the 6502 finds them by itself. All you do is give the right answers.\n\n" +
+        "The four switches at the bottom are the answers: should it fire when neither input is on, only B, only A, or\n" +
+        "both? They start as OR. The LCD shows what it is doing:\n\n" +
+        "    A+1 B+1 T+0  #04     the weights of A and B, the threshold, and the round\n" +
+        "    only B  1  right     what it tried, its answer, and whether that was right\n\n" +
+        "As before, it fires when A × its weight + B × its weight is more than T. When it is wrong, it moves T and\n" +
+        "the weights of the inputs that were on by 1, in the direction that would have helped. When it is right, it\n" +
+        "changes nothing. That is the whole trick, and it is from 1957. The green LED lights after a round without\n" +
+        "a mistake.\n\n" +
+        "Now switch \"only B\" and \"only A\" off: that is AND. The LED goes out, and it learns again.\n\n" +
+        "Then try XOR: only the middle two on. The numbers go round and round and the LED stays off, for a single\n" +
+        "neuron cannot do it. Of the sixteen ways to set the switches it learns all but two.\n\n" +
+        "Double-click the ROM to read the program. Press Reset to make it forget everything.",
+        timing: 47e-9, // about 2 kHz, for the simulation gets more done per second with a faster clock
+        more: (b, r, bottom, via) =>
+        {
+            var board = b.Board(BreadboardSize.Half, 0, 780);
+            PowerBoardBelow(b, bottom, board, at: 11);
+            string[] answers = ["neither", "only B", "only A", "both"];
+            for (int i = 0; i < 4; i++) r.Join("Yellow", via.PinNumber(2 + i), Switch(b, r, board, 3 + 6 * i, answers[i]));
+            foreach (var slide in b.Circuit.Components.OfType<SlideSwitch>()) slide.IsOn = slide.Label != answers[0];
+            r.Join("Green", via.PinNumber(6), Led(b, board, 25, "Green"));
+        });
 }

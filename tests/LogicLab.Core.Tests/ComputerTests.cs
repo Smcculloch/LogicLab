@@ -102,6 +102,45 @@ public class ComputerTests
         AssertNoWarnings(copy);
     }
 
+    /// <summary>The wiring of the neuron's own board, and its first steps. NeuronProgramTests checks the program itself.</summary>
+    [Fact]
+    public void TheNeuronReadsItsSwitchesAndLightsItsLed()
+    {
+        var (circuit, sim) = Load("Neural Net: A Neuron That Learns");
+        var lcd = circuit.Components.OfType<Lcd1602>().Single();
+        var led = circuit.Components.OfType<LightEmittingDiode>().Single(l => l.Color == "Green");
+        var via = circuit.Components.OfType<W65C22Chip>().Single();
+        var switches = new[] { "neither", "only B", "only A", "both" }.Select(l => circuit.Components.OfType<SlideSwitch>().Single(s => s.Label == l)).ToList();
+        Assert.Equal([false, true, true, true], switches.Select(s => s.IsOn));
+
+        void Set(int i, bool on)
+        {
+            if (switches[i].IsOn != on) switches[i].Interact(InteractionKind.Click, default);
+            circuit.MarkDirty(switches[i]);
+            sim.Propagate();
+            Assert.Equal(on ? 5.0 : 0.0, via.PinNumber(2 + i).Voltage, 0.1);
+        }
+        void RunUntil(Func<bool> done)
+        {
+            for (int i = 0; i < 400 && !done(); i++) Run(sim, 0.015);
+            Assert.True(done(), $"[{lcd.Line(0)}] [{lcd.Line(1)}] {led.IsLit}");
+        }
+
+        // It answers no at first, so if that is always right, it is done in one round.
+        for (int i = 0; i < 4; i++) Set(i, false);
+        RunUntil(() => lcd.Line(1) == "neither 0  right");
+        Assert.Equal("A+0 B+0 T+0  #01", lcd.Line(0));
+        Assert.False(led.IsLit);
+        RunUntil(() => led.IsLit);
+        AssertNoWarnings(circuit);
+
+        Set(0, true);
+        RunUntil(() => lcd.Line(1) == "neither 0  wrong");
+        RunUntil(() => !led.IsLit);
+        RunUntil(() => lcd.Line(0) == "A+0 B+0 T-1  #01");
+        AssertNoWarnings(circuit);
+    }
+
     [Fact]
     public void TheEepromHoldsItsAssembledProgram()
     {
@@ -130,6 +169,7 @@ public class ComputerTests
     [Theory]
     [InlineData("LED light chase")]
     [InlineData("Hello, world")]
+    [InlineData("A neuron that learns")]
     public void ExampleRomsAssemble(string name)
     {
         var program = AssembledProgram.Assemble(ExampleRoms.All.Single(e => e.Name == name).Source);

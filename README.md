@@ -143,7 +143,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     to flip; they stay put, so you can set both inputs at once), so their LEDs always agree. And the *6502
     computer* on three boards, printing "Hello, world!" on its LCD. And two *neural networks* built from an LM324:
     *One Neuron*, with a knob for each weight and one for the threshold, which you turn from an OR gate into an AND
-    gate, and *XOR Network*, three neurons in two layers that do what one neuron cannot
+    gate, and *XOR Network*, three neurons in two layers that do what one neuron cannot. And *A Neuron That Learns*,
+    a program on the 6502 computer that finds the weights by itself: set the right answers on four switches and
+    watch its attempts on the LCD
 
 ## Install
 

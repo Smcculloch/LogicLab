@@ -297,6 +297,7 @@ public class BreadboardModeUiTests
     [InlineData("Ben Eater: Program Counter", "82-ben-program-counter")]
     [InlineData("Neural Net: One Neuron", "76-one-neuron")]
     [InlineData("Neural Net: XOR Network", "77-xor-network")]
+    [InlineData("Neural Net: A Neuron That Learns", "78-learning-neuron")]
     public void LogicChipProjectsRunInTheWindow(string example, string snapshot)
     {
         var w = Ui.Open();

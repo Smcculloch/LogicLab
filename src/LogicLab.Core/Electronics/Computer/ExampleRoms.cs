@@ -11,7 +11,7 @@ public static class ExampleRoms
 {
     public static RomExample Default => HelloWorld;
 
-    public static IReadOnlyList<RomExample> All => [HelloWorld, Leds];
+    public static IReadOnlyList<RomExample> All => [HelloWorld, Leds, Neuron];
 
     public static readonly RomExample HelloWorld = new("Hello, world", "Prints a message on the 16x2 LCD, driven through the VIA.", """
         ; Hello, world on a 16x2 LCD.
@@ -132,5 +132,298 @@ public static class ExampleRoms
           .org $fffc
           .word reset
           .word $0000
+        """);
+
+    public static readonly RomExample Neuron = new("A neuron that learns", "Finds the weights of a neuron from the right answers, set on four switches, and shows them on the LCD.", """
+        ; A neuron that learns.
+        ; It has two inputs, A and B, and fires when  A * weight A + B * weight B  is more than its threshold.
+        ; Four switches on port A say what it should do for each combination of A and B. It tries them in turn,
+        ; and after every mistake it changes its numbers a little.
+        ;
+        ; The LCD is wired as for Hello, world. Port A has the switches too, and a light:
+        ; PA0 neither, PA1 only B, PA2 only A, PA3 both, PA4 the light.
+
+        PORTB = $6000
+        PORTA = $6001
+        DDRB  = $6002
+        DDRA  = $6003
+
+        E  = %10000000
+        RW = %01000000
+        RS = %00100000
+        LIGHT = %00010000
+
+        weight_a  = $00     ; what it learns: three small numbers, which may be negative
+        weight_b  = $01
+        threshold = $02
+
+        example   = $03     ; the combination to try: bit 1 is A, bit 0 is B
+        sum       = $04
+        answer    = $05     ; 1 if it fired
+        error     = $06     ; 0 if that was right, 1 if it should have fired, -1 if it should not
+        mistakes  = $07     ; in this round
+        rounds    = $08     ; how many rounds it took, counted in tens
+        learned   = $09     ; LIGHT after a round without mistakes, or else 0
+
+          .org $8000
+
+        reset:
+          ldx #$ff          ; the stack starts at the top of page 1
+          txs
+          stz weight_a      ; it knows nothing yet
+          stz weight_b
+          stz threshold
+          stz rounds
+          stz learned
+
+          lda #%11111111    ; port B: all eight pins are outputs
+          sta DDRB
+          lda #%11110000    ; port A: the LCD and the light are outputs, the switches inputs
+          sta DDRA
+          lda #%00111000    ; function set: 8-bit interface, two lines, 5x8 dots
+          jsr lcd_instruction
+          lda #%00001100    ; display on, no cursor
+          jsr lcd_instruction
+          lda #%00000110    ; entry mode: move right after each character
+          jsr lcd_instruction
+          lda #%00000001    ; clear the display
+          jsr lcd_instruction
+
+        ; ---- A round: each of the four examples once ----
+
+        round:
+          stz mistakes
+          stz example
+          lda learned
+          bne show          ; it knows this already: stop counting
+          lda rounds
+          cmp #$99
+          beq show
+          sed               ; one more round, in tens
+          clc
+          adc #1
+          sta rounds
+          cld
+        show:
+          jsr show_numbers
+
+        try:
+          ; Add up the weights of the inputs that are on.
+          lda example
+          and #%10          ; is A on? If not, this leaves 0
+          beq a_is_off
+          lda weight_a
+        a_is_off:
+          sta sum
+          lda example
+          and #%01          ; the same for B
+          beq b_is_off
+          lda weight_b
+        b_is_off:
+          clc
+          adc sum
+          sta sum
+
+          ; Fire if the sum is more than the threshold.
+          stz answer
+          sec
+          lda threshold
+          sbc sum           ; negative if the sum is more
+          bpl compare
+          inc answer
+
+          ; What should it have been?
+        compare:
+          ldx example
+          lda PORTA
+          and switch,x
+          beq wanted        ; 0: it should not fire
+          lda #1
+        wanted:
+          sec
+          sbc answer
+          sta error
+          jsr show_try
+
+          lda error
+          beq next          ; right: change nothing
+
+          ; Learn. If it should have fired, make that easier: a lower threshold, and more weight for the
+          ; inputs that were on. If it should not have fired, the error is -1 and all goes the other way.
+          sec
+          lda threshold
+          sbc error
+          sta threshold
+          lda example
+          and #%10
+          beq a_was_off     ; an input that was off had no part in it
+          clc
+          lda weight_a
+          adc error
+          sta weight_a
+        a_was_off:
+          lda example
+          and #%01
+          beq b_was_off
+          clc
+          lda weight_b
+          adc error
+          sta weight_b
+        b_was_off:
+          inc mistakes
+          lda learned
+          beq still_learning
+          stz learned       ; the switches have changed: start counting again
+          lda #1
+          sta rounds
+        still_learning:
+          jsr show_numbers
+
+        next:
+          inc example
+          lda example
+          cmp #4
+          bne try
+          lda mistakes
+          beq faultless
+          jmp round
+        faultless:
+          lda #LIGHT        ; a whole round without a mistake
+          sta learned
+          sta PORTA
+          jmp round
+
+        switch: .byte %0001, %0010, %0100, %1000
+
+        ; ---- The display ----
+
+        ; The first line: "A+2 B+1 T+2  #06".
+        show_numbers:
+          lda #%10000000    ; go to the first line
+          jsr lcd_instruction
+          lda #"A"
+          jsr print_char
+          lda weight_a
+          jsr print_number
+          lda #"B"
+          jsr print_char
+          lda weight_b
+          jsr print_number
+          lda #"T"
+          jsr print_char
+          lda threshold
+          jsr print_number
+          lda #" "
+          jsr print_char
+          lda #"#"
+          jsr print_char
+          lda rounds
+          lsr               ; the first digit is in the upper four bits
+          lsr
+          lsr
+          lsr
+          ora #"0"
+          jsr print_char
+          lda rounds
+          and #%00001111
+          ora #"0"
+          jmp print_char    ; and return from there
+
+        ; The second line: "only B  0  right".
+        show_try:
+          lda #%11000000    ; go to the second line
+          jsr lcd_instruction
+          ldx example
+          lda names,x
+          tax
+          jsr print_text
+          lda answer
+          ora #"0"
+          jsr print_char
+          ldx #(is_right - texts)
+          lda error
+          beq print_text
+          ldx #(is_wrong - texts)
+
+        ; Shows the text that starts X characters into the texts, up to a 0.
+        print_text:
+          lda texts,x
+          beq printed
+          jsr print_char
+          inx
+          jmp print_text
+        printed:
+          rts
+
+        texts:
+        neither:  .asciiz "neither "
+        only_b:   .asciiz "only B  "
+        only_a:   .asciiz "only A  "
+        both:     .asciiz "both    "
+        is_right: .asciiz "  right"
+        is_wrong: .asciiz "  wrong"
+
+        names: .byte neither - texts, only_b - texts, only_a - texts, both - texts
+
+        ; Shows the number in A, from -9 to 9, with its sign and a space.
+        print_number:
+          tay
+          bmi negative
+          lda #"+"
+          jsr print_char
+          tya
+          jmp digit
+        negative:
+          lda #"-"
+          jsr print_char
+          tya
+          eor #%11111111    ; the other way round: flip the bits and add 1
+          inc
+        digit:
+          ora #"0"
+          jsr print_char
+          lda #" "
+
+        ; Shows the character in A at the cursor. The LCD takes 37 microseconds for it, which is less than one
+        ; tick of this clock, so there is no need to ask whether it is done.
+        print_char:
+          sta PORTB
+          lda learned       ; keep the light as it is
+          ora #RS           ; RS high: a character, not an instruction
+          sta PORTA
+          eor #E            ; pulse E: the LCD takes the byte when E falls
+          sta PORTA
+          eor #E
+          sta PORTA
+          rts
+
+        ; Sends the instruction in A to the LCD, after waiting for it to finish the one before.
+        lcd_instruction:
+          pha
+          stz DDRB          ; port B: inputs, so the LCD can answer on them
+          lda learned
+          ora #RW
+          sta PORTA
+          eor #E            ; read the busy flag, D7
+          sta PORTA
+        lcd_busy:
+          lda PORTB
+          bmi lcd_busy
+          lda learned
+          sta PORTA
+          lda #%11111111    ; port B: outputs again
+          sta DDRB
+          pla
+          sta PORTB
+          lda learned       ; RS and RW low: an instruction, written
+          eor #E
+          sta PORTA
+          eor #E
+          sta PORTA
+          rts
+
+          .org $fffc
+          .word reset       ; where the 6502 starts after a reset
+          .word $0000       ; where it goes on an interrupt (unused)
         """);
 }

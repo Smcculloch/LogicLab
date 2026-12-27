@@ -116,12 +116,12 @@ public static partial class ExampleCircuits
 
     /// <summary>
     /// Carries + and − from the bottom rails of one board to the top rails of the board below, then round the left
-    /// edge to its bottom rails.
+    /// edge to its bottom rails. The jumpers between the boards are at the right, or at column <paramref name="at"/>.
     /// </summary>
-    private static void PowerBoardBelow(Builder b, Breadboard above, Breadboard below)
+    private static void PowerBoardBelow(Builder b, Breadboard above, Breadboard below, int? at = null)
     {
         int first = Enumerable.Range(1, below.Columns).First(below.RailHasColumn);
-        int last = Enumerable.Range(1, below.Columns).Last(below.RailHasColumn);
+        int last = at ?? Enumerable.Range(1, below.Columns).Last(below.RailHasColumn);
         b.Jumper(above.Hole($"Z{last}")!, below.Hole($"W{last}")!, "Red");
         b.Jumper(above.Hole($"Y{last - 1}")!, below.Hole($"X{last - 1}")!, "Black");
         Point2 At(string hole, double x) => new(x, below.Hole(hole)!.WorldPosition.Y);
@@ -139,7 +139,9 @@ public static partial class ExampleCircuits
     /// The whole computer on three boards: clock, processor and reset button on the top one; EEPROM, RAM and the
     /// address decoder in the middle; the VIA and the LCD at the bottom. The EEPROM holds <paramref name="rom"/>.
     /// </summary>
-    private static Circuit Computer6502(RomExample rom)
+    /// <param name="timing">The clock's timing capacitor: 100 nF for about 1 kHz.</param>
+    /// <param name="more">Adds to it, given the bottom board and the VIA. The first five pins of port A are free.</param>
+    private static Circuit Computer6502(RomExample rom, string note, double timing = 100e-9, Action<Builder, Router, Breadboard, W65C22Chip>? more = null)
     {
         var b = new Builder(CircuitStyle.Breadboard);
         var top = b.Board(BreadboardSize.Full, 0, 0);
@@ -150,8 +152,8 @@ public static partial class ExampleCircuits
         PowerBoardBelow(b, middle, bottom);
         var r = new Router(b);
 
-        // The clock: a 555 at about 1 kHz (1 kΩ, 6.8 kΩ, 100 nF), its LED blinking too fast to see.
-        var clock = ClockModule(b, top, 46, rb: 6.8e3, timing: 100e-9);
+        // The clock: a 555 at about 1 kHz (1 kΩ, 6.8 kΩ, 100 nF) or faster, its LED blinking too fast to see.
+        var clock = ClockModule(b, top, 46, rb: 6.8e3, timing: timing);
 
         // The processor, notch to the left, pins 1-20 in row H and 21-40 in row D.
         var cpu = b.Plug(new W65C02Chip(), top, "H3", label: "CPU");
@@ -228,13 +230,14 @@ public static partial class ExampleCircuits
         for (int bit = 0; bit < 8; bit++) r.Join("Green", Via(10 + bit), Lcd(7 + bit));
         for (int bit = 0; bit < 3; bit++) r.Join("Purple", Via(7 + bit), Lcd(4 + bit));
 
-        b.Note(top.X + top.Width + 40, middle.Y, "A 6502 computer, as Ben Eater builds it.\n\n" +
-                       "Top: the 555 clock (about 1 kHz), the W65C02S and its\nreset button.\n" +
-                       "Middle: the 28C256 EEPROM ($8000-$FFFF) holding the\nprogram, the 62256 RAM ($0000-$3FFF) and a 74HC00\ndecoding the address.\n" +
-                       "Bottom: the 65C22 VIA ($6000) driving the 16x2 LCD.\n\n" +
-                       "Click the CPU to watch its registers and bus. Double-click\nthe EEPROM to change the program, then press Reset.", 11);
+        more?.Invoke(b, r, bottom, via);
+        b.Note(top.X + top.Width + 40, middle.Y, note, 11);
         return b.Circuit;
     }
 
-    private static Circuit ComputerHelloWorld() => Computer6502(ExampleRoms.HelloWorld);
+    private static Circuit ComputerHelloWorld() => Computer6502(ExampleRoms.HelloWorld, "A 6502 computer, as Ben Eater builds it.\n\n" +
+                       "Top: the 555 clock (about 1 kHz), the W65C02S and its\nreset button.\n" +
+                       "Middle: the 28C256 EEPROM ($8000-$FFFF) holding the\nprogram, the 62256 RAM ($0000-$3FFF) and a 74HC00\ndecoding the address.\n" +
+                       "Bottom: the 65C22 VIA ($6000) driving the 16x2 LCD.\n\n" +
+                       "Click the CPU to watch its registers and bus. Double-click\nthe EEPROM to change the program, then press Reset.");
 }
