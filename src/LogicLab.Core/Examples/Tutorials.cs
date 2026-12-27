@@ -7,7 +7,7 @@ namespace LogicLab.Core.Examples;
 
 // ---- Tutorials ----------------------------------------------------------------------------------
 //
-// Two courses for someone new to all this: logic gates, and breadboard electronics. Every lesson is a working circuit
+// Three courses for someone new to all this: logic gates, breadboard electronics, and a computer. Every lesson is a working circuit
 // with short notes beside the parts they explain, and ends in an exercise: a circuit with something missing. The answer
 // is there too, in print small enough that it has to be looked for. The tests do what the answers say.
 
@@ -16,6 +16,7 @@ public static partial class ExampleCircuits
     public const string Tutorials = "Tutorials";
     public const string GateCourse = "Logic Gates";
     public const string BreadboardCourse = "Breadboard";
+    public const string ComputerCourse = "Build a 6502 Computer";
 
     private sealed record Lesson(string Title, string Description, Func<Circuit> Build);
 
@@ -23,13 +24,18 @@ public static partial class ExampleCircuits
     private static IEnumerable<Example> Course(string folder, string prefix, Lesson[] lessons) =>
         lessons.Select((l, i) => new Example($"{prefix}: {i + 1}. {l.Title}", Tutorials, l.Description, l.Build, folder));
 
-    /// <summary>Breaks each paragraph into lines of at most <paramref name="width"/> characters.</summary>
+    /// <summary>Breaks each paragraph into lines of at most <paramref name="width"/> characters. An indented one, which is code, stays as it is.</summary>
     private static string Wrap(string text, int width)
     {
         var result = new StringBuilder();
         foreach (var paragraph in text.Split('\n'))
         {
             if (result.Length > 0) result.Append('\n');
+            if (paragraph.StartsWith(' '))
+            {
+                result.Append(paragraph);
+                continue;
+            }
             int column = 0;
             foreach (var word in paragraph.Split(' '))
             {
@@ -59,6 +65,9 @@ public static partial class ExampleCircuits
         /// <summary>Where circuits go, right of the steps.</summary>
         public const double CircuitX = 390;
 
+        /// <summary>The left edge of the columns and of the answer: 0, or right of the boards.</summary>
+        public double X { get; set; }
+
         /// <summary>The top of the next row.</summary>
         public double Y { get; set; }
 
@@ -87,7 +96,7 @@ public static partial class ExampleCircuits
             return top;
         }
 
-        /// <summary>Notes in columns below a board, starting at <see cref="Y"/>.</summary>
+        /// <summary>Notes in columns, starting at <see cref="X"/> and <see cref="Y"/>.</summary>
         public void Columns(params string[][] columns)
         {
             double bottom = Y;
@@ -96,7 +105,7 @@ public static partial class ExampleCircuits
                 double y = Y;
                 foreach (var text in columns[i])
                 {
-                    var note = Text(i * 360, y, StepWidth, text);
+                    var note = Text(X + i * 360, y, StepWidth, text);
                     y += note.Height + 14;
                 }
                 bottom = Math.Max(bottom, y);
@@ -107,10 +116,10 @@ public static partial class ExampleCircuits
         /// <summary>The answer, in small print, and where to go next.</summary>
         public void Answer(string text)
         {
-            var next = Text(0, Y, 100, number < course.Length
+            var next = Text(X, Y, 100, number < course.Length
                 ? $"NEXT: File > Open Example > Tutorials, lesson {number + 1}: {course[number].Title}."
                 : "That was the last lesson. Well done! The other examples are yours to explore and change.");
-            Text(0, next.Y + next.Height + 10, 150, "Answer (try it first, then zoom in): " + text, 8);
+            Text(X, next.Y + next.Height + 10, 150, "Answer (try it first, then zoom in): " + text, 8);
         }
 
         /// <summary>A pointer above the board, saying which note belongs to the parts below it.</summary>

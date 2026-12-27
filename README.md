@@ -5,7 +5,7 @@ multiplexers, flip-flops, registers, counters, RAM), wire them up, and watch sig
 Or build breadboard circuits from batteries, resistors, LEDs, transistors, 7400-series logic chips, a 555
 timer, a programmable HT46R47 microcontroller, or a whole 6502 computer, and watch the voltages.
 
-New to electronics or logic? Start with the two courses in File > Open Example > Tutorials.
+New to electronics or logic? Start with the courses in File > Open Example > Tutorials.
 
 Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs on Windows, Linux and macOS.
 
@@ -98,7 +98,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **Burnt-out LEDs**: give an LED too much current and it overheats, glowing hotter and hotter, then pops in a puff of
   smoke and stops working, as a real one does. Fix the circuit, then click *Replace LED* in the panel (or right-click
   the LED). Brief spikes do no harm. Untick Simulation > Parts Can Burn Out to get a warning only.
-- **Tutorials** (File > Open Example > Tutorials): two courses, 23 lessons in all, for a complete beginner. Each lesson
+- **Tutorials** (File > Open Example > Tutorials): three courses, 33 lessons in all, for a complete beginner. Each lesson
   is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
   answer is there in small print).
   - *Logic Gates*: switches and lights, AND/OR/NOT, NAND/NOR/XOR, turning a sentence into gates, binary, adding,
@@ -107,6 +107,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   - *Breadboard*: how the holes are joined, lighting an LED, volts, amps and ohms, buttons and switches, a dimmer,
     capacitors, the transistor, gates from transistors, gates on a chip, the 555 timer, and a counter you wire
     yourself
+  - *Build a 6502 Computer*: Ben Eater's computer chip by chip. A processor that is fed the same byte for ever, stepping
+    its clock by hand, a ROM, a first program in assembly language, lights, loops, a letter on a display, RAM and the
+    stack, a whole message, and a button that interrupts
 - Lessons and examples are yours to play with. The originals are part of the program, so nothing overwrites them:
   File > Start Lesson Again (or Start Example Again) puts one back as it was, and saving makes a copy of your own.
 - **An oscilloscope** (View > Oscilloscope, F8) that draws up to eight signals over time, in both worlds: the 0s and 1s of

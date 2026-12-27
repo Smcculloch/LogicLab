@@ -135,103 +135,155 @@ public static partial class ExampleCircuits
     private static readonly int[] MemoryAddressPins = [10, 9, 8, 7, 6, 5, 4, 3, 25, 24, 21, 23, 2, 26, 1];
     private static readonly int[] MemoryDataPins = [11, 12, 13, 15, 16, 17, 18, 19];
 
-    /// <summary>
-    /// The whole computer on three boards: clock, processor and reset button on the top one; EEPROM, RAM and the
-    /// address decoder in the middle; the VIA and the LCD at the bottom. The EEPROM holds <paramref name="rom"/>.
-    /// </summary>
-    /// <param name="timing">The clock's timing capacitor: 100 nF for about 1 kHz.</param>
-    /// <param name="more">Adds to it, given the bottom board and the VIA. The first five pins of port A are free.</param>
-    private static Circuit Computer6502(RomExample rom, string note, double timing = 100e-9, Action<Builder, Router, Breadboard, W65C22Chip>? more = null)
+    /// <summary>What a computer has. All of it by default; the lessons begin with less, and leave some wires to the reader.</summary>
+    private sealed record ComputerPlan
     {
-        var b = new Builder(CircuitStyle.Breadboard);
+        /// <summary>The program in the EEPROM. Without one there is no memory: the middle board is empty.</summary>
+        public string? Program { get; init; }
+        public bool Ram { get; init; } = true;
+        public bool Via { get; init; } = true;
+        public bool Lcd { get; init; } = true;
+
+        /// <summary>The clock's timing: 1 kΩ, this resistor and this capacitor. As given, about 1 kHz.</summary>
+        public double Rb { get; init; } = 6.8e3;
+        public double Timing { get; init; } = 100e-9;
+
+        /// <summary>A button and a second 555 give the clock instead, a pulse for each press, and Reset is a switch: a mouse cannot hold one and press the other.</summary>
+        public bool StepByHand { get; init; }
+
+        /// <summary>False ties the chip's select to +, so that it never answers.</summary>
+        public bool RomSelected { get; init; } = true;
+        public bool RamSelected { get; init; } = true;
+
+        /// <summary>The processor's IRQ̅ is held high by a resistor and the VIA's CA1 is free, for a button that interrupts.</summary>
+        public bool Interrupts { get; init; }
+    }
+
+    private sealed record Computer(Router Router, Breadboard Top, Breadboard Middle, Breadboard? Bottom,
+        W65C02Chip Cpu, Eeprom28C256? Rom, W65C22Chip? Via);
+
+    /// <summary>
+    /// The computer on two or three boards: clock, processor and reset button on the top one; EEPROM, RAM and the
+    /// address decoder in the middle; the VIA and the LCD at the bottom.
+    /// </summary>
+    private static Computer BuildComputer(Builder b, ComputerPlan plan)
+    {
         var top = b.Board(BreadboardSize.Full, 0, 0);
         var middle = b.Board(BreadboardSize.Full, 0, 230);
-        var bottom = b.Board(BreadboardSize.Full, 0, 460);
+        var bottom = plan.Via ? b.Board(BreadboardSize.Full, 0, 460) : null;
         PowerTheRails(b, top, 5);
         PowerBoardBelow(b, top, middle);
-        PowerBoardBelow(b, middle, bottom);
+        if (bottom is not null) PowerBoardBelow(b, middle, bottom);
         var r = new Router(b);
 
-        // The clock: a 555 at about 1 kHz (1 kΩ, 6.8 kΩ, 100 nF) or faster, its LED blinking too fast to see.
-        var clock = ClockModule(b, top, 46, rb: 6.8e3, timing: timing);
+        // The clock: a 555, its LED blinking too fast to see at 1 kHz.
+        var clock = ClockModule(b, top, 46, plan.Rb, plan.Timing);
+        if (plan.StepByHand) clock = Monostable(b, r, top, 39, Button(b, r, top, 33, "Step", activeLow: true));
 
         // The processor, notch to the left, pins 1-20 in row H and 21-40 in row D.
         var cpu = b.Plug(new W65C02Chip(), top, "H3", label: "CPU");
         Pin Cpu(int n) => cpu.PinNumber(n);
         r.Rail(Cpu(8), plus: true);     // VDD
         r.Rail(Cpu(21), plus: false);   // VSS
-        foreach (int pin in new[] { 2, 4, 6, 36, 38 }) r.Rail(Cpu(pin), plus: true); // RDY, IRQB, NMIB, BE, SOB high
+        foreach (int pin in new[] { 2, 4, 6, 36, 38 }) // RDY, IRQB, NMIB, BE, SOB high
+        {
+            if (pin == 4 && plan.Interrupts) b.Plug(new Resistor { Resistance = 1e3 }, top, "J6", rotation: 1, spacing: 3);
+            else r.Rail(Cpu(pin), plus: true);
+        }
 
         // Reset: a 1 kΩ pull-up holds RESB high; the button pulls it low.
-        b.Plug(new TactileButton(), top, "E27", leg: 2, rotation: 1, label: "Reset");
+        if (plan.StepByHand) b.Plug(new SlideSwitch(), top, "F28", label: "Reset");
+        else b.Plug(new TactileButton(), top, "E27", leg: 2, rotation: 1, label: "Reset");
         b.Plug(new Resistor { Resistance = 1e3 }, top, "J29", rotation: 1, spacing: 3);
-        r.Rail(top.Hole("A27")!, plus: false);
+        r.Rail(top.Hole(plan.StepByHand ? "J28" : "A27")!, plus: false);
 
         // Program and data memory, and the address decoder.
-        var eeprom = b.Plug(new Eeprom28C256 { Program = rom.Source }, middle, "H3", label: "ROM");
-        var ram = b.Plug(new Sram62256(), middle, "H22", label: "RAM");
-        var nand = b.Plug(new Ic7400(), middle, "F42", label: "Decoder");
-        Pin Rom(int n) => eeprom.PinNumber(n);
-        Pin Ram(int n) => ram.PinNumber(n);
-        Pin Nand(int n) => nand.PinNumber(n);
-        foreach (var chip in new DipPart[] { eeprom, ram, nand })
+        var eeprom = plan.Program is null ? null : b.Plug(new Eeprom28C256 { Program = plan.Program }, middle, "H3", label: "ROM");
+        var ram = plan.Ram ? b.Plug(new Sram62256(), middle, "H22", label: "RAM") : null;
+        var nand = eeprom is null ? null : b.Plug(new Ic7400(), middle, "F42", label: "Decoder");
+        foreach (var chip in new DipPart?[] { eeprom, ram, nand }.OfType<DipPart>())
         {
             r.Rail(chip.Supply, plus: true);
             r.Rail(chip.Ground, plus: false);
         }
-        r.Rail(Rom(22), plus: false);   // OE̅ low: the EEPROM may always output when selected
-        r.Rail(Rom(27), plus: true);    // WE̅ high: never written
+        if (eeprom is not null)
+        {
+            r.Rail(eeprom.PinNumber(22), plus: false);  // OE̅ low: the EEPROM may always output when selected
+            r.Rail(eeprom.PinNumber(27), plus: true);   // WE̅ high: never written
+            if (!plan.RomSelected) r.Rail(eeprom.PinNumber(20), plus: true);
+        }
+        if (ram is not null && !plan.RamSelected) r.Rail(ram.PinNumber(20), plus: true);
 
         // The interface adapter and the display.
-        var via = b.Plug(new W65C22Chip(), bottom, "H3", label: "VIA");
-        var lcd = b.Plug(new Lcd1602(), bottom, "J30");
-        Pin Via(int n) => via.PinNumber(n);
-        Pin Lcd(int n) => lcd.PinNumber(n);
-        r.Rail(via.Supply, plus: true);
-        r.Rail(via.Ground, plus: false);
-        r.Rail(Via(40), plus: true);    // CA1 unused: tie it high rather than leave a CMOS input floating
+        var via = bottom is null ? null : b.Plug(new W65C22Chip(), bottom, "H3", label: "VIA");
+        var lcd = bottom is not null && plan.Lcd ? b.Plug(new Lcd1602(), bottom, "J30") : null;
+        if (via is not null)
+        {
+            r.Rail(via.Supply, plus: true);
+            r.Rail(via.Ground, plus: false);
+            if (!plan.Interrupts) r.Rail(via.PinNumber(40), plus: true); // CA1 unused: tie it high rather than leave a CMOS input floating
+        }
+
+        // One wire from chip to chip, passing by those that are not there.
+        void Join(string color, params Pin?[] pins) => r.Join(color, [.. pins.OfType<Pin>()]);
+        Pin? Rom(int n) => eeprom?.PinNumber(n);
+        Pin? Ram(int n) => ram?.PinNumber(n);
+        Pin? Nand(int n) => nand?.PinNumber(n);
+        Pin? Via(int n) => via?.PinNumber(n);
 
         // Buses: the address lines to both memories (A0-A3 also pick the VIA's register), the data lines to all four.
         for (int bit = 0; bit < 15; bit++)
         {
-            var pins = new List<Pin> { Cpu(CpuAddressPins[bit]), Rom(MemoryAddressPins[bit]), Ram(MemoryAddressPins[bit]) };
+            var pins = new List<Pin?> { Cpu(CpuAddressPins[bit]), Rom(MemoryAddressPins[bit]), Ram(MemoryAddressPins[bit]) };
             if (bit < 4) pins.Add(Via(38 - bit));       // RS0-RS3
             if (bit == 13) pins.Add(Via(24));           // CS1: A13 high
             if (bit == 14)
             {
                 pins.Add(Ram(22));                      // the RAM outputs only for $0000-$3FFF
-                pins.Add(Nand(9));                      // 3A: A14, for the VIA's select
+                if (via is not null) pins.Add(Nand(9)); // 3A: A14, for the VIA's select
             }
-            r.Join("Yellow", [.. pins]);
+            Join("Yellow", [.. pins]);
         }
         for (int bit = 0; bit < 8; bit++)
-            r.Join("Blue", Cpu(CpuDataPins[bit]), Rom(MemoryDataPins[bit]), Ram(MemoryDataPins[bit]), Via(33 - bit));
+            Join("Blue", Cpu(CpuDataPins[bit]), Rom(MemoryDataPins[bit]), Ram(MemoryDataPins[bit]), Via(33 - bit));
 
         // Address decoding with three NAND gates:
         //   gate 1: NOT A15                   → EEPROM CE̅ (selected for $8000-$FFFF)
         //   gate 2: NAND(PHI2, NOT A15)       → RAM CS̅ (selected for $0000-$7FFF, only while the clock is high)
         //   gate 3: NAND(A14, NOT A15)        → VIA CS2̅ (selected for $4000-$7FFF; CS1 adds A13)
-        r.Join("Yellow", Cpu(25), Nand(1), Nand(2));
-        r.Join("Orange", Nand(3), Rom(20), Nand(5), Nand(10));
-        r.Join("Orange", Nand(6), Ram(20));
-        r.Join("Orange", Nand(8), Via(23));
+        Join("Yellow", Cpu(25), Nand(1), Nand(2));
+        Join("Orange", Nand(3), plan.RomSelected ? Rom(20) : null, ram is null ? null : Nand(5), via is null ? null : Nand(10));
+        if (plan.RamSelected && ram is not null) Join("Orange", Nand(6), Ram(20));
+        if (via is not null) Join("Orange", Nand(8), Via(23));
 
         // Control lines: the clock, read/write and reset.
-        r.Join("White", clock.PinNumber(3), Cpu(37), Nand(4), Via(25));
-        r.Join("Purple", Cpu(34), Ram(27), Via(22));
-        r.Join("Green", top.Hole("I29")!, Cpu(40), Via(34));
+        Join("White", clock.PinNumber(3), Cpu(37), ram is null ? null : Nand(4), Via(25));
+        Join("Purple", Cpu(34), Ram(27), Via(22));
+        Join("Green", top.Hole("I29")!, Cpu(40), Via(34));
 
         // The LCD: data on port B, RS/RW/E on PA5-PA7, contrast fully up, backlight on.
-        r.Rail(Lcd(1), plus: false);
-        r.Rail(Lcd(2), plus: true);
-        r.Rail(Lcd(3), plus: false);
-        r.Rail(Lcd(15), plus: true);
-        r.Rail(Lcd(16), plus: false);
-        for (int bit = 0; bit < 8; bit++) r.Join("Green", Via(10 + bit), Lcd(7 + bit));
-        for (int bit = 0; bit < 3; bit++) r.Join("Purple", Via(7 + bit), Lcd(4 + bit));
+        if (lcd is not null)
+        {
+            r.Rail(lcd.PinNumber(1), plus: false);
+            r.Rail(lcd.PinNumber(2), plus: true);
+            r.Rail(lcd.PinNumber(3), plus: false);
+            r.Rail(lcd.PinNumber(15), plus: true);
+            r.Rail(lcd.PinNumber(16), plus: false);
+            for (int bit = 0; bit < 8; bit++) Join("Green", Via(10 + bit), lcd.PinNumber(7 + bit));
+            for (int bit = 0; bit < 3; bit++) Join("Purple", Via(7 + bit), lcd.PinNumber(4 + bit));
+        }
+        return new Computer(r, top, middle, bottom, cpu, eeprom, via);
+    }
 
-        more?.Invoke(b, r, bottom, via);
-        b.Note(top.X + top.Width + 40, middle.Y, note, 11);
+    /// <summary>The whole computer with a note beside it. Its EEPROM holds <paramref name="rom"/>.</summary>
+    /// <param name="timing">The clock's timing capacitor: 100 nF for about 1 kHz.</param>
+    /// <param name="more">Adds to it, given the bottom board and the VIA. The first five pins of port A are free.</param>
+    private static Circuit Computer6502(RomExample rom, string note, double timing = 100e-9, Action<Builder, Router, Breadboard, W65C22Chip>? more = null)
+    {
+        var b = new Builder(CircuitStyle.Breadboard);
+        var computer = BuildComputer(b, new ComputerPlan { Program = rom.Source, Timing = timing });
+        more?.Invoke(b, computer.Router, computer.Bottom!, computer.Via!);
+        b.Note(computer.Top.X + computer.Top.Width + 40, computer.Middle.Y, note, 11);
         return b.Circuit;
     }
 

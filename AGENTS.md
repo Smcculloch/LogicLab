@@ -55,7 +55,7 @@ Don't "unify" them.
   `ComputerExamples.cs` the 6502 computer,
   `ProcessorExamples.cs` the 8-bit processor made of gates, with its little assembler,
   `Processor6502Examples.cs` the 6502 made of gates, with `Microcode6502.cs` and `Decoders6502.cs`; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`),
-  `GateTutorials.cs` and `BreadboardTutorials.cs` hold the two beginners' courses.
+  `GateTutorials.cs`, `BreadboardTutorials.cs` and `ComputerTutorials.cs` (the 6502 computer in ten steps) hold the three beginners' courses.
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
   pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips), `RegisterChips` (the 74xx of the 8-bit computer);
@@ -309,12 +309,14 @@ processor behind shared pins: `Turns` counts four ticks to a step with one bit c
 nothing on a pin flickers. `TinyProcessorTests` checks the waveform of every step. Gates are slow in a
 debug build (a few hundred cycles a second): keep the runs short.
 
-**Add or change a tutorial lesson.** A lesson is an entry in `GateLessons` or `BreadboardLessons` (its number is its
+**Add or change a tutorial lesson.** A lesson is an entry in `GateLessons`, `BreadboardLessons` or `ComputerLessons` (its number is its
 position) and a builder that lays out its notes with `Page`: `Heading`, then `Step` (note left, circuit right) or
-`Columns` (below a board, with `Pointer`s above it), then `Answer`, which also names the next lesson. Notes are for someone
+`Columns` (below a board, with `Pointer`s above it, or right of a tall one: `Page.X`), then `Answer`, which also names the next lesson. Notes are for someone
 who has never done this: plain words, one idea at a time, and nothing the simulator doesn't show. Every lesson has a test in
-`TutorialTests.cs` that does what the notes ask, checks each number they promise, and solves the exercise with the printed
+`TutorialTests.cs` or `ComputerTutorialTests.cs` that does what the notes ask, checks each number they promise, and solves the exercise with the printed
 answer, hole for hole; change the two together. Chips made for a lesson or example (`Builder.Chip`) have fixed ids. Another test checks that no note covers anything.
+The computer's lessons are made by `BuildComputer` from a `ComputerPlan`: what the machine has so far, how fast its clock is, and which chip select is
+left for the reader to wire. The 6502 notices Reset only at a tick, so at a slow clock the notes say to hold it.
 
 **Add a program for the 6502 computer.** Add it to `ExampleRoms` (the EEPROM's editor offers it too) and build its circuit with
 `Computer6502`, whose `more` wires extra parts to the VIA's free pins. The full board runs only about a thousand cycles per real second, so
