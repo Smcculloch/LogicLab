@@ -68,7 +68,9 @@ public sealed class ClockSource : Component, IClockSource
 
     private double phase;
 
-    public ClockSource() : base("CLOCK")
+    public const string TypeIdentifier = "CLOCK";
+
+    public ClockSource() : base(TypeIdentifier)
     {
         Width = 60;
         Height = 40;

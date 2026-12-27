@@ -90,6 +90,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   take. Its switches, buttons and clocks become input pins, its LEDs and displays output pins, and each chip of your own a
   module. Flip-flops you made out of gates are recognised and written as real ones, since the tools that make chips cannot
   work with gates in a loop. All 6502 examples can be exported too.
+- **Tiny Tapeout**: have your own design made as a real chip. If a circuit fits on the pins of
+  [Tiny Tapeout](https://tinytapeout.com), the export can also write the whole project they ask for: the Verilog with their
+  pins, the description, and a test that compares the finished layout with what LogicLab does.
 - **Tabs**: open several projects at once; the tab strip appears as soon as a second one is open.
   Each tab keeps its own undo history and view; only the visible tab's clocks run.
 - **Burnt-out LEDs**: give an LED too much current and it overheats, glowing hotter and hotter, then pops in a puff of
@@ -123,7 +126,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
     numbers, multiplying, prime numbers) from a ROM you can change; notes beside it explain how it works. And a
     6502 made of 2286 gates, with every instruction of the 65C02, interrupts and decimal mode, that does the same as
     the breadboard's 6502 in every clock cycle: laid open with displays on its registers, counting Fibonacci numbers,
-    and as one chip in a small computer that looks for prime numbers, and another that throws dice
+    and as one chip in a small computer that looks for prime numbers, another that throws dice, and a third around a version that shares its pins out
+    so that it fits on a Tiny Tapeout chip
   - *Breadboard Electronics*: LED and resistor, kit exercise 1 (the HT46R47 kit's first circuit: a kit LED
     with 1 kΩ built in, a 100 kΩ resistor and a button that bypasses it) and a version with an ordinary LED,
     which needs 220 Ω in the button's path,

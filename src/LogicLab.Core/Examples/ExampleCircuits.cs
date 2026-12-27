@@ -70,6 +70,7 @@ public static partial class ExampleCircuits
         new("6502 from Gates: Fibonacci", Processor, "The processor of the first home computers, with all its instructions, made of gates and laid open: watch each part as it runs a program.", Open6502),
         new("6502 from Gates: Prime Numbers", Processor, "The same 6502 as one chip, in a small computer with memory and a display. It looks for prime numbers.", Primes6502Computer),
         new("6502 from Gates: Dice", Processor, "A button interrupts the 6502 while it counts from six to one, over and over: that is the dice.", Dice6502Computer),
+        new("6502 from Gates: Tiny Tapeout", Processor, "A 6502 that shares its pins out, so that it fits on a real chip made by Tiny Tapeout, with memory and a display around it.", Tiny6502Computer),
 
         new("LED and Resistor", Breadboard, "A battery lights two LEDs; the resistor sets how much current (and light) each gets.", LedAndResistor),
         new("Kit Exercise 1: First Circuit", Breadboard, "The HT46R47 kit's first circuit: an LED glows faintly through 100 kΩ, and a button bypasses the resistor (safe: kit LEDs have 1 kΩ built in).", KitFirstCircuit),

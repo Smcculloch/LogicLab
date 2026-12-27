@@ -17,11 +17,62 @@ namespace LogicLab.Core.Verilog;
 /// <param name="Warnings">What may go wrong with it on a real chip, in words for the user.</param>
 public sealed record VerilogExport(string Text, string TopModule, IReadOnlyList<string> Inputs, IReadOnlyList<string> Outputs, long Gates, long FlipFlops, long ReadyMade, IReadOnlyList<string> Warnings)
 {
-    /// <summary>Which pin of the circuit, as a chip, each bit of the inputs is, port by port and lowest bit first. The reset is not among them.</summary>
-    internal IReadOnlyList<int> InputPins { get; init; } = [];
+    /// <summary>The circuit as a chip.</summary>
+    internal ChipDefinition Chip { get; init; } = null!;
+
+    /// <summary>The inputs, without the reset that was added.</summary>
+    internal IReadOnlyList<VerilogPort> InputPorts { get; init; } = [];
+
+    internal IReadOnlyList<VerilogPort> OutputPorts { get; init; } = [];
+
+    /// <summary>Whether it has the input rst_n, which the circuit does not.</summary>
+    internal bool HasReset { get; init; }
+
+    /// <summary>How many bits of RAM it has.</summary>
+    internal long MemoryBits { get; init; }
+
+    /// <summary>Which pin of the chip each bit of the inputs is, port by port and lowest bit first.</summary>
+    internal IEnumerable<int> InputPins => InputPorts.SelectMany(p => p.Pins);
 
     /// <summary>The same for the outputs.</summary>
-    internal IReadOnlyList<int> OutputPins { get; init; } = [];
+    internal IEnumerable<int> OutputPins => OutputPorts.SelectMany(p => p.Pins);
+}
+
+/// <summary>A port of a module: one pin, or a bus of pins named Q0, Q1 and so on.</summary>
+internal sealed record VerilogPort(string Name, bool IsBus, int[] Pins)
+{
+    public string Declaration => IsBus ? $"[{Pins.Length - 1}:0] {Name}" : Name;
+
+    public VerilogBit Bit(int i) => new(Name, IsBus ? i : -1, Pins.Length);
+}
+
+/// <summary>One bit: of a wire or bus, or a fixed level.</summary>
+internal readonly record struct VerilogBit(string Name, int Index, int Width)
+{
+    public static readonly VerilogBit Off = new("0", -1, 0), On = new("1", -1, 0);
+    public bool IsLevel => Width == 0;
+    public override string ToString() => IsLevel ? $"1'b{Name}" : Index < 0 ? Name : $"{Name}[{Index}]";
+
+    /// <summary>Bits side by side, given lowest first. Neighbours from the same bus are written as one.</summary>
+    public static string Join(IEnumerable<VerilogBit> lowestFirst)
+    {
+        var all = lowestFirst.Reverse().ToList();
+        var pieces = new List<string>();
+        for (int i = 0; i < all.Count;)
+        {
+            int start = i++;
+            var first = all[start];
+            if (first.IsLevel)
+            {
+                while (i < all.Count && all[i].IsLevel) i++;
+                pieces.Add($"{i - start}'b{string.Concat(all[start..i].Select(b => b.Name))}");
+                continue;
+            }
+            while (first.Index >= 0 && i < all.Count && all[i].Name == first.Name && all[i].Index == first.Index - (i - start)) i++;
+            pieces.Add(i - start == 1 ? first.ToString() : i - start == first.Width ? first.Name : $"{first.Name}[{first.Index}:{first.Index - (i - start) + 1}]");
+        }
+        return pieces.Count == 1 ? pieces[0] : $"{{{string.Join(", ", pieces)}}}";
+    }
 }
 
 /// <summary>
@@ -54,21 +105,7 @@ public sealed partial class VerilogWriter
 
     // ---- Ports and names --------------------------------------------------------------------
 
-    /// <summary>A port: one pin, or a bus of pins named Q0, Q1 and so on.</summary>
-    private sealed record Port(string Name, bool IsBus, int[] Pins)
-    {
-        public string Declaration => IsBus ? $"[{Pins.Length - 1}:0] {Name}" : Name;
-    }
-
-    /// <summary>One bit: of a wire or bus, or a fixed level.</summary>
-    private readonly record struct Bit(string Name, int Index, int Width)
-    {
-        public static readonly Bit Off = new("0", -1, 0), On = new("1", -1, 0);
-        public bool IsLevel => Width == 0;
-        public override string ToString() => IsLevel ? $"1'b{Name}" : Index < 0 ? Name : $"{Name}[{Index}]";
-    }
-
-    private sealed class Names
+    internal sealed class Names
     {
         private readonly HashSet<string> taken = [];
 
@@ -124,7 +161,7 @@ public sealed partial class VerilogWriter
     ];
 
     /// <summary>Pins as ports. Those numbered from 0 without a gap become a bus.</summary>
-    private static List<Port> PortsOf(IReadOnlyList<string> pins, Names names)
+    private static List<VerilogPort> PortsOf(IReadOnlyList<string> pins, Names names)
     {
         var numbered = pins.Select((name, pin) => (Match: Numbered().Match(name), Pin: pin)).Where(p => p.Match.Success)
             .Select(p => (Base: p.Match.Groups[1].Value, Number: p.Match.Groups[2].Value.Length < 5 ? int.Parse(p.Match.Groups[2].Value, CultureInfo.InvariantCulture) : -1, p.Pin))
@@ -132,7 +169,7 @@ public sealed partial class VerilogWriter
             .Select(g => (Name: g.Key, Pins: g.OrderBy(p => p.Number).ToList()))
             .Where(g => g.Pins.Count > 1 && g.Pins.Select(p => p.Number).SequenceEqual(Enumerable.Range(0, g.Pins.Count)))
             .ToList();
-        var ports = new List<Port>();
+        var ports = new List<VerilogPort>();
         for (int pin = 0; pin < pins.Count; pin++)
         {
             if (numbered.FirstOrDefault(g => g.Pins.Any(p => p.Pin == pin)) is not { Pins: { } bus } group) ports.Add(new(names.Take(pins[pin], "pin"), false, [pin]));
@@ -149,8 +186,8 @@ public sealed partial class VerilogWriter
         public string Name { get; } = name;
         public string Title { get; } = title;
         public Names Names { get; } = new();
-        public List<Port> Inputs { get; private set; } = [];
-        public List<Port> Outputs { get; private set; } = [];
+        public List<VerilogPort> Inputs { get; private set; } = [];
+        public List<VerilogPort> Outputs { get; private set; } = [];
         public string? ResetPort { get; private set; }
         public string Body { get; set; } = "";
         public long Gates { get; set; }
@@ -210,15 +247,18 @@ public sealed partial class VerilogWriter
         if (main.ResetPort is not null) inputs.Insert(0, main.ResetPort);
         return new(text.ToString().ReplaceLineEndings("\n"), main.Name, inputs, [.. main.Outputs.Select(p => p.Declaration)], main.Gates, main.FlipFlops, main.ReadyMade, warnings)
         {
-            InputPins = [.. main.Inputs.SelectMany(p => p.Pins)],
-            OutputPins = [.. main.Outputs.SelectMany(p => p.Pins)],
+            Chip = top,
+            InputPorts = main.Inputs,
+            OutputPorts = main.Outputs,
+            HasReset = main.ResetPort is not null,
+            MemoryBits = memoryBits,
         };
     }
 
-    private static string Count(long n, string thing) => $"{n.ToString("N0", CultureInfo.InvariantCulture)} {thing}{(n == 1 ? "" : "s")}";
+    internal static string Count(long n, string thing) => $"{n.ToString("N0", CultureInfo.InvariantCulture)} {thing}{(n == 1 ? "" : "s")}";
 
     /// <summary>User text in a comment: a line break in it would end the comment.</summary>
-    private static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    internal static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private Module ModuleOf(ChipDefinition chip)
     {
@@ -289,7 +329,7 @@ public sealed partial class VerilogWriter
 
     private static string StorageBody(Module module, StorageBit bit)
     {
-        string Pin(int input) => module.Inputs.Select(p => Array.IndexOf(p.Pins, input) is var i and >= 0 ? new Bit(p.Name, p.IsBus ? i : -1, p.Pins.Length).ToString() : null).First(n => n is not null)!;
+        string Pin(int input) => module.Inputs.Select(p => Array.IndexOf(p.Pins, input) is var i and >= 0 ? p.Bit(i).ToString() : null).First(n => n is not null)!;
         string When(int input, bool active) => (active ? "" : "~") + Pin(input);
         string Level(bool on) => on ? "1'b1" : "1'b0";
         string value = module.Names.Take("value");
@@ -313,7 +353,7 @@ public sealed partial class VerilogWriter
         }
         foreach (var port in module.Outputs)
             for (int i = 0; i < port.Pins.Length; i++)
-                body.Append($"  assign {new Bit(port.Name, port.IsBus ? i : -1, port.Pins.Length)} = {output(port.Pins[i])};\n");
+                body.Append($"  assign {port.Bit(i)} = {output(port.Pins[i])};\n");
         return body.ToString();
     }
 
@@ -322,7 +362,7 @@ public sealed partial class VerilogWriter
     private sealed class Contents(VerilogWriter writer, Module module, ChipDefinition chip)
     {
         private readonly Circuit circuit = chip.ToCircuit(writer.chips);
-        private readonly Dictionary<Pin, Bit> bits = [];
+        private readonly Dictionary<Pin, VerilogBit> bits = [];
         private readonly Dictionary<Component, Module> parts = [];
 
         public void Write()
@@ -331,7 +371,7 @@ public sealed partial class VerilogWriter
                 for (int i = 0; i < port.Pins.Length; i++)
                 {
                     var inside = chip.Inputs[port.Pins[i]];
-                    bits[circuit.Find(inside.Component)!.Outputs[inside.Pin]] = new Bit(port.Name, port.IsBus ? i : -1, port.Pins.Length);
+                    bits[circuit.Find(inside.Component)!.Outputs[inside.Pin]] = port.Bit(i);
                 }
 
             // Names first, since anything may be wired to anything.
@@ -340,12 +380,12 @@ public sealed partial class VerilogWriter
             var statements = new List<Action<StringBuilder>>();
             foreach (var part in circuit.Components)
             {
-                if (part is Constant constant) bits[part.Outputs[0]] = constant.Value ? Bit.On : Bit.Off;
+                if (part is Constant constant) bits[part.Outputs[0]] = constant.Value ? VerilogBit.On : VerilogBit.Off;
                 else if (part is Gate gate)
                 {
                     string name = gate.Label.Length > 0 ? module.Names.Take(gate.Label) : module.Names.Next(gate.Kind.ToString().ToLowerInvariant());
                     wires.Add(name);
-                    bits[gate.Outputs[0]] = new Bit(name, -1, 1);
+                    bits[gate.Outputs[0]] = new VerilogBit(name, -1, 1);
                     module.Gates++;
                     statements.Add(text => text.Append($"  assign {name} = {Expression(gate)};\n"));
                 }
@@ -359,7 +399,7 @@ public sealed partial class VerilogWriter
                     string name = part.Label.Length > 0 ? module.Names.Take(part.Label) : module.Names.Next(kind.Name.Replace("logiclab_", "").ToLowerInvariant());
                     var connections = new List<Func<string>>();
                     if (kind.ResetPort is not null) connections.Add(() => $".{kind.ResetPort}({module.ResetPort})");
-                    foreach (var port in kind.Inputs) connections.Add(() => $".{port.Name}({Join(port.Pins.Select(p => Driver(part.Inputs[p])))})");
+                    foreach (var port in kind.Inputs) connections.Add(() => $".{port.Name}({VerilogBit.Join(port.Pins.Select(p => Driver(part.Inputs[p])))})");
                     foreach (var port in kind.Outputs)
                     {
                         if (port.Pins.All(p => part.Outputs[p].Wires.Count == 0))
@@ -370,7 +410,7 @@ public sealed partial class VerilogWriter
                         string wire = module.Names.Take($"{name}_{port.Name}");
                         if (port.IsBus) buses.Add($"  wire [{port.Pins.Length - 1}:0] {wire};\n");
                         else wires.Add(wire);
-                        for (int i = 0; i < port.Pins.Length; i++) bits[part.Outputs[port.Pins[i]]] = new Bit(wire, port.IsBus ? i : -1, port.Pins.Length);
+                        for (int i = 0; i < port.Pins.Length; i++) bits[part.Outputs[port.Pins[i]]] = new VerilogBit(wire, port.IsBus ? i : -1, port.Pins.Length);
                         connections.Add(() => $".{port.Name}({wire})");
                     }
                     statements.Add(text => text.Append($"  {kind.Name} {name} ({string.Join(", ", connections.Select(c => c()))});\n"));
@@ -383,7 +423,7 @@ public sealed partial class VerilogWriter
             if (body.Length > 0) body.Append('\n');
             foreach (var statement in statements) statement(body);
             if (statements.Count > 0) body.Append('\n');
-            foreach (var port in module.Outputs) body.Append($"  assign {port.Name} = {Join(port.Pins.Select(p => Driver(Inside(p))))};\n");
+            foreach (var port in module.Outputs) body.Append($"  assign {port.Name} = {VerilogBit.Join(port.Pins.Select(p => Driver(Inside(p))))};\n");
             module.Body = body.ToString();
             FollowSignals();
         }
@@ -392,7 +432,7 @@ public sealed partial class VerilogWriter
         private Pin Inside(int output) => circuit.Find(chip.Outputs[output].Component)!.Inputs[chip.Outputs[output].Pin];
 
         /// <summary>What drives an input. An open one reads 0.</summary>
-        private Bit Driver(Pin input) => input.Wires.Count > 0 ? bits[input.Wires[0].From] : Bit.Off;
+        private VerilogBit Driver(Pin input) => input.Wires.Count > 0 ? bits[input.Wires[0].From] : VerilogBit.Off;
 
         private string Expression(Gate gate)
         {
@@ -403,27 +443,6 @@ public sealed partial class VerilogWriter
                 _ => " ^ ",
             }, gate.Inputs.Select(p => Driver(p).ToString()));
             return !gate.IsInverted ? inputs : gate.Inputs.Count == 1 ? "~" + inputs : $"~({inputs})";
-        }
-
-        /// <summary>Bits side by side, given lowest first. Neighbours from the same bus are written as one.</summary>
-        private static string Join(IEnumerable<Bit> lowestFirst)
-        {
-            var all = lowestFirst.Reverse().ToList();
-            var pieces = new List<string>();
-            for (int i = 0; i < all.Count;)
-            {
-                int start = i++;
-                var first = all[start];
-                if (first.IsLevel)
-                {
-                    while (i < all.Count && all[i].IsLevel) i++;
-                    pieces.Add($"{i - start}'b{string.Concat(all[start..i].Select(b => b.Name))}");
-                    continue;
-                }
-                while (first.Index >= 0 && i < all.Count && all[i].Name == first.Name && all[i].Index == first.Index - (i - start)) i++;
-                pieces.Add(i - start == 1 ? first.ToString() : i - start == first.Width ? first.Name : $"{first.Name}[{first.Index}:{first.Index - (i - start) + 1}]");
-            }
-            return pieces.Count == 1 ? pieces[0] : $"{{{string.Join(", ", pieces)}}}";
         }
 
         /// <summary>

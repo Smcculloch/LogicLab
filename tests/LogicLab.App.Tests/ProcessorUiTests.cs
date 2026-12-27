@@ -16,6 +16,7 @@ public class ProcessorUiTests
     [InlineData("6502 from Gates: Fibonacci", 10)]
     [InlineData("6502 from Gates: Prime Numbers", 0.3)]
     [InlineData("6502 from Gates: Dice", 0.3)]
+    [InlineData("6502 from Gates: Tiny Tapeout", 2)]
     public void RunsInTheWindow(string example, double seconds)
     {
         var w = Ui.Open();
@@ -37,6 +38,7 @@ public class ProcessorUiTests
     [AvaloniaTheory]
     [InlineData("8-Bit Processor: Fibonacci", 13)]
     [InlineData("6502 from Gates: Prime Numbers", 31)]
+    [InlineData("6502 from Gates: Tiny Tapeout", 33)]
     public void EveryChipInItOpens(string example, int count)
     {
         var w = Ui.Open();

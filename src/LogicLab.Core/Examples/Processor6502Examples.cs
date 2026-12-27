@@ -507,6 +507,59 @@ public static partial class ExampleCircuits
             });
         }
 
+        // ---- With fewer pins, for Tiny Tapeout ------------------------------------------------
+
+        private ChipDefinition? tinyCpu;
+
+        /// <summary>The processor behind shared pins. Made when it is first asked for, so that other projects do not carry it along.</summary>
+        public ChipDefinition TinyCpu => tinyCpu ??= MakeTinyCpu();
+
+        private ChipDefinition MakeTinyCpu()
+        {
+            var turns = Make(45, "Turns", "Shares the pins out: every four ticks of CLK are one step of the processor. LOW, HIGH and DATA say what is on the pins, LO, HI and WRITE when to take it. " +
+                "STEP is the clock of the processor.", n =>
+            {
+                n.In("CLK", "WR");
+                n.Not(160, 0, "!CLK", "CLK");
+                // Counts 00, 10, 11, 01: only one of the two changes at a time, so no gate behind them sees anything in between.
+                n.Chip(basics.FlipFlop, 320, 120, "", "D=!b,CLR=,Q=a");
+                n.Chip(basics.FlipFlop, 320, 260, "", "D=a,CLR=,Q=b");
+                n.Not(500, 120, "!a", "a");
+                n.Not(500, 260, "!b", "b");
+                n.And(640, 40, "LOW", "!a", "!b");
+                n.And(640, 120, "HIGH", "a", "!b");
+                n.And(640, 200, "third", "a", "b", "WR");
+                n.And(640, 300, "last", "!a", "b");
+                n.Not(500, 420, "!WR", "WR");
+                n.And(640, 400, "READ", "b", "!WR");
+                n.And(640, 480, "DATA", "b", "WR");
+                // These change when CLK goes off, halfway through a turn: what is on the pins came half a tick before, and stays half a tick after.
+                n.Chip(basics.FlipFlop, 820, 0, "", "D=LOW,CLK=!CLK,CLR=,Q=LO");
+                n.Chip(basics.FlipFlop, 820, 140, "", "D=HIGH,CLK=!CLK,CLR=,Q=HI");
+                n.Chip(basics.FlipFlop, 820, 280, "", "D=third,CLK=!CLK,CLR=,Q=WRITE");
+                n.Chip(basics.FlipFlop, 820, 420, "", "D=last,CLK=!CLK,CLR=,Q=go");
+                n.And(1000, 440, "STEP", "CLK", "go");
+                n.Name("PHI2", n["b"]);
+                n.Out(1160, 0, "LOW", "HIGH", "DATA", "LO", "HI", "READ", "WRITE", "PHI2", "STEP");
+            });
+            return Make(46, "Tiny 6502", "A 65C02 with few enough pins for Tiny Tapeout. Every step takes four ticks of CLK. First OUT has the low half of the address: take it when LO goes on. " +
+                "Then the high half, for HI. In the last two ticks, a byte is read from D while READ is on, or OUT has a byte to write, for when WRITE goes on. " +
+                "SYNC is on while it reads an instruction. PHI2 is on in the second half of a step, as on a real 6502.", n =>
+            {
+                n.In("D*8", "CLK", "IRQ", "NMI");
+                n.Chip(turns, 240, 420, "Whose turn is it?");
+                n.Chip(Cpu, 520, 0, "Processor", "CLK=STEP,RES=,VP=,ML=");
+                for (int i = 0; i < 8; i++)
+                {
+                    n.And(860, 200 * i, $"l{i}", $"AB{i}", "LOW");
+                    n.And(860, 200 * i + 60, $"h{i}", $"AB{i + 8}", "HIGH");
+                    n.And(860, 200 * i + 120, $"d{i}", $"DO{i}", "DATA");
+                    n.Or(1020, 200 * i + 50, $"OUT{i}", $"l{i}", $"h{i}", $"d{i}");
+                }
+                n.Out(1200, 400, "OUT*8", "LO", "HI", "READ", "WRITE", "SYNC", "PHI2");
+            });
+        }
+
         /// <summary>The parts of the processor, in place. They need "D0" to "D7", "CLK", "RES", "IRQ" and "NMI", and give "AB0" to "AB15", "DO0" to "DO7", "WR", "SYNC", "VP" and "ML".</summary>
         public void Lay(Net n, double x, double y)
         {
@@ -665,39 +718,66 @@ public static partial class ExampleCircuits
         }
         else n.Chip(chips.Cpu, 300, 0, "Processor", button is null ? "IRQ=,NMI=" : "IRQ=");
 
+        MemoryAndDisplay(n, chips, x, gatesX, gatesY, program, digits, shows, tiny: false);
+        return n;
+    }
+
+    /// <summary>The same around the Tiny 6502: two registers put the address together again.</summary>
+    private static Net TinyComputer6502(string program, double frequency, int digits, string shows, string button)
+    {
+        var chips = new Chips6502();
+        var processor = chips.TinyCpu; // before the builder, which takes the chips there are
+        var b = chips.NewBuilder();
+        var n = new Net(b);
+        n.Name("CLK", b.At(new ClockSource { Frequency = frequency }, 0, 0, "Clock").Outputs[0]);
+        n.Name("NMI", b.At(new PushButton(), 0, 100, button).Outputs[0]);
+        n.Chip(processor, 300, 0, "Processor", "IRQ=,SYNC=,PHI2=,READ=");
+        n.Name("one", b.At(new Constant(), 480, 400, "Always").Outputs[0]);
+        n.Chip(chips.Register, 640, 0, "Low half", "D=OUT,LD=one,CLK=LO,CLR=,Q=AB");
+        n.Chip(chips.Register, 640, 360, "High half", $"D=OUT,LD=one,CLK=HI,CLR=,{string.Join(',', Enumerable.Range(0, 8).Select(i => $"Q{i}=AB{i + 8}"))}");
+        MemoryAndDisplay(n, chips, 1300, 700, 760, program, digits, shows, tiny: true);
+        return n;
+    }
+
+    /// <summary>The rest of the computer. With the Tiny 6502, bytes are written when WRITE goes on, and come from the pins the address came from.</summary>
+    private static void MemoryAndDisplay(Net n, Chips6502 chips, double x, double gatesX, double gatesY, string program, int digits, string shows, bool tiny)
+    {
+        var b = n.Builder;
+        string[] write = tiny ? [] : ["WR"];
+        string written = tiny ? "D=OUT,CLK=WRITE" : "D=DO", cleared = tiny ? "" : "RES";
+
         // Which part an address is in.
         n.Not(gatesX, gatesY, "!A15", "AB15");
         n.Not(gatesX, gatesY + 80, "!A9", "AB9");
         n.Not(gatesX, gatesY + 160, "!A8", "AB8");
-        n.And(gatesX + 180, gatesY, "WE0", "WR", "!A15", "!A9", "!A8");
-        n.And(gatesX + 180, gatesY + 100, "WE1", "WR", "!A15", "!A9", "AB8");
+        n.And(gatesX + 180, gatesY, "WE0", [.. write, "!A15", "!A9", "!A8"]);
+        n.And(gatesX + 180, gatesY + 100, "WE1", [.. write, "!A15", "!A9", "AB8"]);
         if (digits > 2)
         {
             n.Not(gatesX, gatesY + 240, "!A0", "AB0");
-            n.And(gatesX + 180, gatesY + 200, "WL", "WR", "!A15", "AB9", "!A0");
-            n.And(gatesX + 180, gatesY + 300, "WH", "WR", "!A15", "AB9", "AB0");
+            n.And(gatesX + 180, gatesY + 200, "WL", [.. write, "!A15", "AB9", "!A0"]);
+            n.And(gatesX + 180, gatesY + 300, "WH", [.. write, "!A15", "AB9", "AB0"]);
         }
-        else n.And(gatesX + 180, gatesY + 200, "WL", "WR", "!A15", "AB9");
+        else n.And(gatesX + 180, gatesY + 200, "WL", [.. write, "!A15", "AB9"]);
 
         n.Part(b.At(new Rom256x8 { Contents = RomFor6502(program) }, x, 0, "Page FF: the program"), "A=AB,Q=rom");
-        n.Part(b.At(new Ram256x8(), x, 320, "Page 00: data"), "A=AB,D=DO,WE=WE0,Q=ram");
-        n.Part(b.At(new Ram256x8(), x, 800, "Page 01: the stack"), "A=AB,D=DO,WE=WE1,Q=stack");
+        n.Part(b.At(new Ram256x8(), x, 320, "Page 00: data"), $"A=AB,{written},WE=WE0,Q=ram");
+        n.Part(b.At(new Ram256x8(), x, 800, "Page 01: the stack"), $"A=AB,{written},WE=WE1,Q=stack");
         n.Chip(chips.Choose8, x + 340, 560, "Data or stack?", "A=ram,B=stack,S=AB8,Y=mem");
         n.Chip(chips.Choose8, x + 600, 280, "Memory or program?", "A=mem,B=rom,S=AB15,Y=D");
 
         if (digits > 2)
         {
-            n.Chip(chips.Register, x + 860, 640, "Address 0201", "D=DO,LD=WH,CLR=RES,Q=high");
-            n.Chip(chips.Register, x + 860, 980, "Address 0200", "D=DO,LD=WL,CLR=RES,Q=low");
+            n.Chip(chips.Register, x + 860, 640, "Address 0201", $"{written},LD=WH,CLR={cleared},Q=high");
+            n.Chip(chips.Register, x + 860, 980, "Address 0200", $"{written},LD=WL,CLR={cleared},Q=low");
             n.Part(Hex(b, x + 1100, 340, 8, shows), "D=high");
             n.Part(Hex(b, x + 1280, 340, 8, ""), "D=low");
         }
         else
         {
-            n.Chip(chips.Register, x + 860, 640, "Address 0200", "D=DO,LD=WL,CLR=RES,Q=low");
+            n.Chip(chips.Register, x + 860, 640, "Address 0200", $"{written},LD=WL,CLR={cleared},Q=low");
             n.Part(Hex(b, x + 1100, 340, 4, shows), "D=low");
         }
-        return n;
     }
 
     /// <summary>A row of displays above the open processor, and a light for each flag.</summary>
@@ -958,6 +1038,38 @@ public static partial class ExampleCircuits
             "TRY THIS\n" + EditingTheRom + "One line says A2 06: count from 6. Make it A2 09, for a die with nine sides.",
         ],
         [InTheChip]);
+
+    private static Circuit Tiny6502Computer() => Explain(TinyComputer6502(Fibonacci6502, 400, 4, "Fibonacci", "NMI"), -180, 1360, 16,
+        "A 6502 for a chip of your own",
+        [
+            "WHAT IT IS FOR\nTiny Tapeout puts the designs of hundreds of people together on one chip, and has it made. Each design gets 8 pins in, 8 out, and 8 that can be either. " +
+            "The 6502 needs 16 for the address alone, so this one takes turns.",
+            "TO SEND IT IN\nDouble-click the processor to open it, and choose File > Export Verilog. The button Tiny Tapeout makes the files they ask for.",
+        ],
+        [
+            "TAKING TURNS\nEvery step of the processor takes four ticks of the clock:\n\n" +
+            "1. OUT has the low half of the address. LO goes on, and the register Low half takes it.\n\n" +
+            "2. OUT has the high half. HI goes on, for the other register.\n\n" +
+            "3 and 4. The byte comes in, or OUT has the byte to write. WRITE goes on, and the memory takes it.",
+            "Press F5 to stop the clock, and F10 for one tick at a time.",
+        ],
+        [
+            "HALFWAY\nLO, HI and WRITE go on halfway through a tick. The byte has been on the pins for half a tick by then, and stays for another half. " +
+            "Real chips need that: a byte that changes just as it is taken may be taken wrong.",
+            "The rest is the same computer as in Prime Numbers, with the program that counts Fibonacci numbers.",
+        ],
+        [
+            "LOOK INSIDE\nIn the processor is the 6502 of the other examples, unchanged. Whose turn is it? counts the four ticks, and lets every fourth tick through to its clock. " +
+            "The gates on the right put the right byte on OUT.",
+        ]);
+
+    /// <summary>The inside of the Tiny 6502, for the tests.</summary>
+    internal static Circuit Tiny6502()
+    {
+        var chips = new Chips6502();
+        var processor = chips.TinyCpu;
+        return processor.ToCircuit(chips.All);
+    }
 
     /// <summary>The inside of the 6502 chip, for the tests: its switches are the chip's inputs.</summary>
     internal static (Circuit Inside, ChipDefinition Chip, ChipSet Chips) Processor6502()

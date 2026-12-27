@@ -8,7 +8,7 @@ namespace LogicLab.App;
 /// </summary>
 public sealed class Preferences
 {
-    private sealed record Stored(bool PartsBurnOut = true);
+    private sealed record Stored(bool PartsBurnOut = true, string GitHubUser = "", string Author = "");
 
     private readonly string storePath;
     private Stored values = new();
@@ -35,6 +35,17 @@ public sealed class Preferences
         set
         {
             values = values with { PartsBurnOut = value };
+            Save();
+        }
+    }
+
+    /// <summary>Whose designs are sent to Tiny Tapeout: the name on GitHub, and the author's. Empty until they are asked for.</summary>
+    public (string User, string Author) Designer
+    {
+        get => (values.GitHubUser ?? "", values.Author ?? "");
+        set
+        {
+            values = values with { GitHubUser = value.User, Author = value.Author };
             Save();
         }
     }

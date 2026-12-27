@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using LogicLab.Core.Model;
 using LogicLab.Core.Verilog;
 
 namespace LogicLab.App;
@@ -20,7 +21,10 @@ public partial class MainWindow
         }
         var export = VerilogWriter.Export(Current.Circuit, Current.DisplayName);
         // What may go wrong is said before there is a file, not after.
-        if (await Dialogs.Ask(this, "Export as Verilog", Summary(export), "Save…", "Cancel") != "Save…") return;
+        string[] buttons = TinyTapeout.ProblemWith(export) is null ? ["Save…", ForTinyTapeout, "Cancel"] : ["Save…", "Cancel"];
+        string? choice = await Dialogs.Ask(this, "Export as Verilog", Summary(export), buttons);
+        if (choice == ForTinyTapeout) await ExportForTinyTapeout(export, Current.Circuit.Chips);
+        if (choice != "Save…") return;
 
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
@@ -40,6 +44,56 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             await Dialogs.Info(this, "Could not write the file", ex.Message);
+        }
+    }
+
+    // ---- Tiny Tapeout -----------------------------------------------------------------------
+
+    private const string ForTinyTapeout = "Tiny Tapeout…";
+
+    private async Task ExportForTinyTapeout(VerilogExport export, ChipSet chips)
+    {
+        var (user, author) = preferences.Designer;
+        var draft = await Task.Run(() => TinyTapeout.Make(export, chips, "user", "author"));
+        var dialog = new TinyTapeoutDialog(draft, user, author);
+        await dialog.ShowDialog(this);
+        if (dialog.Result is not { } designer) return;
+        preferences.Designer = designer;
+
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose the folder of your project for Tiny Tapeout" });
+        if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } folder) return;
+        var project = await Task.Run(() => TinyTapeout.Make(export, chips, designer.User, designer.Author));
+        if (Replaced(project, folder) is { Count: > 0 } replaced &&
+            await Dialogs.Ask(this, "Replace these files?", $"The folder {folder} has them already, with something else in them:\n\n{string.Join('\n', replaced)}", "Replace", "Cancel") != "Replace") return;
+        try
+        {
+            Write(project, folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await Dialogs.Info(this, "Could not write the files", ex.Message);
+            return;
+        }
+        HintText.Text = $"Exported {project.TopModule}";
+        await Dialogs.Info(this, "The files are ready",
+            $"They are in {folder}.\n\nWhat to do with them:\n\n" +
+            "1. On GitHub, make a project of your own from Tiny Tapeout's template for the next chip, such as TinyTapeout/ttihp-verilog-template.\n\n" +
+            "2. Put these files in it, in the place of those with the same names, and push them.\n\n" +
+            "3. GitHub makes the layout and tests it, which costs nothing. Its report says how full the tiles are. If it does not fit, ask for more in info.yaml.\n\n" +
+            "4. When all is green, send it in at app.tinytapeout.com. That is where you pay.");
+    }
+
+    /// <summary>The files of the project that are in the folder already, and differ.</summary>
+    internal static List<string> Replaced(TinyTapeoutProject project, string folder) =>
+        [.. project.Files.Where(f => Path.Combine(folder, f.Key) is var path && File.Exists(path) && File.ReadAllText(path).ReplaceLineEndings("\n") != f.Value).Select(f => f.Key)];
+
+    internal static void Write(TinyTapeoutProject project, string folder)
+    {
+        foreach (var (name, text) in project.Files)
+        {
+            string path = Path.Combine(folder, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
         }
     }
 

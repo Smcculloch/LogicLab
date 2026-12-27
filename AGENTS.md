@@ -46,7 +46,7 @@ Don't "unify" them.
 - `Components/ComponentRegistry.cs`: the catalogue. Registration order is palette order.
 - `Serialization/CircuitSerializer.cs`: the JSON `.logic` format (also used for undo snapshots and the clipboard).
 - `Verilog/`: File > Export Verilog. `VerilogWriter` (a module per user-made chip), `VerilogLibrary` (the ready-made chips in
-  Verilog) and `StorageFinder` (recognises flip-flops and latches made of gates).
+  Verilog) and `StorageFinder` (recognises flip-flops and latches made of gates). `TinyTapeout` writes the files of a Tiny Tapeout project around it.
 - `Editing/UndoHistory.cs`: snapshot-based undo/redo of serialized strings.
 - `Examples/ExampleCircuits.cs`: File > Open Example circuits, built in code with a small `Builder`
   (`BreadboardExamples.cs` holds the breadboard ones, `BenEaterExamples.cs` the clock module and latches,
@@ -86,7 +86,7 @@ Don't "unify" them.
   owned by `MainWindow.OpenProgramEditor`; it finds its chip again by `Id`, since undo replaces the circuit's objects.
   The chip keeps its source in a "Program" property; `ChipLanguage.cs` says how to compile it, its examples and its
   reference card (ChipBASIC for the HT46R47, 6502 assembly for the EEPROM).
-- `MainWindow.Verilog.cs`: the export's summary and file dialog.
+- `MainWindow.Verilog.cs`: the export's summary and file dialog. `TinyTapeoutDialog.cs` shows the pins and asks whose design it is.
 - `MainWindow.Chips.cs`, `MakeChipDialog.cs`, `ChipLibrary.cs`: the user's own chips. The library is a folder of `.logic` files
   (`chips`, beside the recent files), each the inside of one chip.
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
@@ -142,6 +142,9 @@ inputs in, settles the inside completely and copies the outputs out, so from out
   with or without a set or clear, inputs active high or low, outputs inverted or not) it is written as one. Any other loop is reported as a warning.
 - `rst_n` is added to whatever has memory, and gives the state LogicLab starts in: a real flip-flop starts with anything at all.
 - A chip's Verilog in `VerilogLibrary` must do exactly what its `Evaluate` does. Change the two together; `VerilogTests` runs both side by side.
+- `TinyTapeout.Make` follows the template TinyTapeout/ttihp-verilog-template (pins, `info.yaml` with `yaml_version` 6, cocotb 2). Its `test.py` holds
+  1,000 clock ticks recorded in LogicLab, which their tools also run on the finished layout. In each, either buses or one single input change, never
+  both, since a button may be a clock. Designs with RAM get no recording: RAM starts with anything at all.
 
 **Breadboard electronics.** Breadboard parts derive from `ElectricalPart` and have **terminals** (`PinKind.Terminal`,
 `AddTerminal`) instead of inputs/outputs. Terminal wires (`Wire.IsElectrical`) have no direction: a terminal takes any
@@ -301,7 +304,9 @@ bytes, and tests what its notes say (the number of gates, the changes to try). C
 steps), `Operation` (the operation itself, on in the step with `Line.Do`) and `Free` (what does not matter, which keeps the decoders small).
 `Decoders6502.cs` is worked out from it: after changing the table, run `Microcode6502Tests` with `LOGICLAB_DECODERS` set to that file's full
 path, then build again. The chips are wired by name with `Net` (outputs and inputs of the same name are joined). `Processor6502Tests` runs it beside the
-`W65C02` model on random bytes, comparing the bus in every cycle, so a change to one needs the same in the other. Gates are slow in a
+`W65C02` model on random bytes, comparing the bus in every cycle, so a change to one needs the same in the other. The Tiny 6502 is the same
+processor behind shared pins: `Turns` counts four ticks to a step with one bit changing at a time, and its strobes come straight from flip-flops, so
+nothing on a pin flickers. `TinyProcessorTests` checks the waveform of every step. Gates are slow in a
 debug build (a few hundred cycles a second): keep the runs short.
 
 **Add or change a tutorial lesson.** A lesson is an entry in `GateLessons` or `BreadboardLessons` (its number is its
