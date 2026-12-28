@@ -19,7 +19,7 @@
    | `LogicLab-1.0.0-linux-x64.tar.gz` | Linux single executable |
    | `SHA256SUMS.txt` | Checksums |
 
-   Tags with a suffix (`v1.1.0-beta`) are published as pre-releases and are not sent to winget.
+   Tags with a suffix (`v1.1.0-beta`) are published as pre-releases.
 
 To try the build without publishing anything, open **Actions > Release > Run workflow**. The files appear as
 downloadable artifacts on the run page.
@@ -27,7 +27,10 @@ downloadable artifacts on the run page.
 The installer is per user by default (no admin rights, installs to `%LOCALAPPDATA%\Programs\LogicLab`).
 Silent install: `LogicLab-1.0.0-win-x64-setup.exe /VERYSILENT /CURRENTUSER` (or `/ALLUSERS`).
 
-## winget
+## winget (not supported for now)
+
+LogicLab is not on winget, and nothing is sent there: the release workflow skips that step while there is no
+`WINGET_TOKEN` secret. This is how to start, should that change.
 
 winget doesn't host files; it reads a manifest in Microsoft's
 [winget-pkgs](https://github.com/microsoft/winget-pkgs) repository that points at the installer on the

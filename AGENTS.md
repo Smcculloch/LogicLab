@@ -14,7 +14,7 @@ dotnet run --project src/LogicLab.App [-- path/to/circuit.logic]
 ```
 
 Set `LOGICLAB_SCREENSHOTS=<folder>` when running the UI tests to save PNGs of the window (`Ui.Snapshot`).
-That is the way to check visual changes without a display.
+That is the way to check visual changes without a display. The README's pictures (`docs`) are taken the same way, by `ReadmePictures`.
 
 The tests that compare exported Verilog with the simulator need [Icarus Verilog](https://github.com/steveicarus/iverilog): on the path, or in
 the folder `LOGICLAB_IVERILOG` names. Without it they are skipped; CI has it on Linux.
@@ -28,7 +28,7 @@ the folder `LOGICLAB_IVERILOG` names. Without it they are skipped; CI has it on 
 | `tests/LogicLab.Core.Tests` | xUnit **v2**. Truth tables, sequential logic, save/load, undo, examples. |
 | `tests/LogicLab.App.Tests` | xUnit **v3** + `Avalonia.Headless.XUnit`. Drives the real `MainWindow` with simulated mouse/keyboard. |
 | `installer/LogicLab.iss` | Inno Setup script (per-user install, `.logic` file association). |
-| `.github/workflows` | `ci.yml` (test matrix), `release.yml` (tag `v*` → installer, zip, tarball, winget). See `RELEASING.md`. |
+| `.github/workflows` | `ci.yml` (test matrix), `release.yml` (tag `v*` → installer, zip, tarball). See `RELEASING.md`. |
 
 The two test projects use different xUnit majors on purpose: the headless Avalonia runner needs v3.
 Don't "unify" them.
@@ -366,4 +366,4 @@ handled in `OnWindowKeyDown` (canvas keys in `CircuitCanvas.OnKeyDown`). Keep th
 
 - `.saves/` is git-ignored, for locally saved circuits.
 - Releases: push a `vX.Y.Z` tag. The version comes from the tag (`RELEASE_TAG`, deliberately not `VERSION`, which MSBuild would pick up). `<Version>` in the App csproj is only the local default.
-- License MIT. Package id `StephenMcCulloch.LogicLab` on winget.
+- License MIT. Not on winget for now: don't offer it in the README (`RELEASING.md` says how to start).

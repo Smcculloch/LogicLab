@@ -9,6 +9,12 @@ New to electronics or logic? Start with the courses in the Library, on the left:
 
 Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs on Windows, Linux and macOS.
 
+![A lesson from the Breadboard course: a 555 timer blinking an LED, with a multimeter on its capacitor](docs/readme-breadboard.png)
+
+| See inside a transistor | Build a 6502 computer |
+| --- | --- |
+| ![A lesson that shows the electrons in a transistor making a bridge as its switch is turned on](docs/readme-transistor.png) | ![A 6502 computer on three breadboards, showing Hello, world! on its display](docs/readme-6502.png) |
+
 ## Features
 
 - **Three parts menus** on the left: **Gates** (AND, OR, NOT, NAND, NOR, XOR, XNOR, Buffer, switches,
@@ -66,7 +72,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   channel.
   A leg in a hole connects to every hole in that strip, just like the metal clips underneath, so moving a part
   re-wires it. Hover a hole to see its strip; drag from hole to hole for a jumper wire in the colour
-  of your choice, and bend it to route it around parts or along the board's edge. The battery holder sits
+  of your choice, bend it to route it around parts or along the board's edge, or drag its end to another hole. The battery holder sits
   beside the board with red and black leads; turn it on its side and set its *Lead order* so the leads don't
   cross. Resistors, capacitors, diodes and LEDs have a *Lead spacing* and a *Lead offset*, so their legs can
   reach holes further apart or lean across to the next column, as bent leads do on a real build. Select a part
@@ -127,63 +133,70 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   signal has its own numbered lane with its frequency and how much of the time it is high, or its lowest and highest
   voltage. A trigger holds a repeating signal still, and you can drag the picture back to see what happened earlier.
   Probes are saved with the circuit.
-- **Examples** (in the Library):
-  - *Basic Gates*: logic gates tour, NAND is universal, majority vote
-  - *Combinational Circuits*: half adder, full adder, 2-bit adder, 4-bit ripple-carry adder, 1-bit comparator,
-    2-to-1 multiplexer, 2-to-4 decoder
-  - *Memory & Counting*: SR latch, 3-bit ripple counter
-  - *Using Chips*: 4-bit adder, counter, the bits of a counter on the oscilloscope, ALU playground, accumulator (a tiny CPU datapath), a ROM that spells
-    a message
-  - *Processor from Gates*: an 8-bit processor made of 579 gates in chips inside chips, down to the NANDs of each
-    flip-flop, with a program counter, ALU, 256 bytes of data and 25 instructions. It runs three programs (Fibonacci
-    numbers, multiplying, prime numbers) from a ROM you can change; notes beside it explain how it works. And a
-    6502 made of 2286 gates, with every instruction of the 65C02, interrupts and decimal mode, that does the same as
-    the breadboard's 6502 in every clock cycle: laid open with displays on its registers, counting Fibonacci numbers,
-    and as one chip in a small computer that looks for prime numbers, another that throws dice, and a third around a version that shares its pins out
-    so that it fits on a Tiny Tapeout chip
-  - *Breadboard Electronics*: LED and resistor, kit exercise 1 (the HT46R47 kit's first circuit: a kit LED
-    with 1 kΩ built in, a 100 kΩ resistor and a button that bypasses it) and a version with an ordinary LED,
-    which needs 220 Ω in the button's path,
-    transistor switch, capacitor fade-out, two-transistor
-    flasher, HT46R47 light chaser (a select resistor on AN0 picks the pattern, as on a kit)
-  - *Breadboard Projects*, in folders (HT46R47 Kit, Logic Chips, Ben Eater's First Videos, Ben Eater's 8-Bit
-    Computer, Transistors vs Chip,
-    6502 Computer, Neural Networks): kit exercise 1 laid out hole for hole as in the kit, on its 270-hole board, and the
-    ordinary-LED version with a 220 Ω resistor in place of the B15-B19 jumper; and two games from the
-    electronic games advent calendar, with the HT46R47 and its clock, reset and decoupling parts in the same
-    holes as on the kit: *Heads or Tails* (a red and a green LED flicker until the button stops them on one
-    colour) and *Slot Machine* (four LEDs spin like reels until the button stops them). The kit's chip comes
-    with its games built in; here the chip runs a ChipBASIC program that plays the same game (select the chip
-    to read it). In each, the 3 × AA holder lies on its side beside the board, its leads running straight to
-    the + and − rows. Three logic chip projects on a 400 or 830-hole board, with power on the rails: an *AND
-    gate* (a 74HC08 with two buttons and an LED) and a *binary counter* (a 555 ticking a 74LS161, its outputs
-    counting 0 to 15 on four LEDs), and a *555 on the oscilloscope*, whose capacitor you see fill and empty. The circuits from *Ben Eater's first videos*: the 555 as an *astable*
-    (blinking), a *monostable* (one pulse per button press) and a *bistable* (set and reset buttons), the
-    complete *clock module* they make with a 74HC04, 74HC08 and 74HC32 (automatic or stepped by hand, with a
-    halt switch), an *SR latch* from two NOR gates, a *D latch* and a *D flip-flop* (the latch with an RC
-    edge detector on its clock button). The modules of *Ben Eater's 8-bit computer* so far: a *JK flip-flop*, a
-    *4-bit adder* made of gates, two 8-bit *registers on a bus*, the *ALU* (it adds and subtracts, and can feed the
-    result back to a register) and the *program counter*. And
-    *Transistors vs Chip* for NOT, AND, OR, NAND and NOR: each gate built from transistors as in Ben Eater's
-    early videos, beside the 74HC chip that does the same job, both driven by the same slide switches (click
-    to flip; they stay put, so you can set both inputs at once), so their LEDs always agree. And the *6502
-    computer* on three boards, printing "Hello, world!" on its LCD. And two *neural networks* built from an LM324:
-    *One Neuron*, with a knob for each weight and one for the threshold, which you turn from an OR gate into an AND
-    gate, and *XOR Network*, three neurons in two layers that do what one neuron cannot. And *A Neuron That Learns*,
-    a program on the 6502 computer that finds the weights by itself: set the right answers on four switches and
-    watch its attempts on the LCD. *Multiply and Add* does the sum of a neuron in hardware, one input a click: the
-    circuit that graphics chips have thousands of
+- **Examples**: about sixty more circuits to open and change, listed [below](#examples).
+
+## Examples
+
+They are on these shelves in the Library, under the courses.
+
+**Gates, Adders & Memory**
+- *Basic Gates*: a tour of the logic gates, NAND is universal, majority vote
+- *Combinational Circuits*: half adder, full adder, 2-bit adder, 4-bit ripple-carry adder, 1-bit comparator, 2-to-1
+  multiplexer, 2-to-4 decoder
+- *Memory & Counting*: SR latch, 3-bit ripple counter
+
+**Using Chips**
+- 4-bit adder, counter, the bits of a counter on the oscilloscope, ALU playground
+- *Accumulator*: the heart of a tiny processor
+- *ROM Message*: a ROM that spells a word
+
+**Breadboard Electronics** (drawn as schematics)
+- LED and resistor, transistor switch, capacitor fade-out, two-transistor flasher
+- *Kit Exercise 1*: the first circuit of an HT46R47 kit, where a button bypasses a resistor. One version has the kit's LED with
+  1 kΩ built in, the other an ordinary LED, which needs 220 Ω in the button's path
+- *HT46R47 Light Chaser*: a resistor on AN0 picks the pattern
+
+**Gates on a Breadboard**
+- *Transistors vs Chip*, for NOT, AND, OR, NAND and NOR: each gate built from transistors, beside the 74HC chip that does the
+  same job. Both are driven by the same switches, so their LEDs always agree
+- *AND Gate*: a 74HC08 with two buttons and an LED
+- *Binary Counter*: a 555 ticking a 74LS161 that counts from 0 to 15 on four LEDs
+- *555 on the Oscilloscope*: watch its capacitor fill and empty
+
+**HT46R47 Kit** (laid out hole for hole as on the kit's 270-hole board)
+- *Kit Exercise 1*, and the version with an ordinary LED
+- *Heads or Tails*: a red and a green LED flicker until the button stops them on one colour
+- *Slot Machine*: four LEDs spin like reels until the button stops them
+
+The two games come from an electronic advent calendar, whose chip has them built in. Here it runs a ChipBASIC program that plays
+the same game: select the chip to read it.
+
+**Ben Eater's Builds**
+- *Ben Eater's First Videos*: the 555 as an astable (blinking), a monostable (one pulse per press) and a bistable (set and
+  reset buttons), the clock module they make together (automatic or stepped by hand), an SR latch, a D latch and a D flip-flop
+- *Ben Eater's 8-Bit Computer*, so far: a JK flip-flop, a 4-bit adder made of gates, two registers on a bus, the ALU and the
+  program counter
+
+**6502 & Processors**
+- *Hello, World*: the 6502 computer on three boards, printing to its LCD
+- *8-Bit Processor*: made of 579 gates in chips inside chips, down to the NANDs of each flip-flop, with 25 instructions. It runs
+  Fibonacci numbers, multiplying or prime numbers from a ROM you can change, and notes beside it explain how it works
+- *6502 from Gates*: 2286 gates that do the same as the breadboard's 6502 in every clock cycle, with every instruction of the
+  65C02, interrupts and decimal mode. It counts Fibonacci numbers laid open, with displays on its registers, and looks for prime
+  numbers or throws dice as one chip in a small computer. A fourth version shares its pins out to fit on a Tiny Tapeout chip
+
+**Neural Networks**
+- *One Neuron*, from an LM324 op-amp: turn the knobs of its weights and threshold to make an OR gate into an AND gate
+- *XOR Network*: three neurons in two layers do what one cannot
+- *A Neuron That Learns*: a program on the 6502 computer. Set the right answers on four switches, and it finds the weights by itself
+- *Multiply and Add*: the sum of a neuron in hardware, one input a click. Graphics chips have thousands of these
 
 ## Install
 
 Download the latest installer (or a portable build for Windows or Linux) from the
-[Releases page](https://github.com/Smcculloch/LogicLab/releases). Once the package is in winget:
+[Releases page](https://github.com/Smcculloch/LogicLab/releases).
 
-```powershell
-winget install StephenMcCulloch.LogicLab
-```
-
-See [RELEASING.md](RELEASING.md) for how releases and the winget package are published.
+See [RELEASING.md](RELEASING.md) for how releases are published.
 
 ## Build and run
 
@@ -221,19 +234,20 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | Place a part | Drag from the left panel, or click it then click the workspace (Shift+click places several) |
 | Wire | Drag from one pin to another. Breadboard terminals connect only to terminals, and take any number of wires |
 | Breadboard project | Ctrl+Shift+N. Drop parts onto a board (their legs plug into the holes); drag from hole to hole for a jumper; click a jumper to select it, then drag either end to another hole; right-click it to change its colour; drag a jumper to bend it, drag a bend to move it, double-click a bend to remove it; hover a hole to see its strip |
-| Remove a wire | Drag its input end into empty space, or select it and press Del |
+| Remove a wire | Select it and press Del. Between gates and chips you can also drag its input end into empty space |
 | Operate | Click switches, DIP switches and buttons. Click the left or right half of a potentiometer to turn it |
 | Your own chips | Ctrl+M makes a chip of the circuit, or of the parts selected. Double-click a chip to open its inside, Ctrl+S there to change it. Right-click it in the Chips menu to edit or delete it |
 | Program a chip | Select the HT46R47 or the 28C256 EEPROM to see its program; double-click it to edit. In the editor, Ctrl+S programs the chip |
 | Select | Click, Ctrl+click, or drag a box on empty space |
 | Scroll | Mouse wheel or two-finger touchpad swipe (Shift+wheel scrolls sideways); drag the scroll bars or click their track; right-drag, middle-drag or Space+drag; arrow keys when nothing is selected |
 | Zoom | Ctrl+wheel or touchpad pinch |
-| Edit | Del delete, R rotate, Ctrl+C/X/V/D, Ctrl+Z/Y, arrows nudge the selection, F fit |
+| Edit | Del delete, R rotate (Shift+R the other way), Ctrl+A select all, Ctrl+C/X/V/D copy, cut, paste and duplicate, Ctrl+Z/Y undo and redo, arrows nudge the selection, F fit |
 | Oscilloscope | F8 opens it. Right-click a pin, a hole, a leg or a wire and choose *Probe*, or press *Add Probe* and click one. In the oscilloscope: the wheel changes the time scale, dragging looks back in time, pointing reads the values, clicking a name selects the part and × removes the probe |
 | Library | Ctrl+L opens it to search; Enter opens the first example found, Esc goes back to the circuit. Click an example to open it: one you have not changed makes way for the next, and Ctrl+click opens a new tab. Click the circle beside a lesson to tick it off |
 | Sidebar | Ctrl+B hides or shows it; drag its edge to change its width |
 | Simulation | F5 run/pause clock, F10 step one pulse, Ctrl+R reset |
 | Tabs | Ctrl+N new, Ctrl+Shift+N new breadboard project, Ctrl+W close, Ctrl+Tab / Ctrl+Shift+Tab switch, middle-click a tab to close it |
+| Help | F1 lists the keys and what the mouse does |
 
 ## Project layout
 
