@@ -198,25 +198,37 @@ public class TransistorTutorialTests
     public void Lesson6Not()
     {
         var s = new Student(6);
-        var (upper, lower, output) = (s.Part<Mosfet>("Joins to +"), s.Part<Mosfet>("Joins to −"), s.Part<LightEmittingDiode>("Out"));
+        var (upper, lower) = (s.Part<Mosfet>("Joins to +"), s.Part<Mosfet>("Joins to −"));
+        var (one, zero) = (s.Part<LightEmittingDiode>("Out is 1"), s.Part<LightEmittingDiode>("Out is 0"));
         foreach (bool up in new[] { false, true })
         {
             s.Flip("In", up);
-            Assert.Equal(!up, s.Lit(output));
+            Assert.Equal((!up, up), (s.Lit(one), s.Lit(zero)));
+            Assert.True(Math.Max(one.Current, zero.Current) > 2.5e-3); // full brightness
             Assert.True(upper.IsOn == !up && lower.IsOn == up); // "always exactly one on"
         }
-        // "Some trillionths of an ampere (pA)", with the switch at 1.
-        Assert.Contains(s.All<Battery>().Single().Readings, r => r.Name == "Current" && r.Value.EndsWith(" pA"));
-
-        Assert.False(s.Lit(s.Mine));
-        var (p, n) = (s.Part<Mosfet>("My P"), s.Part<Mosfet>("My N"));
-        s.Wire(s.Part<TwoWaySwitch>("My in").Common, p.Gate);
-        s.Wire(s.Part<TwoWaySwitch>("My in").Common, n.Gate);
-        s.Wire(p.Drain, s.Mine.Anode);
-        Assert.True(s.Lit(s.Mine));
+        void BothDim(LightEmittingDiode a, LightEmittingDiode b)
+        {
+            s.Run();
+            Assert.All(new[] { a, b }, l => Assert.InRange(l.Current, 0.2e-3, 1e-3));
+        }
+        var (myOne, myZero) = (s.Part<LightEmittingDiode>("My out is 1"), s.Part<LightEmittingDiode>("My out is 0"));
+        BothDim(myOne, myZero); // "nothing drives them yet"
+        var (p, n, input) = (s.Part<Mosfet>("My P"), s.Part<Mosfet>("My N"), s.Part<TwoWaySwitch>("My in").Common);
+        s.Wire(input, p.Gate);
+        s.Wire(p.Drain, myOne.Anode);
         s.Flip("My in", true);
-        Assert.False(s.Lit(s.Mine));
+        BothDim(myOne, myZero); // "Leave the second one until last, and flip the switch without it"
+        s.Wire(input, n.Gate);
+        Assert.Equal((false, true), (s.Lit(myOne), s.Lit(myZero)));
+        s.Flip("My in", false);
+        Assert.Equal((true, false), (s.Lit(myOne), s.Lit(myZero)));
         s.NoWarnings();
+
+        // Without the lower transistor, and the switch at 1 as it was left.
+        s.Circuit.Remove(lower);
+        BothDim(one, zero);
+        Assert.InRange(one.Anode.Voltage, 1.5, 3.5);
     }
 
     [Fact]
@@ -224,6 +236,8 @@ public class TransistorTutorialTests
     {
         var s = new Student(7);
         Assert.True(s.Follows(s.Part<LightEmittingDiode>("A NAND B"), "A", "B", (a, b) => !(a && b)));
+        // "Some trillionths of an ampere (pA)", with A and B still at 1.
+        Assert.Contains(s.All<Battery>().Single().Readings, r => r.Name == "Current" && r.Value.EndsWith(" pA"));
 
         Assert.True(s.Follows(s.Mine, "C", "D", (_, _) => false));
         var (p1, p2) = (s.Part<Mosfet>("P1"), s.Part<Mosfet>("P2"));

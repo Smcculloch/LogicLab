@@ -18,7 +18,7 @@ public static partial class ExampleCircuits
         new("Where N meets P", "Put the two kinds together, and current goes one way only.", LessonJunction),
         new("The transistor", "A plate that pulls electrons together until they make a bridge: a switch with no moving parts.", LessonChannel),
         new("Two opposite kinds", "One kind of transistor switches on with a high signal, the other with a low one.", LessonTwoKinds),
-        new("NOT", "One of each kind makes the simplest gate there is.", LessonNotFromTransistors),
+        new("NOT", "One of each kind makes the simplest gate there is, and why it takes both.", LessonNotFromTransistors),
         new("NAND and NOR", "Four transistors, in a row and side by side.", LessonNandNorFromTransistors),
         new("AND, OR and beyond", "Why AND is really a NAND and a NOT, and what comes next.", LessonAndFromTransistors),
     ];
@@ -287,31 +287,38 @@ public static partial class ExampleCircuits
         const double x = Page.CircuitX;
 
         double y = p.Step("1. Both plates are joined to the switch. The upper transistor can join the output to +, the lower one to −.\n\n" +
-                          "At 0 only the upper one has its bridge: the output is high, and the light is on. At 1 only the lower one has: the output is low.\n\n" +
-                          "There is always exactly one on. So the output is never loose, and there is never an open road from + straight to −.\n\n" +
-                          "2. Look what that saves. Put the switch at 1, so the light is off, and click the battery: its current is next to nothing, some trillionths of an ampere (pA). A chip like this uses power only when something changes. " +
-                          "That is why a billion of these can sit in your pocket and not get hot.", 510);
+                          "Two lights show the output: green when it is 1, red when it is 0. Flip the switch. At 0 only the upper one has its bridge, and pulls the output up. At 1 only the lower one has, and pulls it down.\n\n" +
+                          "2. Is the lower one needed at all? At 1 the upper one is off, so nothing feeds the output. Is that not a 0 already?\n\n" +
+                          "Try it. Leave the switch at 1, click the lower transistor and press Delete. Both lights glow dimly: the output is neither 1 nor 0. Press Ctrl+Z to put it back.", 510);
         // The lower one stands to the left, so that the wire to its gate does not run behind the upper one.
         var upper = t.Transistor(true, x + 330, y + 80, "Joins to +", inside: true);
         var lower = t.Transistor(false, x + 130, y + 290, "Joins to −", inside: true);
         var input = t.Input(x, y + 10, "In");
-        var output = t.Light(x + 660, y + 250, "Out");
+        var output = t.Light(x + 660, y + 270, "Out is 1");
+        var zero = t.HangingLight(x + 660, y + 190, "Out is 0", "Red");
         t.Plus(upper.Source, x + 300, y + 110);
         t.Minus(lower.Source, x + 100, y + 360);
         t.Wire(input.Common, upper.Gate);
         t.Wire(input.Common, lower.Gate);
-        t.Wire(upper.Drain, output.Anode);
+        t.Wire(upper.Drain, zero.Cathode);
+        t.Wire(zero.Cathode, output.Anode);
         t.Wire(lower.Drain, output.Anode);
-        t.Supply(x + 770, y + 30);
+        t.Supply(x + 810, y + 30);
 
-        y = p.Step("YOUR TURN. The same gate with symbols. The two transistors are in their places, but three wires are missing:\n" +
-                   "• the switch to the upper gate\n• the switch to the lower gate\n• the point where the two transistors meet, to the light\n\n" +
-                   "One dot can have several wires.", 260);
+        p.Text(p.X, p.Y, 100, "3. This is the most important idea of the course: connected to nothing is not a 0. The upper transistor can only pull up or let go. It takes the lower one to pull down.\n\n" +
+                              "With one light you would never notice, for a light goes dark either way. But an output mostly leads to the gates of other transistors. Those are plates that touch nothing, " +
+                              "so the charge on them has no way out: they would stay at 1 long after the output let go.\n\n" +
+                              "So one of the two is always on, and never both. The output is always joined to + or to −, and there is never an open road from + straight to −.");
+        p.Y += 200;
+
+        y = p.Step("YOUR TURN. The same gate with symbols. Its lights glow dimly, as nothing drives them yet. Three wires are missing:\n" +
+                   "• the switch to the upper gate\n• the switch to the lower gate\n• the point where the two transistors meet, to the left dot of either light\n\n" +
+                   "One dot can have several wires. Leave the second one until last, and flip the switch without it to see what goes wrong.", 260);
         t.Input(x, y + 100, "My in");
         Inverter(t, x + 220, y, "My");
-        t.Light(x + 360, y + 120, "My out", "Orange");
+        t.Wire(t.HangingLight(x + 400, y + 100, "My out is 0", "Red").Cathode, t.Light(x + 400, y + 180, "My out is 1").Anode);
 
-        p.Answer("the switch's right dot to the left dot of each transistor, and the dot between the transistors to the light's left dot.");
+        p.Answer("the switch's right dot to the left dot of each transistor, and the dot between the transistors to the left dot of a light.");
         return b.Circuit;
     }
 
@@ -336,7 +343,10 @@ public static partial class ExampleCircuits
 
         double y = p.Step("1. NAND. The two lower ones, NA and NB, are in a row. A current must get through both, so the output is joined to − only when A and B are both 1.\n\n" +
                           "The two upper ones, PA and PB, stand side by side. One of them is enough, so the output is joined to + when A or B is 0.\n\n" +
-                          "Try all four ways. The light is off only for 1 and 1. That is AND turned round, so it is called NAND, for NOT AND.", 370);
+                          "Try all four ways. The light is off only for 1 and 1. That is AND turned round, so it is called NAND, for NOT AND.\n\n" +
+                          "2. As in the NOT, the output is always joined to one side and never to both. Look what that saves. Put A and B at 1, so the light is off, and click the battery: " +
+                          "its current is next to nothing, some trillionths of an ampere (pA). A chip like this uses power only when something changes. " +
+                          "That is why a billion of these can sit in your pocket and not get hot.", 400);
         var (a, bb) = (t.Input(x, y + 60, "A"), t.Input(x, y + 230, "B"));
         var nand = NandGate(t, x + 220, y);
         t.Wire(a.Common, nand.PA.Gate);
