@@ -219,6 +219,7 @@ public static class Paint
     public static readonly Color LcdGlassDark = Color.Parse("#4A5530");
     public static readonly Color LcdGlassLit = Color.Parse("#B9D84A");
     public static readonly Color LcdDot = Color.Parse("#17200C");
+    public static readonly ImmutableSolidColorBrush TerminalText = new(Color.Parse("#7FE3A1"));
 
     /// <summary>Insulation colour of a jumper wire (see <see cref="LogicLab.Core.Model.JumperColors"/>).</summary>
     public static Color JumperColor(string? name) => name switch

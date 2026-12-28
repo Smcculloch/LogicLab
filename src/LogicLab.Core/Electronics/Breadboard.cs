@@ -142,6 +142,9 @@ public sealed class Breadboard : ElectricalPart
     /// <summary>The holes joined to <paramref name="hole"/> (including itself).</summary>
     public IReadOnlyList<Pin> StripOf(Pin hole) => stripOf.TryGetValue(hole, out var i) ? strips[i] : [];
 
+    /// <summary>Whether a hole is in one of the long rows that carry the power.</summary>
+    public bool IsRail(Pin hole) => rows.Any(r => r.IsRail && r.Y == hole.LocalY);
+
     /// <summary>The hole named like "C23", or null.</summary>
     public Pin? Hole(string name) => Terminals.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 

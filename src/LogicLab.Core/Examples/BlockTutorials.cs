@@ -12,15 +12,15 @@ public static partial class ExampleCircuits
 {
     private static Lesson[] BlockLessons =>
     [
-        new("Six kinds of gate", "The gate chips side by side, and the one whose pins are the other way round.", LessonGateChips),
-        new("An adder", "XOR, AND and OR add three bits. One chip adds whole numbers.", LessonBlockAdder),
-        new("A multiplexer", "Two doors and a NOT choose between two signals. One chip chooses between two numbers.", LessonBlockMux),
-        new("A decoder", "One gate waits for each number. The chip version answers with a low instead of a high.", LessonBlockDecoder),
-        new("A latch", "Two gates that hold each other up remember one bit.", LessonBlockLatch),
-        new("A flip-flop", "It looks only at the moment the clock ticks, and can halve the clock's speed.", LessonBlockFlipFlop),
-        new("A register", "Four flip-flops on one clock keep a number, until you say otherwise.", LessonBlockRegister),
-        new("A counter", "Flip-flops that set each other off, and a chip that can be told where to start again.", LessonBlockCounter),
-        new("An adding machine", "The adder and the register together keep a running total.", LessonBlockAddingMachine),
+        new("Six kinds of gate", "The gate chips side by side, and the one whose pins are the other way round.", LessonGateChips, CheckGateChips),
+        new("An adder", "XOR, AND and OR add three bits. One chip adds whole numbers.", LessonBlockAdder, CheckBlockAdder),
+        new("A multiplexer", "Two doors and a NOT choose between two signals. One chip chooses between two numbers.", LessonBlockMux, CheckBlockMux),
+        new("A decoder", "One gate waits for each number. The chip version answers with a low instead of a high.", LessonBlockDecoder, CheckBlockDecoder),
+        new("A latch", "Two gates that hold each other up remember one bit.", LessonBlockLatch, CheckBlockLatch),
+        new("A flip-flop", "It looks only at the moment the clock ticks, and can halve the clock's speed.", LessonBlockFlipFlop, CheckBlockFlipFlop),
+        new("A register", "Four flip-flops on one clock keep a number, until you say otherwise.", LessonBlockRegister, CheckBlockRegister),
+        new("A counter", "Flip-flops that set each other off, and a chip that can be told where to start again.", LessonBlockCounter, CheckBlockCounter),
+        new("An adding machine", "The adder and the register together keep a running total.", LessonBlockAddingMachine, CheckBlockAddingMachine),
     ];
 
     /// <summary>Where a row of four lights goes, worth 8, 4, 2 and 1.</summary>

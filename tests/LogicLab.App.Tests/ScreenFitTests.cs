@@ -39,7 +39,7 @@ public class ScreenFitTests
     [AvaloniaFact]
     public void TheMainWindowShrinksToItsScreen()
     {
-        var w = new MainWindow(null, new RecentFiles(Ui.TempStorePath()), new Preferences(Ui.TempStorePath()), new ChipLibrary(Ui.TempChipFolder())) { Width = 6000, Height = 5000 };
+        var w = new MainWindow(null, new RecentFiles(Ui.TempStorePath()), new Preferences(Ui.TempStorePath()), new ChipLibrary(Ui.TempChipFolder()), new Recovery(Ui.TempRecoveryFolder())) { Width = 6000, Height = 5000 };
         w.Show();
         w.FollowsRealTime = false;
         Ui.Pump();

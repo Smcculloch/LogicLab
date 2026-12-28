@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<(Workspace, Guid), ProgramEditorWindow> programEditors = [];
     private readonly RecentFiles recentFiles;
     private readonly Preferences preferences;
+    private readonly Recovery recovery;
     private readonly DispatcherTimer timer;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private Document active = null!;
@@ -49,7 +50,8 @@ public partial class MainWindow : Window
     /// <param name="recentFiles">Recent-files store; defaults to the user's settings folder.</param>
     /// <param name="preferences">Remembered settings; default to the user's settings folder.</param>
     /// <param name="chipLibrary">The user's own chips; default to a folder beside their settings.</param>
-    public MainWindow(string? openPath, RecentFiles? recentFiles = null, Preferences? preferences = null, ChipLibrary? chipLibrary = null)
+    /// <param name="recovery">Copies of unsaved work; default to a folder beside the settings too.</param>
+    public MainWindow(string? openPath, RecentFiles? recentFiles = null, Preferences? preferences = null, ChipLibrary? chipLibrary = null, Recovery? recovery = null)
     {
         InitializeComponent();
         Icon = CreateIcon();
@@ -59,6 +61,7 @@ public partial class MainWindow : Window
         this.preferences = preferences ?? new Preferences(Preferences.DefaultStorePath);
         BurnOutMenu.IsChecked = this.preferences.PartsBurnOut;
         this.chipLibrary = chipLibrary ?? new ChipLibrary(ChipLibrary.DefaultFolder);
+        this.recovery = recovery ?? new Recovery(Recovery.DefaultFolder);
 
         Palette.Canvas = Canvas;
         Palette.Hint += (_, text) => HintText.Text = text;
@@ -66,6 +69,7 @@ public partial class MainWindow : Window
         AttachChips();
         AttachScope();
         AttachLibrary();
+        AttachRecovery();
 
         Canvas.SelectionChanged += (_, _) => UpdateCommands();
         Canvas.ViewChanged += (_, _) => ZoomText.Text = $"{Canvas.Zoom * 100:0}%";
@@ -73,9 +77,14 @@ public partial class MainWindow : Window
         {
             if (component is ElectricalPart chip && ChipLanguage.For(chip) is not null) OpenProgramEditor(chip);
             else if (component is CustomChip custom) EditChip(custom.Definition);
+            else if (component is SerialTerminal terminal) OpenTerminal(terminal);
             else Properties.FocusFirstEditor();
         };
         Properties.EditProgramRequested += (_, chip) => OpenProgramEditor(chip);
+        Properties.TerminalRequested += (_, terminal) => OpenTerminal(terminal);
+        Properties.LoadRomRequested += (_, rom) => LoadRom(rom);
+        Properties.WriteRomRequested += (_, rom) => OpenEepromWriter(rom);
+        Properties.SaveRomRequested += (_, rom) => SaveRom(rom);
         Properties.StartAgainRequested += (_, _) => StartAgain();
         Canvas.PlacementEnded += (_, _) => HintText.Text = "";
         Tabs.TabSelected += (_, doc) => Activate(doc);
@@ -131,6 +140,7 @@ public partial class MainWindow : Window
             pendingOpenPath = null;
             OpenFile(path);
         }
+        _ = OfferUnsavedWork();
     }
 
     // ---- Simulation loop ------------------------------------------------------------------------
@@ -166,6 +176,7 @@ public partial class MainWindow : Window
             if (Scope.IsVisible) Scope.View.RefreshLabels();
             UpdateSimStatus();
             Properties.RefreshLiveValues();
+            RefreshTerminals();
         }
     }
 
@@ -247,6 +258,7 @@ public partial class MainWindow : Window
         Library.Show(Current.Example);
         ShowScope();
         MakeChipMenu.IsEnabled = Current.Circuit.Style == CircuitStyle.Schematic;
+        BuildGuideMenu.IsEnabled = !MakeChipMenu.IsEnabled;
         CountText.Text = $"{Current.Circuit.Components.Count} parts · {Current.Circuit.Wires.Count} wires";
         UpdateCommands();
     }
@@ -276,7 +288,11 @@ public partial class MainWindow : Window
     {
         var replaced = active.IsPristine || replaceActive ? active : null;
         var doc = AddDocument(workspace, replaced is null ? null : documents.IndexOf(replaced));
-        if (replaced is not null) documents.Remove(replaced);
+        if (replaced is not null)
+        {
+            documents.Remove(replaced);
+            replaced.CloseCompanions();
+        }
         doc.View = view;
         doc.Scope = ScopeSettings.From(view?.Scope);
         if (view?.Scope is null) doc.Scope.IsOpen = workspace.Circuit.Probes.Count > 0;
@@ -308,6 +324,7 @@ public partial class MainWindow : Window
         int index = documents.IndexOf(doc);
         if (index < 0) return true;
         documents.Remove(doc);
+        doc.CloseCompanions();
         if (documents.Count == 0) AddDocument(new Workspace());
         if (doc == active) Activate(documents[Math.Min(index, documents.Count - 1)]);
         else UpdateTabs();
@@ -417,6 +434,7 @@ public partial class MainWindow : Window
             (Key.N, true, false) => () => OnNew(null, e),
             (Key.N, true, true) => () => OnNewBreadboard(null, e),
             (Key.W, true, _) => () => OnCloseTab(null, e),
+            (Key.T, true, false) => () => OnTruthTable(null, e),
             (Key.M, true, false) when MakeChipMenu.IsEnabled => () => OnMakeChip(null, e),
             _ => null,
         };
@@ -766,8 +784,10 @@ public partial class MainWindow : Window
         Wire: drag from one pin to another. Drag the input end of a wire away to remove it.
         Breadboard project: parts plug into the holes under their legs. Drag from hole to hole for a jumper;
         click a jumper to select it, then drag an end to another hole. Right-click it to change its colour.
+        A part that moves to other holes takes its jumpers along; hold Alt to leave them where they are.
         Drag a jumper to bend it, drag a bend to move it, double-click a bend to remove it. Hover a hole to see which holes its strip joins.
         Operate: click switches, DIP switches and buttons. Click either half of a potentiometer to turn it.
+        Serial terminal: double-click it to open its screen, and type there.
         Your own chips: File > Make Chip turns a circuit, or the selected parts, into a chip. Double-click a chip to open its inside.
         Program: select an HT46R47 to see its program; double-click it to edit. Ctrl+S in the editor programs the chip.
         Select: click, Ctrl+click, or drag a box on empty space.
@@ -784,6 +804,7 @@ public partial class MainWindow : Window
         F5  run / pause clock     F10  step one pulse     Ctrl+R  reset
         Ctrl+N / O / S  new, open, save     Ctrl+Shift+N  new breadboard project
         Ctrl+W  close tab     Ctrl+Tab  next tab     Ctrl+M  make a chip of this circuit
+        Ctrl+T  truth table of the circuit, or of the selected gates and chips
         """);
 
     private void OnAbout(object? sender, RoutedEventArgs e) => _ = Dialogs.Info(this, "About LogicLab",

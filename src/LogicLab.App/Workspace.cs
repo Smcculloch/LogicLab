@@ -157,6 +157,16 @@ public sealed partial class Workspace
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Loads a circuit that was never saved: it is as unsaved as it was.</summary>
+    public void BringBack(Circuit circuit, string name, string? path, Example? example)
+    {
+        Load(circuit, name, example);
+        if (example is not null) original = CircuitSerializer.ToJson(CircuitSerializer.ToDocument(example.Build()));
+        FilePath = path;
+        IsDirty = true;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Puts a lesson or example back to how it was when it was opened. Undo brings the user's changes back.</summary>
     public void StartAgain()
     {

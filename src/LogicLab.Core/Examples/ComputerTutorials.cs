@@ -14,16 +14,16 @@ public static partial class ExampleCircuits
 {
     private static Lesson[] ComputerLessons =>
     [
-        new("A processor that does nothing", "A 6502, eight switches in place of a memory, and the address it asks for in lights.", LessonNothing),
-        new("One step at a time", "Give the clock's ticks yourself, and find out how a processor knows where to start.", LessonStep),
-        new("Its first memory", "A ROM holds the program, and one gate decides when it may answer.", LessonRom),
-        new("Your first program", "Write a sum in assembly language, and watch the processor do it.", LessonProgram),
-        new("Lights at an address", "A 65C22 gives the processor eight pins to switch on and off.", LessonPort),
-        new("Going round in circles", "Loops and branches: make a light run, then count.", LessonLoop),
-        new("One letter", "What it takes to put an H on a display.", LessonLetter),
-        new("Finding the way back", "Subroutines need a place to remember where they came from: RAM, and its stack.", LessonStack),
-        new("Hello, world!", "A whole message, with one short piece of program for all its letters.", LessonHello),
-        new("Do not wait, interrupt", "A button that the processor notices whatever it is doing.", LessonInterrupt),
+        new("A processor that does nothing", "A 6502, eight switches in place of a memory, and the address it asks for in lights.", LessonNothing, CheckNothing),
+        new("One step at a time", "Give the clock's ticks yourself, and find out how a processor knows where to start.", LessonStep, CheckStep),
+        new("Its first memory", "A ROM holds the program, and one gate decides when it may answer.", LessonRom, CheckRom),
+        new("Your first program", "Write a sum in assembly language, and watch the processor do it.", LessonProgram, CheckProgram),
+        new("Lights at an address", "A 65C22 gives the processor eight pins to switch on and off.", LessonPort, CheckPort),
+        new("Going round in circles", "Loops and branches: make a light run, then count.", LessonLoop, CheckLoop),
+        new("One letter", "What it takes to put an H on a display.", LessonLetter, CheckLetter),
+        new("Finding the way back", "Subroutines need a place to remember where they came from: RAM, and its stack.", LessonStack, CheckStack),
+        new("Hello, world!", "A whole message, with one short piece of program for all its letters.", LessonHello, CheckHello),
+        new("Do not wait, interrupt", "A button that the processor notices whatever it is doing.", LessonInterrupt, CheckInterrupt),
     ];
 
     /// <summary>A lesson on the computer so far. The notes go to the right of the boards, which are taller than wide.</summary>

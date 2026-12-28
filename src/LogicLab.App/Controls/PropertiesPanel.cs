@@ -53,6 +53,10 @@ public sealed class PropertiesPanel : UserControl
     /// <summary>Raised by the chip's "Edit program…" button.</summary>
     public event EventHandler<ElectricalPart>? EditProgramRequested;
 
+    /// <summary>Raised to fill an EEPROM from a file, and to write one from it.</summary>
+    public event EventHandler<SerialTerminal>? TerminalRequested;
+    public event EventHandler<Eeprom28C256>? LoadRomRequested, SaveRomRequested, WriteRomRequested;
+
     /// <summary>Raised by a lesson's or example's "Start again" button.</summary>
     public event EventHandler? StartAgainRequested;
 
@@ -126,6 +130,7 @@ public sealed class PropertiesPanel : UserControl
         if (c is Ht46r47 chip) ShowProgram(chip);
         if (c is Eeprom28C256 rom) ShowRom(rom);
         if (c is W65C02Chip cpu) ShowProcessor(cpu);
+        if (c is SerialTerminal terminal) ShowTerminal(terminal);
 
         var editors = new StackPanel { Spacing = 12 };
         foreach (var property in c.GetProperties())
@@ -536,6 +541,15 @@ public sealed class PropertiesPanel : UserControl
         var edit = ActionButton("Edit program…", () => EditProgramRequested?.Invoke(this, rom));
         edit.Classes.Add("primary");
         body.Children.Add(edit);
+        var load = ActionButton("Load file…", () => LoadRomRequested?.Invoke(this, rom));
+        ToolTip.SetTip(load, "Fill the chip from a binary image (.bin), Intel HEX (.hex) or 6502 assembly (.s)");
+        var save = ActionButton("Save file…", () => SaveRomRequested?.Invoke(this, rom));
+        ToolTip.SetTip(save, "Write what is in the chip to a file, as a chip programmer needs it (.bin or .hex), or the program (.s)");
+        Grid.SetColumn(save, 2);
+        body.Children.Add(new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*"), Children = { load, save } });
+        var chip = ActionButton("Write a real chip…", () => WriteRomRequested?.Invoke(this, rom));
+        ToolTip.SetTip(chip, "Put the program into a real 28C256 with an Arduino, or read one");
+        body.Children.Add(chip);
         firstEditor ??= edit;
 
         // Follow the processor: the line whose bytes it fetched last.
@@ -547,6 +561,22 @@ public sealed class PropertiesPanel : UserControl
         Update();
         liveUpdates.Add(Update);
         stack.Children.Add(Card("PROGRAM", body));
+    }
+
+    private void ShowTerminal(SerialTerminal terminal)
+    {
+        var open = ActionButton("Type on it…", () => TerminalRequested?.Invoke(this, terminal));
+        open.Classes.Add("primary");
+        firstEditor ??= open;
+        stack.Children.Add(Card("KEYBOARD", new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                new TextBlock { Text = "Opens its screen in a window, where you can type. A double-click on the terminal does too.", FontSize = 11.5, Classes = { "dim" }, TextWrapping = TextWrapping.Wrap },
+                open,
+            },
+        }));
     }
 
     /// <summary>The 6502's registers, the instruction it is running, and its last bus cycles (a bus monitor).</summary>
@@ -756,6 +786,7 @@ public sealed class PropertiesPanel : UserControl
                     Bullet("Parts are drawn at real size: one hole is 0.1 inch. Lay it out here, then copy it hole for hole onto a real breadboard."),
                     Bullet("Drag parts from the left onto the board. A leg in a hole is connected to every hole in the same strip; hover a hole to see its strip."),
                     Bullet("Drag from a hole to another hole to add a jumper wire. Click a wire to select it: then drag an end to another hole, change its colour, or press Del. Drag the wire itself to bend it."),
+                    Bullet("Move a part and its wires go along. Hold Alt to move the part alone."),
                     Bullet("The battery holder and multimeter sit beside the board: wire their leads into holes."),
                     Bullet("Select a part to see which holes its legs are in. Resistors and diodes have a lead spacing setting."),
                     Bullet("Drag a breadboard from Breadboards to add another one, or a bigger one."),
@@ -771,7 +802,7 @@ public sealed class PropertiesPanel : UserControl
                 Bullet("Drag from any pin to another pin to connect a wire. Wires carry 1 (green) or 0."),
                 Bullet("Drag the input end of a wire away to disconnect it."),
                 Bullet("Click switches, buttons and DIP switches to operate them."),
-                Bullet("Double-click a part to edit its label and settings. Double-click an HT46R47 to edit its program."),
+                Bullet("Double-click a part to edit its label and settings. Double-click an HT46R47 to edit its program, or a serial terminal to type on it."),
                 Bullet("Make your own chips: build a circuit with switches and LEDs, then File ▸ Make Chip. Double-click a chip to see inside it."),
                 Bullet("The Breadboard tab has real electronics: batteries, resistors, LEDs, transistors and a programmable HT46R47 microcontroller. Wires there are coloured by voltage."),
                 Bullet("Look in the Library for ready-made circuits, or try File ▸ New Breadboard Project to lay parts out on real breadboards."),
@@ -797,6 +828,7 @@ public sealed class PropertiesPanel : UserControl
                 Shortcut("Show / hide the sidebar", "Ctrl+B"),
                 Shortcut("New breadboard project", "Ctrl+Shift+N"),
                 Shortcut("Make a chip", "Ctrl+M"),
+                Shortcut("Truth table", "Ctrl+T"),
             },
         }));
     }

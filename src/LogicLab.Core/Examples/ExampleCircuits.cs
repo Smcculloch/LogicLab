@@ -16,6 +16,9 @@ public sealed record Example(string Name, string Category, string Description, F
 
     /// <summary>Whether this is a lesson of one of the courses.</summary>
     public bool IsLesson => Category == ExampleCircuits.Tutorials;
+
+    /// <summary>For a lesson: whether its exercise is solved. See <see cref="ExampleCircuits.PrepareCheck"/>.</summary>
+    internal Func<Attempt, string>? Check { get; init; }
 }
 
 /// <summary>Ready-made circuits for the Library, which shows them on its <see cref="Shelves"/>.</summary>
@@ -104,6 +107,8 @@ public static partial class ExampleCircuits
         new("Transistors vs Chip: NAND", BreadboardProjects, "Ben Eater style: a NAND gate from two transistors in series, beside a 74HC00. Switches drive both; their LEDs agree.", TransistorsVersusChipNand, GatesFolder),
         new("Transistors vs Chip: NOR", BreadboardProjects, "Ben Eater style: a NOR gate from two transistors side by side, beside a 74HC02. Switches drive both; their LEDs agree.", TransistorsVersusChipNor, GatesFolder),
         new("6502 Computer: Hello, World", BreadboardProjects, "Ben Eater's 6502 computer on three boards: CPU, EEPROM, RAM, VIA and a 16x2 LCD that says hello.", ComputerHelloWorld, ComputerFolder),
+        new("6502 Computer: Serial Terminal", BreadboardProjects, "The 6502 computer with a serial port: it greets you on a terminal and sends back what you type.", ComputerEcho, ComputerFolder),
+        new("6502 Computer: Memory Monitor", BreadboardProjects, "Type commands to the 6502 computer: look at its memory, light its LEDs, and write and run a program byte by byte.", ComputerMonitor, ComputerFolder),
         new("Neural Net: One Neuron", BreadboardProjects, "An artificial neuron from an op-amp: two switches, a knob for each weight and one for the threshold. Turn it from OR into AND.", OneNeuron, NeuronFolder),
         new("Neural Net: XOR Network", BreadboardProjects, "Three neurons in two layers on one LM324 work out XOR, which no single neuron can.", XorNetwork, NeuronFolder),
         new("Neural Net: A Neuron That Learns", BreadboardProjects, "A program on the 6502 computer finds the weights of a neuron by itself. You set the right answers on four switches.", LearningNeuron, NeuronFolder),

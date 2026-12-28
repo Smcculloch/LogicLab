@@ -36,6 +36,8 @@ internal static class PartRenderer
             case SlideSwitch s: DrawSlideSwitch(ctx, s, flip); break;
             case TwoWaySwitch s: DrawTwoWaySwitch(ctx, s, flip); break;
             case Voltmeter m: DrawVoltmeter(ctx, m, flip); break;
+            case SerialTerminal t: TerminalRenderer.Draw(ctx, t, flip); break;
+            case Crystal c: TerminalRenderer.DrawCrystalSymbol(ctx, c, flip); break;
             case Lcd1602 lcd: LcdRenderer.DrawSchematic(ctx, lcd, settings, flip); break;
             case DipPart chip: DrawDipSchematic(ctx, chip, settings, flip); break;
         }

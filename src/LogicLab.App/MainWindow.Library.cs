@@ -13,6 +13,12 @@ public partial class MainWindow
     {
         Library.Attach(preferences);
         Library.ExampleRequested += (_, request) => OpenFromLibrary(request.Example, request.NewTab);
+        Library.CheckRequested += (_, lesson) => CheckExercise(lesson);
+        Library.PartRequested += (_, id) =>
+        {
+            if (Current.Circuit.Find(id) is { } part) Canvas.Reveal(part);
+            else HintText.Text = "That part is gone.";
+        };
         Library.Left += (_, _) => Canvas.Focus();
         SidebarSplitter.DragCompleted += (_, _) =>
             preferences.Sidebar = preferences.Sidebar with { Width = MainArea.ColumnDefinitions[0].ActualWidth };
@@ -37,6 +43,25 @@ public partial class MainWindow
             OpenExample(example, replaceActive: !newTab && active.IsUnchangedExample && !isBeingProgrammed);
         }
         Canvas.Focus();
+    }
+
+    /// <summary>Checks the exercise on a copy of the circuit, on another thread: the window carries on meanwhile.</summary>
+    private async void CheckExercise(Example lesson)
+    {
+        if (Current.Example != lesson) return;
+        Library.ShowChecking();
+        ExerciseResult result;
+        try
+        {
+            var check = ExampleCircuits.PrepareCheck(lesson, Current.Circuit);
+            result = await Task.Run(check);
+        }
+        catch (Exception e)
+        {
+            // A circuit can be changed beyond what the check knows. That is no reason to lose it.
+            result = new ExerciseResult(false, $"This circuit could not be checked: {e.Message}", []);
+        }
+        Library.ShowResult(lesson, result);
     }
 
     private void OnOpenLibrary(object? sender, RoutedEventArgs e)

@@ -12,6 +12,7 @@
       <MenuItem Header="_File">
         <MenuItem Header="_New" InputGesture="Ctrl+N" Click="OnNew" />
         <MenuItem Header="New _Breadboard Project" InputGesture="Ctrl+Shift+N" Click="OnNewBreadboard" />
+        <MenuItem Header="New from _Truth Table…" Click="OnNewFromTable" ToolTip.Tip="Fill in what should come out for every combination of inputs, and get the gates that do it." />
         <MenuItem Header="_Open…" InputGesture="Ctrl+O" Click="OnOpen" />
         <MenuItem Header="Open _Recent" x:Name="RecentMenu" />
         <MenuItem Header="Open _Example…" InputGesture="Ctrl+L" Click="OnOpenLibrary" x:Name="ExamplesMenu" ToolTip.Tip="Show the Library in the sidebar: courses for beginners, and ready-made circuits." />
@@ -20,6 +21,7 @@
         <Separator />
         <MenuItem Header="_Save" InputGesture="Ctrl+S" Click="OnSave" />
         <MenuItem Header="Save _As…" InputGesture="Ctrl+Shift+S" Click="OnSaveAs" />
+        <MenuItem Header="Build G_uide…" Click="OnBuildGuide" x:Name="BuildGuideMenu" ToolTip.Tip="How to build this breadboard project for real: what to buy, which wires to cut, and what goes where, step by step." />
         <MenuItem Header="Export _Image…" Click="OnExportImage" />
         <MenuItem Header="Export _Verilog…" Click="OnExportVerilog" x:Name="ExportVerilogMenu" ToolTip.Tip="Write this circuit in the language that FPGAs and chip factories take." />
         <Separator />
@@ -62,6 +64,7 @@
         <MenuItem Header="_Step Clock" InputGesture="F10" Click="OnStep" />
         <MenuItem Header="R_eset" InputGesture="Ctrl+R" Click="OnReset" />
         <Separator />
+        <MenuItem Header="_Truth Table…" InputGesture="Ctrl+T" Click="OnTruthTable" ToolTip.Tip="What comes out for every combination of the switches, or of the inputs of the selected parts." />
         <MenuItem Header="_Parts Can Burn Out" ToggleType="CheckBox" Click="OnToggleBurnOut" x:Name="BurnOutMenu" ToolTip.Tip="An LED given far too much current burns out and has to be replaced. Off: it only warns." />
       </MenuItem>
       <MenuItem Header="_Help">

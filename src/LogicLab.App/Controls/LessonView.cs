@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using LogicLab.App.Rendering;
 using LogicLab.Core.Examples;
 
@@ -17,9 +18,14 @@ namespace LogicLab.App.Controls;
 public sealed class LessonView : UserControl
 {
     private readonly StackPanel text = new() { Spacing = 12, Margin = new Thickness(14, 4, 14, 20) };
+    private readonly StackPanel verdict = new() { Spacing = 8, IsVisible = false };
+    private readonly Button check = new() { Classes = { "action", "primary" }, Content = CheckText };
+    private readonly StackPanel checking = new() { Spacing = 10 };
     private readonly StackPanel actions = new() { Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
     private readonly ScrollViewer scroller;
     private Example? lesson;
+
+    private const string CheckText = "Check my work";
 
     public LessonView()
     {
@@ -30,6 +36,9 @@ public sealed class LessonView : UserControl
         };
         AutomationProperties.SetName(back, "All lessons and examples");
         back.Click += (_, _) => BackRequested?.Invoke(this, EventArgs.Empty);
+        checking.Children.AddRange([check, verdict]);
+        ToolTip.SetTip(check, "Tries your circuit out, on a copy, and says what is not right yet.");
+        check.Click += (_, _) => CheckRequested?.Invoke(this, EventArgs.Empty);
         DockPanel.SetDock(back, Dock.Top);
         scroller = new ScrollViewer { Content = text, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Content = new DockPanel { Children = { back, scroller } };
@@ -39,6 +48,12 @@ public sealed class LessonView : UserControl
 
     /// <summary>Raised when the reader ticks the lesson off, or takes the tick away.</summary>
     public event EventHandler<bool>? DoneChanged;
+
+    /// <summary>Raised to have the exercise checked. The answer comes back through <see cref="ShowResult"/>.</summary>
+    public event EventHandler? CheckRequested;
+
+    /// <summary>Raised to see the part that a hint is about, by its id.</summary>
+    public event EventHandler<Guid>? PartRequested;
 
     /// <summary>Raised to go on to another lesson, in a tab of its own if asked.</summary>
     public event EventHandler<Example>? LessonRequested;
@@ -50,11 +65,12 @@ public sealed class LessonView : UserControl
             lesson = shown;
             Write(ExampleCircuits.NotesOf(shown), course);
             scroller.Offset = default;
+            IsChecking = false;
+            verdict.IsVisible = false;
         }
 
         actions.Children.Clear();
         var done = new Button { Classes = { "action" }, Content = isDone ? "✓  Done" : "Mark as done" };
-        done.Classes.Set("primary", !isDone);
         ToolTip.SetTip(done, isDone ? "Click to take the tick away." : "Tick this lesson off in the list.");
         done.Click += (_, _) => DoneChanged?.Invoke(this, !isDone);
         actions.Children.Add(done);
@@ -72,6 +88,51 @@ public sealed class LessonView : UserControl
         AutomationProperties.SetName(next, "Next lesson");
         next.Click += (_, _) => LessonRequested?.Invoke(this, following);
         actions.Children.Add(next);
+    }
+
+    /// <summary>While a check is under way, which can take a few seconds.</summary>
+    public bool IsChecking
+    {
+        get => !check.IsEnabled;
+        set
+        {
+            check.IsEnabled = !value;
+            check.Content = value ? "Checking…" : CheckText;
+        }
+    }
+
+    public void ShowResult(ExerciseResult result)
+    {
+        IsChecking = false;
+        verdict.Children.Clear();
+        verdict.IsVisible = true;
+        var mark = new TextBlock
+        {
+            Text = result.IsSolved ? "✓  That's right!" : "Not yet", FontWeight = FontWeight.SemiBold,
+            Foreground = result.IsSolved ? Paint.HighBrush : Paint.AccentBrush,
+        };
+        AutomationProperties.SetLiveSetting(mark, AutomationLiveSetting.Polite);
+        verdict.Children.Add(mark);
+        verdict.Children.Add(Paragraph(result.Message));
+        if (result.Hints.Count > 0) verdict.Children.Add(new TextBlock { Text = "Worth a look:", Classes = { "dim" } });
+        foreach (var hint in result.Hints)
+        {
+            if (hint.Part is not { } part)
+            {
+                verdict.Children.Add(Paragraph("• " + hint.Text));
+                continue;
+            }
+            var show = new Button
+            {
+                Classes = { "entry" }, HorizontalAlignment = HorizontalAlignment.Stretch,
+                Content = new TextBlock { Text = "• " + hint.Text, FontSize = 13, LineHeight = 19, TextWrapping = TextWrapping.Wrap },
+            };
+            ToolTip.SetTip(show, "Click to see the part.");
+            AutomationProperties.SetName(show, hint.Text);
+            show.Click += (_, _) => PartRequested?.Invoke(this, part);
+            verdict.Children.Add(show);
+        }
+        Dispatcher.UIThread.Post(verdict.BringIntoView, DispatcherPriority.Loaded); // once it has been laid out
     }
 
     private void Write(LessonNotes notes, string course)
@@ -92,6 +153,7 @@ public sealed class LessonView : UserControl
             var body = Step(step);
             text.Children.Add(step.StartsWith("YOUR TURN", StringComparison.Ordinal) ? new Border { Classes = { "exercise" }, Child = body } : body);
         }
+        text.Children.Add(checking);
         text.Children.Add(Answer(notes.Answer));
         text.Children.Add(actions);
     }

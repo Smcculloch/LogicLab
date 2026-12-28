@@ -23,13 +23,14 @@ public static partial class ExampleCircuits
     public const string BlockCourse = "Building Blocks on a Breadboard";
     public const string ComputerCourse = "Build a 6502 Computer";
 
-    private sealed record Lesson(string Title, string Description, Func<Circuit> Build);
+    /// <param name="Check">Tries the exercise out, and returns what to say when it is solved.</param>
+    private sealed record Lesson(string Title, string Description, Func<Circuit> Build, Func<Attempt, string> Check);
 
     private sealed record Course(string Folder, string Prefix, Lesson[] Lessons)
     {
         /// <summary>The lessons as examples: "Breadboard Tutorial: 2. Lighting an LED", in the course's folder.</summary>
         public IEnumerable<Example> Examples =>
-            Lessons.Select((l, i) => new Example($"{Prefix}: {i + 1}. {l.Title}", Tutorials, l.Description, l.Build, Folder));
+            Lessons.Select((l, i) => new Example($"{Prefix}: {i + 1}. {l.Title}", Tutorials, l.Description, l.Build, Folder) { Check = l.Check });
     }
 
     /// <summary>The courses in the order to take them. The Library shows them in this order too.</summary>

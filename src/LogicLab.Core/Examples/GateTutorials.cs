@@ -9,20 +9,20 @@ public static partial class ExampleCircuits
 {
     private static Lesson[] GateLessons =>
     [
-        new("On and off", "Switches, wires and lights, and how to connect them.", LessonOnAndOff),
-        new("AND, OR, NOT", "The three gates everything else is built from.", LessonAndOrNot),
-        new("NAND, NOR, XOR", "Three more gates: two with a twist, and the one that spots a difference.", LessonNandNorXor),
-        new("From words to gates", "Turn a sentence such as \"sound the alarm if...\" into a circuit.", LessonWordsToGates),
-        new("Counting in binary", "How a handful of on/off wires can hold a number.", LessonBinary),
-        new("Adding", "Half adders, full adders, and how a chain of them adds big numbers.", LessonAdding),
-        new("Choosing", "Multiplexers and decoders: circuits that pick one of many.", LessonChoosing),
-        new("Inside a decoder and a mux", "The gates in the chips of the last lesson, and how small ones make a big one.", LessonInsideChoosers),
-        new("Remembering", "Feed a gate's output back to its input and it remembers.", LessonRemembering),
-        new("Clocks and flip-flops", "Making everything happen at the same moment.", LessonFlipFlops),
-        new("Counters and registers", "Chips that hold a whole number, and change it on the clock.", LessonCounters),
-        new("Inside the memory chips", "What a latch, a flip-flop, a register and a counter are made of.", LessonInsideMemory),
-        new("An adding machine", "Put it all together: a machine that adds up a list of numbers.", LessonAddingMachine),
-        new("Your own chips", "Put a circuit in a chip of your own, and chips inside chips.", LessonOwnChips),
+        new("On and off", "Switches, wires and lights, and how to connect them.", LessonOnAndOff, CheckOnAndOff),
+        new("AND, OR, NOT", "The three gates everything else is built from.", LessonAndOrNot, CheckAndOrNot),
+        new("NAND, NOR, XOR", "Three more gates: two with a twist, and the one that spots a difference.", LessonNandNorXor, CheckNandNorXor),
+        new("From words to gates", "Turn a sentence such as \"sound the alarm if...\" into a circuit.", LessonWordsToGates, CheckWordsToGates),
+        new("Counting in binary", "How a handful of on/off wires can hold a number.", LessonBinary, CheckBinary),
+        new("Adding", "Half adders, full adders, and how a chain of them adds big numbers.", LessonAdding, CheckAdding),
+        new("Choosing", "Multiplexers and decoders: circuits that pick one of many.", LessonChoosing, CheckChoosing),
+        new("Inside a decoder and a mux", "The gates in the chips of the last lesson, and how small ones make a big one.", LessonInsideChoosers, CheckInsideChoosers),
+        new("Remembering", "Feed a gate's output back to its input and it remembers.", LessonRemembering, CheckRemembering),
+        new("Clocks and flip-flops", "Making everything happen at the same moment.", LessonFlipFlops, CheckFlipFlops),
+        new("Counters and registers", "Chips that hold a whole number, and change it on the clock.", LessonCounters, CheckCounters),
+        new("Inside the memory chips", "What a latch, a flip-flop, a register and a counter are made of.", LessonInsideMemory, CheckInsideMemory),
+        new("An adding machine", "Put it all together: a machine that adds up a list of numbers.", LessonAddingMachine, CheckAddingMachine),
+        new("Your own chips", "Put a circuit in a chip of your own, and chips inside chips.", LessonOwnChips, CheckOwnChips),
     ];
 
     /// <summary>Two switches into a gate with a light on its output.</summary>

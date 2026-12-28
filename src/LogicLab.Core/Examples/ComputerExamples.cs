@@ -144,6 +144,9 @@ public static partial class ExampleCircuits
         public bool Via { get; init; } = true;
         public bool Lcd { get; init; } = true;
 
+        /// <summary>A serial port on the bottom board, with a terminal beside it. It leaves no room for the LCD.</summary>
+        public bool Serial { get; init; }
+
         /// <summary>The clock's timing: 1 kΩ, this resistor and this capacitor. As given, about 1 kHz.</summary>
         public double Rb { get; init; } = 6.8e3;
         public double Timing { get; init; } = 100e-9;
@@ -230,12 +233,16 @@ public static partial class ExampleCircuits
         Pin? Ram(int n) => ram?.PinNumber(n);
         Pin? Nand(int n) => nand?.PinNumber(n);
         Pin? Via(int n) => via?.PinNumber(n);
+        var acia = bottom is not null && plan.Serial ? SerialPort(b, r, bottom) : null;
+        Pin? Acia(int n) => acia?.PinNumber(n);
 
         // Buses: the address lines to both memories (A0-A3 also pick the VIA's register), the data lines to all four.
         for (int bit = 0; bit < 15; bit++)
         {
             var pins = new List<Pin?> { Cpu(CpuAddressPins[bit]), Rom(MemoryAddressPins[bit]), Ram(MemoryAddressPins[bit]) };
             if (bit < 4) pins.Add(Via(38 - bit));       // RS0-RS3
+            if (bit < 2) pins.Add(Acia(13 + bit));      // RS0-RS1
+            if (bit == 12) pins.Add(Acia(2));           // CS0: A12 high
             if (bit == 13) pins.Add(Via(24));           // CS1: A13 high
             if (bit == 14)
             {
@@ -245,7 +252,7 @@ public static partial class ExampleCircuits
             Join("Yellow", [.. pins]);
         }
         for (int bit = 0; bit < 8; bit++)
-            Join("Blue", Cpu(CpuDataPins[bit]), Rom(MemoryDataPins[bit]), Ram(MemoryDataPins[bit]), Via(33 - bit));
+            Join("Blue", Cpu(CpuDataPins[bit]), Rom(MemoryDataPins[bit]), Ram(MemoryDataPins[bit]), Via(33 - bit), Acia(18 + bit));
 
         // Address decoding with three NAND gates:
         //   gate 1: NOT A15                   → EEPROM CE̅ (selected for $8000-$FFFF)
@@ -254,12 +261,12 @@ public static partial class ExampleCircuits
         Join("Yellow", Cpu(25), Nand(1), Nand(2));
         Join("Orange", Nand(3), plan.RomSelected ? Rom(20) : null, ram is null ? null : Nand(5), via is null ? null : Nand(10));
         if (plan.RamSelected && ram is not null) Join("Orange", Nand(6), Ram(20));
-        if (via is not null) Join("Orange", Nand(8), Via(23));
+        if (via is not null) Join("Orange", Nand(8), Via(23), Acia(3)); // the serial port adds A12: $5000
 
         // Control lines: the clock, read/write and reset.
-        Join("White", clock.PinNumber(3), Cpu(37), ram is null ? null : Nand(4), Via(25));
-        Join("Purple", Cpu(34), Ram(27), Via(22));
-        Join("Green", top.Hole("I29")!, Cpu(40), Via(34));
+        Join("White", clock.PinNumber(3), Cpu(37), ram is null ? null : Nand(4), Via(25), Acia(27));
+        Join("Purple", Cpu(34), Ram(27), Via(22), Acia(28));
+        Join("Green", top.Hole("I29")!, Cpu(40), Via(34), Acia(4));
 
         // The LCD: data on port B, RS/RW/E on PA5-PA7, contrast fully up, backlight on.
         if (lcd is not null)
@@ -275,6 +282,31 @@ public static partial class ExampleCircuits
         return new Computer(r, top, middle, bottom, cpu, eeprom, via);
     }
 
+    /// <summary>
+    /// The serial port: a W65C51N with its crystal, told that the other end is always ready, and a terminal beside the
+    /// board. The buses still have to be joined to it.
+    /// </summary>
+    private static W65C51Chip SerialPort(Builder b, Router r, Breadboard board)
+    {
+        var acia = b.Plug(new W65C51Chip(), board, "H23", label: "Serial");
+        r.Rail(acia.Supply, plus: true);
+        r.Rail(acia.Ground, plus: false);
+        foreach (int pin in new[] { 9, 16, 17 }) r.Rail(acia.PinNumber(pin), plus: false); // CTS, DCD, DSR low: ready
+        // The crystal's circuit, as the datasheet draws it: 1 MΩ across it, and 30 pF from XTLO to −.
+        b.Plug(new Crystal(), board, "F42", label: "1.8432 MHz");
+        b.Plug(new Resistor { Resistance = 1e6 }, board, "H42", spacing: 2);
+        b.Plug(new Capacitor { Capacitance = 30e-12 }, board, "I44", spacing: 2);
+        r.Join("White", acia.PinNumber(6), board.Hole("G42")!);
+        r.Join("White", acia.PinNumber(7), board.Hole("G44")!);
+        r.Rail(board.Hole("G46")!, plus: false);
+
+        var terminal = b.At(new SerialTerminal(), board.X + board.Width + 40, board.Y - 60, "Terminal");
+        b.Jumper(terminal.GroundPin, board.Hole($"Y{Enumerable.Range(1, board.Columns).Last(board.RailHasColumn)}")!, "Black");
+        b.Jumper(terminal.RxD, r.Free(acia.PinNumber(10)), "Green");
+        b.Jumper(terminal.TxD, r.Free(acia.PinNumber(12)), "White");
+        return acia;
+    }
+
     /// <summary>The whole computer with a note beside it. Its EEPROM holds <paramref name="rom"/>.</summary>
     /// <param name="timing">The clock's timing capacitor: 100 nF for about 1 kHz.</param>
     /// <param name="more">Adds to it, given the bottom board and the VIA. The first five pins of port A are free.</param>
@@ -286,6 +318,37 @@ public static partial class ExampleCircuits
         b.Note(computer.Top.X + computer.Top.Width + 40, computer.Middle.Y, note, 11);
         return b.Circuit;
     }
+
+    /// <summary>The computer with a serial port in the LCD's place, and eight lights on the VIA's port B.</summary>
+    private static Circuit SerialComputer(RomExample rom, string note)
+    {
+        var b = new Builder(CircuitStyle.Breadboard);
+        var computer = BuildComputer(b, new ComputerPlan { Program = rom.Source, Lcd = false, Serial = true });
+        Lights(b, computer.Router, computer.Bottom!, "Red", [.. Enumerable.Range(10, 8).Select(computer.Via!.PinNumber)]);
+        b.Note(computer.Top.X + computer.Top.Width + 40, computer.Top.Y + 90, note, 11);
+        return b.Circuit;
+    }
+
+    private static Circuit ComputerEcho() => SerialComputer(ExampleRoms.Echo, "A computer that you can type to.\n\n" +
+                       "Double-click the terminal, wait for the greeting, and type.\n" +
+                       "Each character goes down one wire to the serial port (W65C51),\n" +
+                       "bit after bit. The 6502 reads it at $5000, sends it back, and\n" +
+                       "shows its code on the lights: a is 01100001.\n" +
+                       "Put the oscilloscope on RXD or TXD to see the bits go by.\n\n" +
+                       "There is no clock on those wires, so both ends must know the\n" +
+                       "speed: 300 baud, 300 bits a second. Set the terminal to 600\n" +
+                       "and see what becomes of your words.");
+
+    private static Circuit ComputerMonitor() => SerialComputer(ExampleRoms.Monitor, "A monitor: commands to look into the computer, typed on a\n" +
+                       "terminal. Double-click it, wait for the >, and try these:\n\n" +
+                       "r 8000             the first bytes of this very program\n" +
+                       "w 6002 ff          port B of the VIA drives its lights\n" +
+                       "w 6000 55          every other light\n\n" +
+                       "And a program of your own, which turns on four lights:\n\n" +
+                       "w 1000 a9 0f 8d 00 60 60\n" +
+                       "g 1000\n\n" +
+                       "a9 0f is lda #$0f, 8d 00 60 is sta $6000, and 60 is rts.\n" +
+                       "It is slow: the computer runs a thousand steps a second.");
 
     private static Circuit ComputerHelloWorld() => Computer6502(ExampleRoms.HelloWorld, "A 6502 computer, as Ben Eater builds it.\n\n" +
                        "Top: the 555 clock (about 1 kHz), the W65C02S and its\nreset button.\n" +

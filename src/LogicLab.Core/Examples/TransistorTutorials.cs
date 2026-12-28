@@ -13,14 +13,14 @@ public static partial class ExampleCircuits
 {
     private static Lesson[] TransistorLessons =>
     [
-        new("Silicon", "Start here: what an electric current is, and why it goes through copper but not through glass.", LessonSilicon),
-        new("A pinch of something else", "One strange atom among millions makes silicon conduct, in one of two ways.", LessonDoping),
-        new("Where N meets P", "Put the two kinds together, and current goes one way only.", LessonJunction),
-        new("The transistor", "A plate that pulls electrons together until they make a bridge: a switch with no moving parts.", LessonChannel),
-        new("Two opposite kinds", "One kind of transistor switches on with a high signal, the other with a low one.", LessonTwoKinds),
-        new("NOT", "One of each kind makes the simplest gate there is, and why it takes both.", LessonNotFromTransistors),
-        new("NAND and NOR", "Four transistors, in a row and side by side.", LessonNandNorFromTransistors),
-        new("AND, OR and beyond", "Why AND is really a NAND and a NOT, and what comes next.", LessonAndFromTransistors),
+        new("Silicon", "Start here: what an electric current is, and why it goes through copper but not through glass.", LessonSilicon, CheckSilicon),
+        new("A pinch of something else", "One strange atom among millions makes silicon conduct, in one of two ways.", LessonDoping, CheckDoping),
+        new("Where N meets P", "Put the two kinds together, and current goes one way only.", LessonJunction, CheckJunction),
+        new("The transistor", "A plate that pulls electrons together until they make a bridge: a switch with no moving parts.", LessonChannel, CheckChannel),
+        new("Two opposite kinds", "One kind of transistor switches on with a high signal, the other with a low one.", LessonTwoKinds, CheckTwoKinds),
+        new("NOT", "One of each kind makes the simplest gate there is, and why it takes both.", LessonNotFromTransistors, CheckNotFromTransistors),
+        new("NAND and NOR", "Four transistors, in a row and side by side.", LessonNandNorFromTransistors, CheckNandNorFromTransistors),
+        new("AND, OR and beyond", "Why AND is really a NAND and a NOT, and what comes next.", LessonAndFromTransistors, CheckAndFromTransistors),
     ];
 
     /// <summary>

@@ -184,6 +184,15 @@ public abstract class ElectricalPart : Component
     /// </summary>
     internal virtual double MaxTimeStep => double.PositiveInfinity;
 
+    /// <summary>
+    /// The longest step this part can follow just now, which may be shorter than the network would ever choose: a serial
+    /// line while bits go by.
+    /// </summary>
+    internal virtual double StepLimitNow => double.PositiveInfinity;
+
+    /// <summary>The network has been worked out: terminals with the same <see cref="Pin.NetworkNode"/> are joined.</summary>
+    internal virtual void NetworkBuilt(IReadOnlyList<ElectricalPart> parts) { }
+
     /// <summary>How far this part's stored state moved in the last step, in volts (a capacitor's charge): the network
     /// keeps this small by choosing the step length.</summary>
     internal virtual double LastStepChange => 0;

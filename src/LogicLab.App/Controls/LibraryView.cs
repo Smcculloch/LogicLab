@@ -55,6 +55,8 @@ public sealed class LibraryView : UserControl
         Content = new Panel { Children = { shelves, notes } };
         notes.BackRequested += (_, _) => Read(false);
         notes.DoneChanged += (_, done) => SetDone(shown!, done);
+        notes.CheckRequested += (_, _) => CheckRequested?.Invoke(this, shown!);
+        notes.PartRequested += (_, part) => PartRequested?.Invoke(this, part);
         notes.LessonRequested += (_, lesson) => Request(lesson, newTab: false);
         PropertyChanged += (_, e) =>
         {
@@ -64,6 +66,12 @@ public sealed class LibraryView : UserControl
 
     /// <summary>Raised to open a lesson or example, in a tab of its own if asked.</summary>
     public event EventHandler<(Example Example, bool NewTab)>? ExampleRequested;
+
+    /// <summary>Raised to have a lesson's exercise checked. The window answers with <see cref="ShowResult"/>.</summary>
+    public event EventHandler<Example>? CheckRequested;
+
+    /// <summary>Raised to see the part that a hint is about, by its id.</summary>
+    public event EventHandler<Guid>? PartRequested;
 
     /// <summary>Raised when the user is done with the search box (Esc), to go back to the circuit.</summary>
     public event EventHandler? Left;
@@ -84,6 +92,15 @@ public sealed class LibraryView : UserControl
         if (example is not null) openShelves.Add(ShelfOf(example).Title);
         Rebuild();
         RevealShown();
+    }
+
+    public void ShowChecking() => notes.IsChecking = true;
+
+    /// <summary>Says what came of a check, unless the reader has gone on to something else, and ticks off a lesson that is solved.</summary>
+    public void ShowResult(Example lesson, ExerciseResult result)
+    {
+        if (result.IsSolved && !IsDone(lesson)) SetDone(lesson, true);
+        if (lesson == shown) notes.ShowResult(result);
     }
 
     public void FocusSearch()

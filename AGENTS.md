@@ -16,6 +16,9 @@ dotnet run --project src/LogicLab.App [-- path/to/circuit.logic]
 Set `LOGICLAB_SCREENSHOTS=<folder>` when running the UI tests to save PNGs of the window (`Ui.Snapshot`).
 That is the way to check visual changes without a display. The README's pictures (`docs`) are taken the same way, by `ReadmePictures`.
 
+The tests that run the Arduino program of the EEPROM writer on this computer need a C++ compiler: `g++` or `clang++` on the path, or the one
+`LOGICLAB_CXX` names. Without it they are skipped.
+
 The tests that compare exported Verilog with the simulator need [Icarus Verilog](https://github.com/steveicarus/iverilog): on the path, or in
 the folder `LOGICLAB_IVERILOG` names. Without it they are skipped; CI has it on Linux.
 
@@ -45,6 +48,8 @@ Don't "unify" them.
   displays, note), `Chip` + `SequentialChip` bases, `ArithmeticChips`, `RoutingChips`, `MemoryChips`.
 - `Components/ComponentRegistry.cs`: the catalogue. Registration order is palette order.
 - `Serialization/CircuitSerializer.cs`: the JSON `.logic` format (also used for undo snapshots and the clipboard).
+- `Logic/`: `TruthTable`, `CircuitTable` (the table of a circuit or selection, tried out on a copy; memory shows because the answers then depend on
+  the order), `GateMaker` + `Minimizer` (gates from a table).
 - `Verilog/`: File > Export Verilog. `VerilogWriter` (a module per user-made chip), `VerilogLibrary` (the ready-made chips in
   Verilog) and `StorageFinder` (recognises flip-flops and latches made of gates). `TinyTapeout` writes the files of a Tiny Tapeout project around it.
 - `Editing/UndoHistory.cs`: snapshot-based undo/redo of serialized strings.
@@ -58,16 +63,21 @@ Don't "unify" them.
   `TransistorTutorials.cs` (from atoms to gates, with the parts drawn as their insides),
   `GateTutorials.cs`, `BreadboardTutorials.cs`, `BlockTutorials.cs` (adders, muxes, registers and so on from gate chips, then as one chip) and
   `ComputerTutorials.cs` (the 6502 computer in ten steps) hold the five beginners' courses.
+  `Exercises.cs` (`PrepareCheck`, `Attempt`) and `ExerciseChecks.cs` are Check my work: one check for each lesson's exercise.
   `ExampleShelves.cs` sorts them into the Library's shelves (`Shelves`) and picks the `NextLesson`.
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
+  `BuildGuide` (what to buy and what to do to build a project for real: a new part needs its name in `ItemOf` and, if its legs matter, a sentence in `PartStep`);
   parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `Mosfets` (also `MaterialSample`, and `IInsideView` + `ChargePicture`: see below), `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
   pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips), `RegisterChips` (the 74xx of the 8-bit computer), `SelectorChips` (multiplexer, decoder);
   `Timer555`; `OpAmp` (`Lm324`); `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA"). The 6502 computer's
   chips are `LogicIc`s too: `ComputerChips` (`W65C02Chip`, `W65C22Chip`), `MemoryChips` (`Eeprom28C256`,
-  `Sram62256`) and `LcdModule` (`Lcd1602`, a 16-pin header rather than a DIP).
+  `Sram62256`) and `LcdModule` (`Lcd1602`, a 16-pin header rather than a DIP);
+  `SerialParts` has the serial port (`W65C51Chip`), its `Crystal` and the `SerialTerminal` at the other end.
 - `Electronics/Computer/`: the pure logic inside them, with no breadboard knowledge: `W65C02` (the CPU, one bus cycle
-  per `Clock`), `W65C22` (VIA), `Hd44780` + `LcdFont` (LCD controller and its A00 character ROM),
-  `Assembler6502` (`AssembledProgram.Assemble`: vasm-style 6502 assembly for the EEPROM) and `ExampleRoms`.
+  per `Clock`), `W65C22` (VIA), `W65C51` (serial port) + `SerialLine` (bits on a wire, for both ends), `Hd44780` + `LcdFont` (LCD controller and its A00 character ROM),
+  `Assembler6502` (`AssembledProgram.Assemble`: vasm-style 6502 assembly for the EEPROM), `ExampleRoms`, `RomFile` (.bin and Intel HEX) and
+  `EepromProgrammer` + `LogicLabEepromWriter.ino` (writing real chips through an Arduino, see below),
+  `Disassembler6502` (a ROM back into assembly that gives exactly the same bytes: the EEPROM keeps source, so a loaded file becomes source).
 - `Electronics/Programming/`: the chip language ("ChipBASIC"). `ProgramCompiler` (lexer + recursive-descent parser →
   stack-machine `Instruction`s), `ChipProgram` (result + errors, `ChipIo` pin numbering), `ChipCpu` (interpreter,
   1 µs per instruction, 6-level call stack), `ExamplePrograms`.
@@ -92,11 +102,19 @@ Don't "unify" them.
   owned by `MainWindow.OpenProgramEditor`; it finds its chip again by `Id`, since undo replaces the circuit's objects.
   The chip keeps its source in a "Program" property; `ChipLanguage.cs` says how to compile it, its examples and its
   reference card (ChipBASIC for the HT46R47, 6502 assembly for the EEPROM).
+- `MainWindow.TruthTable.cs`, `TruthTableWindow.cs` (one window shows a circuit's table, one makes gates from a table you fill in), `Controls/TruthTableView.cs`.
+- `MainWindow.BuildGuide.cs`, `BuildGuideWindow.cs`: File > Build Guide. The steps ticked off belong to the `Document`, by key: a part that moves loses its tick.
+- `MainWindow.Rom.cs`: the EEPROM's program from and to files, and real chips: `EepromWriterWindow.cs`, with `SerialWriterPort.cs` for the USB port
+  (`MainWindow.WriterPorts` puts something else in its place for tests).
+- `TerminalWindow.cs` + `MainWindow.Terminal.cs`: the screen and keyboard of a `SerialTerminal`, one window for each; a `Companion` of its `Document`,
+  which closes with the tab. Typing goes straight to the part, outside undo, like pressing a button.
 - `MainWindow.Verilog.cs`: the export's summary and file dialog. `TinyTapeoutDialog.cs` shows the pins and asks whose design it is.
 - `MainWindow.Chips.cs`, `MakeChipDialog.cs`, `ChipLibrary.cs`: the user's own chips. The library is a folder of `.logic` files
   (`chips`, beside the recent files), each the inside of one chip.
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
 - `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`; the insides of silicon in `InsideRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `BurnRenderer.cs` draws overheated and burnt LEDs and their smoke (last, over everything). `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
+- `Recovery.cs` + `MainWindow.Recovery.cs`: copies of unsaved tabs (every 10 s, only after an edit: `Document.Revision`), in a folder per running
+  LogicLab with a lock file it keeps open. A folder whose lock is free was left by a crash, and its circuits are offered at the next start. Best effort too.
 - `RecentFiles.cs`: MRU list in `%APPDATA%\LogicLab` / `~/.config/LogicLab`. Best effort: it never throws at the user.
 - `Preferences.cs`: settings remembered between sessions (Simulation > Parts Can Burn Out, the sidebar, the lessons done, which are known by course and title without the number: renaming one loses its tick, adding one before it does not), stored the same way.
 - `ScreenFit.cs`: keeps the main window and the program editor within the screen, title bar included, whatever its size and scaling.
@@ -181,6 +199,9 @@ from logic `wires`, so older files load unchanged.
   (`LastStepChange`), and never go below 100 µs. A part can cap them with `MaxTimeStep`: the HT46R47 (pins change only
   between steps) and transistors (a flasher's regenerative switch-over needs short steps for Newton to land) keep 100 µs,
   so circuits with either run exactly as with fixed steps. `Reset()` discharges and restarts.
+- **Serial lines** need steps far shorter than a bit, but only while bits go by: a part says so with `StepLimitNow`, asked before every step, which may
+  go below 100 µs. `Crystal`s are not simulated ringing: the W65C51 looks for one on its pins in `NetworkBuilt`. That chip's transmitter is not buffered
+  and its "empty" bit is always 1 (as in WDC's datasheet), so programs wait by counting; `Acia.Spoiled` counts the characters that did not.
 - After a time step, `Commit` calls `Accept(dt)` and then `Wear(dt, PartsBurnOut)`, where a part may suffer from being
   overloaded. An LED above `MaxCurrent` gains `Heat` and at 1 is `IsBurnt`: an open circuit, saved with the part, that
   `Reset()` does not mend, only `Replace()` (or undo). Everything about it runs on simulated time, the smoke included. No
@@ -234,6 +255,8 @@ project every `ElectricalPart` is `IsPhysical` and lays itself out at real size 
 - Jumper wires are ordinary terminal wires with a `Wire.Color` (`JumperColors`) and `Wire.Bends` (world points from
   `From` to `To`), saved as the link's `color` and `bends`. Bends are drawing only; they never affect connectivity.
   Anything that moves both ends of a jumper (dragging, nudging, pasting with an offset) must move its bends too.
+- `JumperCarrier` takes the jumpers of a part along when it is dragged or nudged to other strips. It is made before the move. A wire end belongs to
+  a leg if it is in the leg's strip and no part that stays has a leg there; rails do not count. Rotating leaves the wires where they are.
 - The canvas draws boards, then jumpers (straight), then parts (`PhysicalRenderer`), and hit-tests parts (shape-aware
   `Component.HitTest`) first, then jumpers where they can be seen, holes, and boards last. A hole a jumper ends in counts as a hole: a
   drag starts a new wire there and a click selects the jumper, whose ends then move by dragging (`Mode.Rewire`). Legs of plugged-in parts are not wire targets.
@@ -265,6 +288,12 @@ copy/paste, and will not save. If you add component data, make sure it round-tri
 - Unknown types and out-of-range pins load as warnings, not errors.
 - The pin order of a user-made chip follows from its definition, which every file carries: keep `ChipDefinition.FindPorts` stable.
 - `CircuitDocument.CurrentVersion` is 1. Bump it only for a change older builds cannot read, and keep loading v1.
+
+**Writing real EEPROMs.** `EepromProgrammer` talks to the Arduino in lines of text, a page of 64 bytes at a time with a checksum; the commands are in the
+head of the `.ino`. It decides what to write and reads every written page back; the Arduino only knows pins and timing. Change the greeting's version
+with the commands. `EepromProgrammer.Wires` is what the user builds, so it, the `.ino` and `tests/.../Files/ArduinoHost.cpp` change together. That last one
+is an Uno, two 74HC595s and an AT28C256 with its datasheet's timing, and stops at any breach of it. It cannot know what the real compiler
+makes of the code (`delayMicroseconds(1)` comes out as nothing): after a change to the pins, compile it with the Arduino IDE too, and try a real chip if there is one.
 
 ## Common tasks
 
@@ -320,6 +349,11 @@ path, then build again. The chips are wired by name with `Net` (outputs and inpu
 processor behind shared pins: `Turns` counts four ticks to a step with one bit changing at a time, and its strobes come straight from flip-flops, so
 nothing on a pin flickers. `TinyProcessorTests` checks the waveform of every step. Gates are slow in a
 debug build (a few hundred cycles a second): keep the runs short.
+
+**Check an exercise.** The fourth part of a `Lesson` is its check, which works a copy of the circuit (`Attempt`: set switches, press buttons, look at
+lights) and ends with a sentence of praise or at the first `Expect` that fails, in plain words. It must go by what the circuit does, never by which holes are used, and
+take seconds at most (the computer's clock is sped up). Hints about loose ends, moved parts and so on come by themselves (`LookForReasons`). `ExerciseTests` has the
+printed answer of each lesson, and checks that the exercise is unsolved without it.
 
 **Add or change a tutorial lesson.** A lesson is an entry in `TransistorLessons`, `GateLessons`, `BreadboardLessons`, `BlockLessons` or `ComputerLessons` (its number is its
 position) and a builder that lays out its notes with `Page`: `Heading`, then `Step` (note left, circuit right) or

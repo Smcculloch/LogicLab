@@ -30,9 +30,12 @@ internal static class Ui
     /// <summary>An empty library of chips, in a folder of its own.</summary>
     public static string TempChipFolder() => Path.Combine(Path.GetTempPath(), "logiclab-tests", $"chips-{Guid.NewGuid():N}");
 
-    public static MainWindow Open(RecentFiles? recent = null, Preferences? preferences = null, ChipLibrary? chips = null)
+    /// <summary>A folder for copies of unsaved work, of its own.</summary>
+    public static string TempRecoveryFolder() => Path.Combine(Path.GetTempPath(), "logiclab-tests", $"recovery-{Guid.NewGuid():N}");
+
+    public static MainWindow Open(RecentFiles? recent = null, Preferences? preferences = null, ChipLibrary? chips = null, Recovery? recovery = null)
     {
-        var window = new MainWindow(null, recent ?? new RecentFiles(TempStorePath()), preferences ?? new Preferences(TempStorePath()), chips ?? new ChipLibrary(TempChipFolder())) { Width = 1440, Height = 900 };
+        var window = new MainWindow(null, recent ?? new RecentFiles(TempStorePath()), preferences ?? new Preferences(TempStorePath()), chips ?? new ChipLibrary(TempChipFolder()), recovery ?? new Recovery(TempRecoveryFolder())) { Width = 1440, Height = 900 };
         window.Show();
         // Simulated input runs every event that is due. On a slow machine a heavy circuit's next tick is always due by
         // the end of the last one, so each click would wait for a lull.

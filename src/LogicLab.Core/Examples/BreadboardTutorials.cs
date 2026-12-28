@@ -9,17 +9,17 @@ public static partial class ExampleCircuits
 {
     private static Lesson[] BreadboardLessons =>
     [
-        new("How a breadboard works", "Which holes are joined together, and how to run a wire.", LessonBreadboard),
-        new("Lighting an LED", "Why an LED needs a resistor, and which way round it goes.", LessonLed),
-        new("Volts, amps and ohms", "Measure a circuit with a multimeter, and work out what it should say.", LessonOhm),
-        new("Buttons and switches", "Two buttons in a row make AND; side by side they make OR.", LessonButtons),
-        new("A dimmer", "Turn a knob to choose any voltage between 0 and 5 V.", LessonDimmer),
-        new("Capacitors and time", "A part that fills up and empties, and so makes things happen slowly.", LessonCapacitor),
-        new("The transistor", "A switch with no moving parts, worked by a tiny current.", LessonTransistor),
-        new("Gates from transistors", "Build NOT, AND and OR out of transistors.", LessonTransistorGates),
-        new("Gates on a chip", "Four AND gates in one small package, and how to wire it up.", LessonChip),
-        new("The 555 timer", "A chip that blinks on its own, at a speed you choose.", LessonTimer),
-        new("Build a counter", "Wire a clock, a counter chip and four lights into a machine that counts.", LessonCounter),
+        new("How a breadboard works", "Which holes are joined together, and how to run a wire.", LessonBreadboard, CheckBreadboard),
+        new("Lighting an LED", "Why an LED needs a resistor, and which way round it goes.", LessonLed, CheckLed),
+        new("Volts, amps and ohms", "Measure a circuit with a multimeter, and work out what it should say.", LessonOhm, CheckOhm),
+        new("Buttons and switches", "Two buttons in a row make AND; side by side they make OR.", LessonButtons, CheckButtons),
+        new("A dimmer", "Turn a knob to choose any voltage between 0 and 5 V.", LessonDimmer, CheckDimmer),
+        new("Capacitors and time", "A part that fills up and empties, and so makes things happen slowly.", LessonCapacitor, CheckCapacitor),
+        new("The transistor", "A switch with no moving parts, worked by a tiny current.", LessonTransistor, CheckTransistor),
+        new("Gates from transistors", "Build NOT, AND and OR out of transistors.", LessonTransistorGates, CheckTransistorGates),
+        new("Gates on a chip", "Four AND gates in one small package, and how to wire it up.", LessonChip, CheckChip),
+        new("The 555 timer", "A chip that blinks on its own, at a speed you choose.", LessonTimer, CheckTimer),
+        new("Build a counter", "Wire a clock, a counter chip and four lights into a machine that counts.", LessonCounter, CheckCounter),
     ];
 
     /// <summary>A multimeter to the right of the board, below the battery, its leads on two holes.</summary>

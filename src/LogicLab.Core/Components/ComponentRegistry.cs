@@ -167,6 +167,9 @@ public static class ComponentRegistry
         Add(CategoryComputer, bb, "62256 RAM", "32 KiB static RAM (28-pin DIP): CS and WE low write, CS and OE low read. It forgets everything without power. VCC is pin 28, GND pin 14.", () => new Sram62256());
         Add(CategoryComputer, bb, "W65C22S VIA", "Versatile Interface Adapter (40-pin DIP): two 8-bit ports, timers and interrupts, as registers the 6502 reads and writes. Selected by CS1 high and CS2 low; RS0-RS3 pick the register. VDD is pin 20, VSS pin 1.", () => new W65C22Chip());
         Add(CategoryComputer, bb, "16x2 LCD", "Character display with an HD44780 controller and a 16-pin header: VSS, VDD, V0 (contrast: tie to −), RS, RW, E, D0-D7, and the backlight A (+) and K (−).", () => new Lcd1602());
+        Add(CategoryComputer, bb, "W65C51N Serial Port", "Serial port (ACIA, 28-pin DIP): sends and receives characters one bit at a time, as registers the 6502 reads and writes. Selected by CS0 high and CS1 low; RS0-RS1 pick the register. It needs a 1.8432 MHz crystal on pins 6 and 7. VDD is pin 15, VSS pin 1.", () => new W65C51Chip());
+        Add(CategoryComputer, bb, "Crystal", "Rings at one exact frequency, which a chip keeps time by. 1.8432 MHz is the one for serial ports.", () => new Crystal());
+        Add(CategoryComputer, bb, "Serial Terminal", "Screen and keyboard at the end of a serial line: a computer with a USB serial adapter for 5 V. Double-click it to type. TXD goes to the chip's RxD, RXD to its TxD, GND to −.", () => new SerialTerminal());
         Add(CategoryMeters, bb, "Voltmeter", "Shows the voltage of its + probe relative to COM.", () => new Voltmeter());
 
         return list;

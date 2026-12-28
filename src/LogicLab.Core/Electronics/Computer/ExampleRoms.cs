@@ -11,7 +11,7 @@ public static class ExampleRoms
 {
     public static RomExample Default => HelloWorld;
 
-    public static IReadOnlyList<RomExample> All => [HelloWorld, Leds, Neuron];
+    public static IReadOnlyList<RomExample> All => [HelloWorld, Leds, Echo, Monitor, Neuron];
 
     public static readonly RomExample HelloWorld = new("Hello, world", "Prints a message on the 16x2 LCD, driven through the VIA.", """
         ; Hello, world on a 16x2 LCD.
@@ -128,6 +128,316 @@ public static class ExampleRoms
           ror               ; rotate right, through the carry flag
           sta PORTB
           jmp loop
+
+          .org $fffc
+          .word reset
+          .word $0000
+        """);
+
+    public static readonly RomExample Echo = new("Serial: say it back", "Greets you on a serial terminal, and sends back what you type.", """
+        ; Says hello on a serial terminal, and then sends back every character that you type.
+        ; Lights on the VIA's port B show the code of the last one.
+        ;
+        ; The serial port is a 65C51 at $5000. Its four registers:
+        DATA    = $5000     ; read: the character that came in. write: send a character
+        STATUS  = $5001     ; bit 3 is 1 when a character has come in. write anything: reset the port
+        COMMAND = $5002
+        CONTROL = $5003
+
+        PORTB = $6000
+        DDRB  = $6002
+
+          .org $8000
+
+        reset:
+          ldx #$ff          ; the stack starts at the top of page 1
+          txs
+          sta STATUS        ; reset the serial port: any value will do
+          lda #%00010110    ; 300 baud, by its own crystal, 8 bits, 1 stop bit
+          sta CONTROL
+          lda #%00001011    ; ready, no interrupts, no parity
+          sta COMMAND
+
+          lda #%11111111    ; port B: all eight pins are outputs
+          sta DDRB
+          stz PORTB
+
+          ldx #0
+        print:
+          lda hello,x       ; the next character, or 0 at the end
+          beq loop
+          jsr send
+          inx
+          jmp print
+
+        loop:
+          jsr receive
+          sta PORTB
+          jsr send          ; the terminal shows only what comes back
+          cmp #$0d          ; Enter goes to the start of the line...
+          bne loop
+          lda #$0a          ; ...and this to the next one
+          jsr send
+          jmp loop
+
+        hello: .byte "Hello! Type something.", $0d, $0a, 0
+
+        ; Sends the character in A, and waits until it has gone. This chip cannot tell when that is, so count:
+        ; ten bits at 300 baud take 33 ms, which is 33 cycles of a 1 kHz clock. A faster clock needs a longer wait.
+        send:
+          sta DATA
+          ldy #8            ; 8 times round, 5 cycles each
+        wait:
+          dey
+          bne wait
+          rts
+
+        ; Waits for a character, and returns with it in A.
+        receive:
+          lda STATUS
+          and #%00001000
+          beq receive
+          lda DATA
+          rts
+
+          .org $fffc
+          .word reset
+          .word $0000
+        """);
+
+    public static readonly RomExample Monitor = new("Serial: memory monitor", "Looks at memory, changes it and runs programs, by commands typed on a serial terminal.", """
+        ; A monitor: the program that early computers started with, before there was anything else to run.
+        ; Type a command and Enter. Numbers are hexadecimal.
+        ;
+        ;   r 8000         read eight bytes from $8000 on. Just r goes on from there
+        ;   w 1000 a9 ff   write bytes from $1000 on
+        ;   g 1000         go: run the program at $1000, until its rts
+        ;
+        ; The serial port is a 65C51 at $5000. Its four registers:
+        DATA    = $5000     ; read: the character that came in. write: send a character
+        STATUS  = $5001     ; bit 3 is 1 when a character has come in. write anything: reset the port
+        COMMAND = $5002
+        CONTROL = $5003
+
+        value   = $00       ; a number that was typed, low byte first
+        address = $02       ; where the next byte is read or written
+        digits  = $04       ; how many digits the number had
+        line    = $0200     ; the command
+
+          .org $8000
+
+        reset:
+          ldx #$ff          ; the stack starts at the top of page 1
+          txs
+          sta STATUS        ; reset the serial port: any value will do
+          lda #%00010110    ; 300 baud, by its own crystal, 8 bits, 1 stop bit
+          sta CONTROL
+          lda #%00001011    ; ready, no interrupts, no parity
+          sta COMMAND
+          stz address
+          stz address+1
+
+        ; ---- Reading a command ----
+
+        prompt:
+          jsr new_line
+        ready:
+          lda #'>'
+          jsr send
+          ldx #0
+
+        key:
+          jsr receive
+          cmp #$0d          ; Enter
+          beq enter
+          cmp #$08          ; Backspace
+          beq rub_out
+          cmp #$7f          ; some terminals send this for it
+          beq rub_out
+          cpx #38           ; the line is full
+          beq key
+          sta line,x
+          inx
+          jsr send
+          bra key
+
+        rub_out:
+          cpx #0
+          beq key
+          dex
+          lda #$08          ; back, a space over the character, and back again
+          jsr send
+          lda #' '
+          jsr send
+          lda #$08
+          jsr send
+          bra key
+
+        enter:
+          stz line,x        ; 0 marks the end
+          jsr new_line
+          ldx #1            ; what follows the first letter
+          lda line
+          beq ready
+          cmp #'r'
+          beq read
+          cmp #'w'
+          beq write
+          cmp #'g'
+          bne unknown
+          jmp go            ; too far away for a branch
+        unknown:
+          lda #'?'
+          jsr send
+          jmp prompt
+
+        ; ---- The commands ----
+
+        read:
+          jsr number
+          bcc show          ; no address: go on from the last one
+          jsr use_as_address
+        show:
+          lda address+1
+          jsr print_byte
+          lda address
+          jsr print_byte
+          lda #':'
+          jsr send
+          ldx #8
+        next:
+          lda #' '
+          jsr send
+          lda (address)
+          jsr print_byte
+          jsr step
+          dex
+          bne next
+          jmp prompt
+
+        write:
+          jsr number
+          bcc unknown
+          jsr use_as_address
+        more:
+          jsr number
+          bcc written       ; no more bytes
+          lda value
+          sta (address)
+          jsr step
+          bra more
+        written:
+          jmp ready
+
+        go:
+          jsr number
+          bcc unknown
+          jsr call
+          jmp prompt
+        call:
+          jmp (value)       ; its rts comes back to go
+
+        use_as_address:
+          lda value
+          sta address
+          lda value+1
+          sta address+1
+          rts
+
+        step:
+          inc address
+          bne stepped
+          inc address+1
+        stepped:
+          rts
+
+        ; ---- Numbers ----
+
+        ; Reads a number at position X of the line. The carry says whether there was one.
+        number:
+          stz value
+          stz value+1
+          stz digits
+        blank:
+          lda line,x
+          cmp #' '
+          bne digit
+          inx
+          bra blank
+        digit:
+          lda line,x
+          cmp #'0'
+          bcc number_done
+          cmp #'9'+1
+          bcc have_digit
+          ora #%00100000    ; a capital letter becomes a small one
+          cmp #'a'
+          bcc number_done
+          cmp #'f'+1
+          bcs number_done
+          adc #9            ; 'a' is $61: now the low half is ten
+        have_digit:
+          and #%00001111
+          asl value         ; make room: four bits to the left
+          rol value+1
+          asl value
+          rol value+1
+          asl value
+          rol value+1
+          asl value
+          rol value+1
+          ora value
+          sta value
+          inc digits
+          inx
+          bra digit
+        number_done:
+          lda digits
+          cmp #1            ; carry set if there was at least one digit
+          rts
+
+        ; Shows the byte in A as two digits.
+        print_byte:
+          pha
+          lsr
+          lsr
+          lsr
+          lsr
+          jsr print_digit
+          pla
+          and #%00001111
+        print_digit:
+          cmp #10
+          bcc below_ten
+          adc #6            ; from after '9' to 'A': the carry is one more
+        below_ten:
+          adc #'0'
+          jmp send
+
+        ; ---- The serial port ----
+
+        new_line:
+          lda #$0d          ; to the start of the line
+          jsr send
+          lda #$0a          ; and one down
+                            ; no rts: go on with send, which returns for both
+        ; Sends the character in A, and waits until it has gone. This chip cannot tell when that is, so count:
+        ; ten bits at 300 baud take 33 ms, which is 33 cycles of a 1 kHz clock. A faster clock needs a longer wait.
+        send:
+          sta DATA
+          ldy #8            ; 8 times round, 5 cycles each
+        wait:
+          dey
+          bne wait
+          rts
+
+        ; Waits for a character, and returns with it in A.
+        receive:
+          lda STATUS
+          and #%00001000
+          beq receive
+          lda DATA
+          rts
 
           .org $fffc
           .word reset

@@ -44,6 +44,7 @@ public sealed class ElectricalNetwork
     private double[] start = [];
     private double nextStep = MaxStep;
     private double partStepLimit = double.PositiveInfinity;
+    private bool isPaced; // has a serial line, which needs short steps now and then
     private bool logicSwitched, stepSplit;
     private Pin[] terminalPins = [];
     private int[] terminalNodes = [];
@@ -115,7 +116,7 @@ public sealed class ElectricalNetwork
         Build();
         if (parts.Count == 0 || seconds <= 0) return;
         DidNotConverge = false;
-        if (partStepLimit <= MaxStep)
+        if (partStepLimit <= MaxStep && !isPaced)
         {
             // A part needs short steps throughout: take equal ones, as many as fit.
             int steps = Math.Clamp((int)Math.Ceiling(seconds / MaxStep - 1e-9), 1, MaxStepsPerAdvance);
@@ -125,8 +126,13 @@ public sealed class ElectricalNetwork
         double remaining = seconds;
         for (int taken = 0; remaining > 1e-12; taken++)
         {
-            double dt = Math.Min(nextStep, LongestStep);
-            dt = Math.Max(dt, remaining / Math.Max(1, MaxStepsPerAdvance - taken)); // keep the app responsive
+            double dt = Math.Min(Math.Min(nextStep, LongestStep), partStepLimit);
+            double limit = double.PositiveInfinity;
+            if (isPaced)
+                foreach (var part in parts) limit = Math.Min(limit, part.StepLimitNow);
+            dt = Math.Min(dt, limit);
+            int most = limit < MaxStep ? 4 * MaxStepsPerAdvance : MaxStepsPerAdvance;
+            dt = Math.Max(dt, remaining / Math.Max(1, most - taken)); // keep the app responsive
             dt = remaining / Math.Max(1, Math.Ceiling(remaining / dt - 1e-9));     // equal steps, no sliver at the end
             remaining -= dt;
             TimeStep(dt);
@@ -220,6 +226,7 @@ public sealed class ElectricalNetwork
         IsDynamic = parts.Any(p => p.IsDynamic);
         partStepLimit = parts.Select(p => p.MaxTimeStep).DefaultIfEmpty(double.PositiveInfinity).Min();
         nonlinear = parts.Any(p => p.IsNonlinear);
+        isPaced = parts.Any(p => p is W65C51Chip or SerialTerminal);
         nodes.Clear();
 
         // Union-find: terminals joined by wires form one node.
@@ -312,6 +319,7 @@ public sealed class ElectricalNetwork
         // Warm start from the voltages of the previous topology.
         foreach (var (pin, n) in nodes)
             if (n >= 0) solution[n] = pin.Voltage;
+        foreach (var part in parts) part.NetworkBuilt(parts);
     }
 
     /// <summary>

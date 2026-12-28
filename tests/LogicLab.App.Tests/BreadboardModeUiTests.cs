@@ -226,6 +226,67 @@ public class BreadboardModeUiTests
     }
 
     /// <summary>A jumper lies over a row of holes, and has to be within reach there all the same.</summary>
+    /// <summary>Dragging or nudging a part moves its jumpers too, in one step to undo. With Alt, or after Esc, they stay.</summary>
+    [AvaloniaFact]
+    public void AMovedPartTakesItsJumpersAlong()
+    {
+        var w = Ui.Open();
+        var board = NewProject(w);
+        w.Canvas.Workspace.Edit(() =>
+        {
+            var part = w.Circuit().Add(new Resistor { Rotation = 0 });
+            var (leg, at) = (part.LocalToWorld(part.Legs[0].Local.X, part.Legs[0].Local.Y), board.Hole("C5")!.WorldPosition);
+            part.X += at.X - leg.X;
+            part.Y += at.Y - leg.Y;
+            w.Circuit().Connect(board.Hole("X5")!, board.Hole("A5")!).Color = "Black";
+            w.Circuit().Connect(board.Hole("E9")!, board.Hole("F9")!).Color = "Red";
+        });
+        CloseUp(w, board);
+        Resistor Part() => w.Circuit().Components.OfType<Resistor>().Single();
+        string Wires() => string.Join(" ", w.Circuit().Wires.Select(x => $"{x.From.Name}-{x.To.Name}").Order());
+        const string before = "E9-F9 X5-A5", after = "E12-F9 X5-A8";
+        Assert.Equal(before, Wires());
+
+        var from = w.At(Part().Bounds.Center);
+        var to = w.At(Part().Bounds.Center + new Point2(30, 0));
+        w.MouseMove(from);
+        w.MouseDown(from, MouseButton.Left);
+        w.MouseMove(new Avalonia.Point((from.X + to.X) / 2, from.Y));
+        w.MouseMove(to);
+        Ui.Pump();
+        w.Snapshot("134-carrying-jumpers");
+        Assert.Equal(before, Wires()); // drawn where they will go, and moved when the part is let go
+        w.MouseUp(to, MouseButton.Left);
+        Ui.Pump();
+        Assert.Equal(after, Wires());
+        w.Snapshot("134-carried-jumpers");
+        w.Key(Key.Z, KeyModifiers.Control);
+        Assert.Equal(before, Wires());
+
+        w.MouseMove(from);
+        w.MouseDown(from, MouseButton.Left);
+        w.MouseMove(to);
+        w.Key(Key.Escape);
+        w.MouseUp(to, MouseButton.Left);
+        Ui.Pump();
+        Assert.Equal(before, Wires());
+
+        w.MouseMove(from);
+        w.MouseDown(from, MouseButton.Left);
+        w.MouseMove(new Avalonia.Point((from.X + to.X) / 2, from.Y), RawInputModifiers.Alt);
+        w.MouseMove(to, RawInputModifiers.Alt);
+        w.MouseUp(to, MouseButton.Left);
+        Ui.Pump();
+        Assert.Equal(before, Wires());
+        w.Key(Key.Z, KeyModifiers.Control);
+
+        w.Canvas.Select([Part()]);
+        for (int i = 0; i < 3; i++) w.Key(Key.Right);
+        Assert.Equal(after, Wires());
+        for (int i = 0; i < 3; i++) w.Key(Key.Left);
+        Assert.Equal(before, Wires());
+    }
+
     [AvaloniaFact]
     public void AJumperCanBeTakenHoldOfAlongItsWholeLength()
     {
@@ -486,6 +547,52 @@ public class BreadboardModeUiTests
         Assert.Contains("28C256", editor.Title);
         Assert.Equal(rom.Program, editor.Editor.Text);
         editor.CloseWithoutAsking();
+    }
+
+    /// <summary>An EEPROM is filled from the files of chip programmers, and written to them.</summary>
+    [AvaloniaFact]
+    public void AnEepromGoesToAFileAndBack()
+    {
+        var w = Ui.Open();
+        NewProject(w);
+        w.Canvas.Workspace.Edit(() => w.Circuit().Add(new Eeprom28C256 { X = 100, Y = 400 }));
+        Eeprom28C256 Rom() => w.Circuit().Components.OfType<Eeprom28C256>().Single();
+        string hello = Rom().Program;
+        var bin = MainWindow.RomToFile(Rom(), "hello.bin");
+        var hex = MainWindow.RomToFile(Rom(), "HELLO.HEX");
+        Assert.Equal(Eeprom28C256.Size, bin.Length);
+        Assert.Equal((byte)':', hex[0]);
+
+        // The same bytes: the program keeps its names and comments.
+        w.LoadRom(Rom(), "hello.hex", hex);
+        Assert.Equal(hello, Rom().Program);
+
+        var editor = w.OpenProgramEditor(Rom());
+        w.LoadRom(Rom(), "chase.s", System.Text.Encoding.UTF8.GetBytes(LogicLab.Core.Electronics.Computer.ExampleRoms.Leds.Source.Replace("\n", "\r\n")));
+        Assert.Contains(".org", Rom().Program);
+        Assert.False(bin.AsSpan().SequenceEqual(Rom().Contents));
+        w.LoadRom(Rom(), "hello.bin", bin);
+        Assert.True(bin.AsSpan().SequenceEqual(Rom().Contents));
+        Assert.StartsWith("; Read from hello.bin.", Rom().Program);
+        Assert.Contains("\"Hello, world!\"", Rom().Program);
+        Assert.Equal(Rom().Program, editor.Editor.Text);
+        editor.CloseWithoutAsking();
+
+        w.Canvas.Select([Rom()]);
+        Ui.Pump();
+        w.Snapshot("135-eeprom-files");
+        var buttons = w.Properties.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).ToList();
+        Assert.Contains("Load file…", buttons);
+        Assert.Contains("Save file…", buttons);
+
+        w.Key(Key.Z, KeyModifiers.Control);
+        w.Key(Key.Z, KeyModifiers.Control);
+        Assert.Equal(hello, Rom().Program);
+
+        Assert.Throws<LogicLab.Core.Electronics.Computer.RomFileException>(() => w.LoadRom(Rom(), "big.bin", new byte[40000]));
+        w.Circuit().SetProperty(Rom(), "Program", "  nonsense");
+        Assert.Throws<LogicLab.Core.Electronics.Computer.RomFileException>(() => MainWindow.RomToFile(Rom(), "x.bin"));
+        Assert.Equal("  nonsense"u8.ToArray(), MainWindow.RomToFile(Rom(), "x.s"));
     }
 
     [AvaloniaFact]

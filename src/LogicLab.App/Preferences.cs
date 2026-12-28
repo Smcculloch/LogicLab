@@ -10,7 +10,7 @@ namespace LogicLab.App;
 public sealed class Preferences
 {
     private sealed record Stored(bool PartsBurnOut = true, string GitHubUser = "", string Author = "",
-        string[]? DoneLessons = null, string? LastLesson = null, bool LibraryShown = false, bool SidebarHidden = false, double SidebarWidth = 0);
+        string[]? DoneLessons = null, string? LastLesson = null, bool LibraryShown = false, bool SidebarHidden = false, double SidebarWidth = 0, string WriterPort = "");
 
     private readonly string storePath;
     private Stored values = new();
@@ -48,6 +48,17 @@ public sealed class Preferences
         set
         {
             values = values with { GitHubUser = value.User, Author = value.Author };
+            Save();
+        }
+    }
+
+    /// <summary>The port that the EEPROM writer was on the last time, or empty.</summary>
+    public string WriterPort
+    {
+        get => values.WriterPort ?? "";
+        set
+        {
+            values = values with { WriterPort = value };
             Save();
         }
     }

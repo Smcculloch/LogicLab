@@ -6,6 +6,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using LogicLab.Core.Components;
+using LogicLab.Core.Electronics;
 using LogicLab.Core.Examples;
 
 namespace LogicLab.App.Tests;
@@ -123,6 +124,70 @@ public class LibraryUiTests
         Press(again, "tick", "1. On and off: done");
         Assert.Contains("0/14", Texts(again));
         Assert.False(new Preferences(store).IsDone("Gates Tutorial: 1. On and off"));
+    }
+
+    /// <summary>Check my work: what is wrong and where to look, then what is right, and the lesson is ticked off.</summary>
+    [AvaloniaFact]
+    public void CheckingAnExerciseSaysWhatIsWrongAndTicksItOff()
+    {
+        var w = Open();
+        Press(w, "shelf", "Breadboard");
+        Press(w, "entry", "1. How a breadboard works");
+        Check(w);
+        w.Snapshot("132-check-not-yet");
+        Assert.Contains("Not yet", Texts(w));
+        Assert.Contains("FIX 1: the yellow light is still dark.", Texts(w));
+        Assert.False(w.Canvas.Workspace.IsDirty);
+
+        // A hint shows its part, even if that is out of sight.
+        w.Canvas.ScrollBy(5000, 0);
+        Press(w, "entry", "The yellow light has a leg in A17, and nothing else is in that strip.");
+        var yellow = w.Circuit().Components.OfType<LightEmittingDiode>().Single(l => l.Color == "Yellow");
+        Assert.Equal([yellow], w.Canvas.Selection);
+        Assert.True(new Rect(w.Canvas.Bounds.Size).Contains(w.Canvas.WorldToScreen(yellow.Bounds.Center)));
+
+        var board = w.Circuit().Components.OfType<Breadboard>().Single();
+        w.Canvas.Workspace.Edit(() =>
+        {
+            w.Circuit().Connect(board.Hole("C14")!, board.Hole("C17")!);
+            w.Circuit().Connect(board.Hole("E23")!, board.Hole("F23")!);
+        });
+        Ui.Pump();
+        Check(w);
+        w.Snapshot("132-check-solved");
+        Assert.Contains("✓  That's right!", Texts(w));
+        Assert.Contains("Both lights are on.", Texts(w));
+        Assert.Contains("✓  Done", Texts(w));
+
+        // The next lesson starts without the last one's result.
+        Press(w, "action", "Next lesson");
+        Assert.DoesNotContain("✓  That's right!", Texts(w));
+        Assert.Contains("Check my work", Texts(w));
+    }
+
+    /// <summary>Someone who goes on to another lesson meanwhile does not get the answer to the last one there.</summary>
+    [AvaloniaFact]
+    public void ACheckThatComesTooLateIsNotShown()
+    {
+        var w = Open();
+        w.Library.ShowResult(ExampleCircuits.All[0], new ExerciseResult(false, "Too late.", []));
+        Press(w, "shelf", "Logic Gates");
+        Press(w, "entry", "1. On and off");
+        w.Library.ShowResult(ExampleCircuits.All[0], new ExerciseResult(false, "Too late.", []));
+        Ui.Pump();
+        Assert.DoesNotContain("Too late.", Texts(w));
+    }
+
+    private static void Check(MainWindow w)
+    {
+        PressText(w, "Check my work");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (Texts(w).Contains("Checking…"))
+        {
+            Assert.True(watch.Elapsed.TotalSeconds < 60, "The check never ends.");
+            Thread.Sleep(10);
+            Ui.Pump();
+        }
     }
 
     [AvaloniaFact]

@@ -61,9 +61,17 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   62256 RAM, the W65C22S interface adapter (VIA) and a 16x2 character LCD with an HD44780 controller, plus the
   74HC00 that decodes the addresses. Every chip works from the voltages on its pins, one bus cycle per clock.
   Double-click the EEPROM to write its program in 6502 assembly (vasm syntax, as in the videos): it assembles
-  as you type, and the panel follows the line the processor is running. Select the processor to see its
+  as you type, and the panel follows the line the processor is running. *Save file* writes what is in the chip as
+  a binary image or Intel HEX, the files a chip programmer takes, and *Load file* reads them, turning the bytes
+  back into assembly you can read and change. Select the processor to see its
   registers and a bus monitor (address, read or write, data) for the last clock cycles. The LCD draws its
   characters dot by dot from the controller's own font, with contrast and backlight.
+- **Real EEPROMs too**: *Write a real chip* puts the program into a 28C256 through an Arduino Uno or Nano and two
+  74HC595s. LogicLab has the Arduino program, the shopping list and every wire. It writes only what differs, reads
+  it all back to check, and can also bring what is in a chip onto the screen.
+- **A serial port and a terminal** for it: the W65C51N with its crystal, and a screen and keyboard at the end of the
+  line. Double-click the terminal and type to your computer. Every bit goes down the wire at the baud rate both
+  ends are set to, so the oscilloscope shows it, and with different speeds you get nonsense, as on the bench.
 - **Breadboard projects** (File > New Breadboard Project, Ctrl+Shift+N): lay a circuit out on real
   solderless breadboards and build it hole for hole on the bench. Boards come in the classic sizes (mini 170,
   starter 270, half 400 and full 830 holes, with power rails), and parts are drawn as the real thing at real
@@ -77,7 +85,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   cross. Resistors, capacitors, diodes and LEDs have a *Lead spacing* and a *Lead offset*, so their legs can
   reach holes further apart or lean across to the next column, as bent leads do on a real build. Select a part
   to see which holes its legs are in.
-  Two legs in one hole, or a part only half plugged in, get a warning. Moving a board takes its parts along.
+  Two legs in one hole, or a part only half plugged in, get a warning. Moving a board takes its parts along,
+  and moving a part, a whole chip even, takes its jumper wires along to its new holes.
 - **Workspace**: drag parts in (or click a part, then click the workspace), drag between pins to wire,
   live green/grey signal colouring, curved or straight wires, feedback wires that route around parts,
   zoom, scrolling with scroll bars, box selection, copy/paste/duplicate, rotate, unlimited undo/redo.
@@ -93,6 +102,15 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **Files**: circuits save to readable JSON (`.logic`), including switch positions and memory contents.
   Export the circuit as a PNG image. **File > Open Recent** lists the last 10 files (stored in
   `%APPDATA%\LogicLab` on Windows, `~/.config/LogicLab` on Linux).
+- **Truth tables, both ways**: Ctrl+T tries every combination of a circuit's switches (or of the inputs of the parts
+  you selected) and lights up the row it is in now. File > New from Truth Table goes the other way: fill in what should
+  come out, with an X where it does not matter, and get the formula and a circuit with as few gates as it can find, or
+  one of nothing but NAND gates.
+- **A build guide** (File > Build Guide) for any breadboard project, to build it for real: a shopping list with resistor
+  colours, the wires to cut with their colours and lengths, and numbered steps that say what goes in which hole. Click a
+  step to see it on the board and tick it off when it is done, or save the guide with a picture as a web page to print.
+- **Nothing is lost**: LogicLab keeps a copy of unsaved work every few seconds. If it or the computer stops without
+  warning, it offers to bring the work back when you start it again.
 - **Verilog** (File > Export Verilog): write a circuit of gates and chips in the language that FPGAs and chip factories
   take. Its switches, buttons and clocks become input pins, its LEDs and displays output pins, and each chip of your own a
   module. Flip-flops you made out of gates are recognised and written as real ones, since the tools that make chips cannot
@@ -110,7 +128,8 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   LogicLab. An open lesson's notes are shown there in full, with the answer kept back until you ask. Drag the sidebar's edge to make it wider, or hide it (Ctrl+B) to give the circuit more room.
 - **Tutorials** (in the Library): five courses, 52 lessons in all, for a complete beginner, in the order to take them. Each lesson
   is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
-  answer is there in small print).
+  answer is there in small print). *Check my work* tries your circuit out and says what is right, or what is not right yet
+  and where to look. It goes by what the circuit does, so any wiring that works will do.
   - *How a Transistor Works*: what a current is, why silicon is special, where N meets P, the transistor as a switch with no
     moving parts, its opposite twin, and how a few of them make NOT, NAND, NOR and AND. You see the electrons move, in a
     simplified picture that follows the circuit
@@ -179,6 +198,8 @@ the same game: select the chip to read it.
 
 **6502 & Processors**
 - *Hello, World*: the 6502 computer on three boards, printing to its LCD
+- *Serial Terminal*: type to the 6502 computer over a serial line. It sends back what you type, and shows the bits of each character
+- *Memory Monitor*: commands to look at the computer's memory, light its LEDs, and write and run a program byte by byte
 - *8-Bit Processor*: made of 579 gates in chips inside chips, down to the NANDs of each flip-flop, with 25 instructions. It runs
   Fibonacci numbers, multiplying or prime numbers from a ROM you can change, and notes beside it explain how it works
 - *6502 from Gates*: 2286 gates that do the same as the breadboard's 6502 in every clock cycle, with every instruction of the
@@ -233,10 +254,12 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | --- | --- |
 | Place a part | Drag from the left panel, or click it then click the workspace (Shift+click places several) |
 | Wire | Drag from one pin to another. Breadboard terminals connect only to terminals, and take any number of wires |
-| Breadboard project | Ctrl+Shift+N. Drop parts onto a board (their legs plug into the holes); drag from hole to hole for a jumper; click a jumper to select it, then drag either end to another hole; right-click it to change its colour; drag a jumper to bend it, drag a bend to move it, double-click a bend to remove it; hover a hole to see its strip |
+| Breadboard project | Ctrl+Shift+N. Drop parts onto a board (their legs plug into the holes); drag from hole to hole for a jumper; click a jumper to select it, then drag either end to another hole; right-click it to change its colour; drag a jumper to bend it, drag a bend to move it, double-click a bend to remove it; a part that moves takes its jumpers along, or hold Alt to move it alone; hover a hole to see its strip |
 | Remove a wire | Select it and press Del. Between gates and chips you can also drag its input end into empty space |
 | Operate | Click switches, DIP switches and buttons. Click the left or right half of a potentiometer to turn it |
 | Your own chips | Ctrl+M makes a chip of the circuit, or of the parts selected. Double-click a chip to open its inside, Ctrl+S there to change it. Right-click it in the Chips menu to edit or delete it |
+| Truth table | Ctrl+T shows the one of the circuit, or of the gates and chips selected. Click a row to set the switches so |
+| Type to a computer | Double-click a serial terminal to open its screen, and type there. Ctrl+V pastes; Ctrl with another letter sends that signal |
 | Program a chip | Select the HT46R47 or the 28C256 EEPROM to see its program; double-click it to edit. In the editor, Ctrl+S programs the chip |
 | Select | Click, Ctrl+click, or drag a box on empty space |
 | Scroll | Mouse wheel or two-finger touchpad swipe (Shift+wheel scrolls sideways); drag the scroll bars or click their track; right-drag, middle-drag or Space+drag; arrow keys when nothing is selected |

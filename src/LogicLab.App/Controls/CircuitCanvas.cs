@@ -46,6 +46,13 @@ public sealed partial class CircuitCanvas : Control
     private Dictionary<Component, Point2> moveOrigins = [];
     // Jumpers whose both ends move with the parts being dragged keep their shape: their bends move too.
     private Dictionary<Wire, (Component Anchor, Point2 Origin, Point2[] Bends)> bendOrigins = [];
+
+    /// <summary>Takes the jumpers of the parts being moved along, and where they are on their way to.</summary>
+    private JumperCarrier? carrier;
+    private Dictionary<Wire, CarriedJumper> carried = [];
+
+    /// <summary>The same for a row of nudges, which counts as one move: a part may pass others on its way.</summary>
+    private JumperCarrier? nudged;
     // The bend being dragged on the selected jumper, and whether this press created it.
     private int bendIndex;
     private bool bendInserted;
@@ -76,6 +83,7 @@ public sealed partial class CircuitCanvas : Control
 
     public CircuitCanvas()
     {
+        SelectionChanged += (_, _) => nudged = null;
         Focusable = true;
         ClipToBounds = true;
         AttachWorkspace(workspace);
@@ -135,6 +143,7 @@ public sealed partial class CircuitCanvas : Control
     {
         ws.Changed += OnWorkspaceChanged;
         ws.CircuitReplaced += OnCircuitReplaced;
+        nudged = null;
     }
 
     private void OnCircuitReplaced(object? sender, EventArgs e)
@@ -145,6 +154,7 @@ public sealed partial class CircuitCanvas : Control
 
     private void OnWorkspaceChanged(object? sender, EventArgs e)
     {
+        nudged = null;
         int before = selection.Count;
         selection.RemoveWhere(c => !Circuit.Components.Contains(c));
         bool wireGone = selectedWire is not null && !Circuit.Wires.Contains(selectedWire);
@@ -388,7 +398,9 @@ public sealed partial class CircuitCanvas : Control
         foreach (var w in Circuit.Wires)
         {
             if (interactive && mode == Mode.Rewire && dragged && w == selectedWire) continue; // drawn in the hand instead
-            var path = RouteWire(w);
+            var path = interactive && carried.TryGetValue(w, out var going)
+                ? WirePath.Jumper(ToPoint(going.From.WorldPosition), going.Bends.Select(ToPoint), ToPoint(going.To.WorldPosition))
+                : RouteWire(w);
             if (!path.Bounds.Inflate(20).Intersects(visible)) continue;
             if (IsBreadboard && w.IsElectrical)
             {
@@ -511,9 +523,10 @@ public sealed partial class CircuitCanvas : Control
     private static Rect ToRect(Rect2 r) => new(r.X, r.Y, r.Width, r.Height);
 
     /// <summary>Renders the whole circuit to a bitmap (for image export).</summary>
-    public RenderTargetBitmap? RenderToBitmap(double scale = 2)
+    /// <param name="area">The part of the workspace to draw; null for all there is in it.</param>
+    public RenderTargetBitmap? RenderToBitmap(double scale = 2, Rect2? area = null)
     {
-        if (ContentBounds() is not { } content) return null;
+        if ((area ?? ContentBounds()) is not { } content) return null;
         var r = content.Inflate(30);
         var size = new PixelSize((int)Math.Ceiling(r.Width * scale), (int)Math.Ceiling(r.Height * scale));
         var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
@@ -941,6 +954,7 @@ public sealed partial class CircuitCanvas : Control
         bendOrigins = Circuit.Wires
             .Where(w => w.Bends.Count > 0 && moveOrigins.ContainsKey(w.From.Owner) && moveOrigins.ContainsKey(w.To.Owner))
             .ToDictionary(w => w, w => (w.From.Owner, moveOrigins[w.From.Owner], w.Bends.ToArray()));
+        carrier = IsBreadboard ? new JumperCarrier(Circuit, moveOrigins.Keys) : null;
         mode = Mode.Move;
         InvalidateVisual();
     }
@@ -948,6 +962,7 @@ public sealed partial class CircuitCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (mode == Mode.Move && e.KeyModifiers.HasFlag(KeyModifiers.Alt)) carrier = null; // the parts alone
         TrackPointer(e.GetPosition(this));
     }
 
@@ -991,6 +1006,7 @@ public sealed partial class CircuitCanvas : Control
                     var shift = new Point2(anchor.X - origin.X, anchor.Y - origin.Y);
                     w.Bends = [.. bends.Select(b => new Point2(b.X + shift.X, b.Y + shift.Y))];
                 }
+                carried = carrier?.Plan().ToDictionary(j => j.Wire) ?? [];
                 InvalidateVisual();
                 break;
 
@@ -1103,7 +1119,11 @@ public sealed partial class CircuitCanvas : Control
                 if (dragged)
                 {
                     bool moved = moveOrigins.Any(kv => kv.Key.X != kv.Value.X || kv.Key.Y != kv.Value.Y);
-                    if (moved) workspace.CommitEdit();
+                    if (moved)
+                    {
+                        carrier?.Apply();
+                        workspace.CommitEdit();
+                    }
                     else workspace.CancelEdit();
                 }
                 else
@@ -1124,6 +1144,8 @@ public sealed partial class CircuitCanvas : Control
                 }
                 pressedInteractive = null;
                 pressedComponent = null;
+                carrier = null;
+                carried = [];
                 break;
 
             case Mode.Wire:
@@ -1182,7 +1204,13 @@ public sealed partial class CircuitCanvas : Control
         }
         if (mode is Mode.Move or Mode.Wire or Mode.RubberBand or Mode.Pan or Mode.Bend or Mode.Rewire)
         {
-            if (mode == Mode.Move && dragged) workspace.CommitEdit();
+            if (mode == Mode.Move && dragged)
+            {
+                carrier?.Apply();
+                carrier = null;
+                carried = [];
+                workspace.CommitEdit();
+            }
             if (mode == Mode.Bend)
             {
                 if (!dragged && bendInserted && BendableWire is { } clicked)
@@ -1293,6 +1321,8 @@ public sealed partial class CircuitCanvas : Control
                 c.Y = origin.Y;
             }
             foreach (var (w, (_, _, bends)) in bendOrigins) w.Bends = bends;
+            carrier = null;
+            carried = [];
             workspace.CancelEdit();
         }
         if (mode == Mode.Bend)
@@ -1439,6 +1469,30 @@ public sealed partial class CircuitCanvas : Control
 
     public void SelectAll() => Select(Circuit.Components);
 
+    /// <summary>Selects a part and brings it into view.</summary>
+    public void Reveal(Component part)
+    {
+        Select([part]);
+        BringIntoView(part.Bounds.Center);
+    }
+
+    /// <summary>Selects a wire and brings it into view.</summary>
+    public void Reveal(Wire wire)
+    {
+        selection.Clear();
+        selectedWire = wire;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+        BringIntoView((wire.From.WorldPosition + wire.To.WorldPosition) * 0.5);
+    }
+
+    private void BringIntoView(Point2 world)
+    {
+        var at = WorldToScreen(world);
+        if (new Rect(Bounds.Size).Deflate(60).Contains(at)) return;
+        ScrollBy(Bounds.Width / 2 - at.X, Bounds.Height / 2 - at.Y);
+    }
+
     public void DeleteSelection()
     {
         if (!HasSelection) return;
@@ -1483,6 +1537,7 @@ public sealed partial class CircuitCanvas : Control
     public void Nudge(double dx, double dy)
     {
         if (selection.Count == 0) return;
+        var jumpers = !IsBreadboard ? null : nudged ?? new JumperCarrier(Circuit, selection);
         workspace.Edit(() =>
         {
             foreach (var c in selection)
@@ -1493,7 +1548,9 @@ public sealed partial class CircuitCanvas : Control
             foreach (var w in Circuit.Wires)
                 if (w.Bends.Count > 0 && selection.Contains(w.From.Owner) && selection.Contains(w.To.Owner))
                     w.Bends = [.. w.Bends.Select(b => new Point2(b.X + dx, b.Y + dy))];
+            jumpers?.Apply();
         });
+        nudged = jumpers;
     }
 
     public void BringSelectionToFront()

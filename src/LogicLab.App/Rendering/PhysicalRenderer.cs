@@ -156,6 +156,7 @@ internal static class PhysicalRenderer
             case LightEmittingDiode l: DrawLed(ctx, l); break;
             case Capacitor c: DrawCapacitor(ctx, c); break;
             case Potentiometer p: DrawPot(ctx, p); break;
+            case Crystal c: DrawCrystal(ctx, c, flip); break;
             case Transistor t: DrawTransistor(ctx, t, t.IsPnp ? "8550" : "8050", t.IsConducting, flip); break;
             case Mosfet m: DrawTransistor(ctx, m, m.IsPChannel ? "BS250" : "2N7000", m.IsOn, flip); break;
             case TactileButton b: DrawButton(ctx, b); break;
@@ -255,6 +256,15 @@ internal static class PhysicalRenderer
         {
             ctx.DrawRectangle(Paint.CeramicDisc, Paint.ThinOutlinePen, body, 5, 5);
         }
+    }
+
+    /// <summary>The metal can, seen from above.</summary>
+    private static void DrawCrystal(DrawingContext ctx, Crystal c, bool flip)
+    {
+        DrawLeads(ctx, c);
+        var body = ToRect(c.Body);
+        ctx.DrawRectangle(Paint.ContactMetal, Paint.ThinOutlinePen, body, 8, 8, Paint.ComponentShadow);
+        TextCache.Draw(ctx, c.FrequencyText.Split(' ')[0], body.Center, 8, Paint.MeterLcdText, weight: FontWeight.SemiBold, flip: flip);
     }
 
     private static void DrawPot(DrawingContext ctx, Potentiometer p)
