@@ -77,7 +77,7 @@ public static partial class ExampleCircuits
         ],
         [
             "YOUR TURN: FIX 1. The yellow light is dark, because the loop has a gap. The resistor ends in column 14, but the light is in column 17.\n\n" +
-            "Drag from a free hole in one column to a free hole in the other to add a wire.",
+            "Drag from a free hole in one column to a free hole in the other to add a wire. Wrong hole? Click the wire, then drag its end to the right one, or press Delete.",
             "FIX 2. The blue light and its resistor are both in column 23. So why is it dark? Move the mouse over each of them and look at the strips.",
         ]);
         p.Answer("a wire from column 14 to column 17, such as C14 to C17. For the blue light, a wire across the groove, E23 to F23: same column, but two strips.");

@@ -225,6 +225,88 @@ public class BreadboardModeUiTests
         Assert.Equal(before.Select(p => new Point2(p.X, p.Y + 40)), bent.Bends);
     }
 
+    /// <summary>A jumper lies over a row of holes, and has to be within reach there all the same.</summary>
+    [AvaloniaFact]
+    public void AJumperCanBeTakenHoldOfAlongItsWholeLength()
+    {
+        var w = Ui.Open();
+        w.Key(Key.N, KeyModifiers.Control | KeyModifiers.Shift);
+        var board = w.Circuit().Components.OfType<Board>().Single();
+        Avalonia.Point At(string hole, double dy = 0) => w.At(new Point2(board.Hole(hole)!.WorldPosition.X, board.Hole(hole)!.WorldPosition.Y + dy));
+        Wire Only() => Assert.Single(w.Circuit().Wires);
+        string Ends(Wire x) => $"{x.From.Name}-{x.To.Name}";
+        w.Drag(At("C5"), At("C15"));
+        w.Canvas.SetWireColor(Only(), "Orange");
+
+        // Right on each hole it covers, and between them.
+        foreach (var hole in new[] { "C6", "C9", "C10", "C14" })
+        {
+            w.Key(Key.Escape);
+            w.Click(At("H20"));
+            w.Canvas.ClearSelection();
+            w.Click(At(hole));
+            Assert.Same(Only(), w.Canvas.SelectedWire);
+        }
+        Assert.Empty(Only().Bends);
+
+        // The holes beside it are still holes.
+        w.Canvas.ClearSelection();
+        w.Click(At("D10"));
+        Assert.Null(w.Canvas.SelectedWire);
+        w.Drag(At("D10"), At("D12"));
+        Assert.Equal(["C5-C15", "D10-D12"], w.Circuit().Wires.Select(Ends));
+        w.Key(Key.Z, KeyModifiers.Control);
+
+        // Dragging bends it in one go.
+        w.Canvas.ClearSelection();
+        w.Drag(At("C10"), At("C10", 45));
+        Assert.Single(Only().Bends);
+        Assert.Equal("C5-C15", Ends(Only()));
+
+        // A click on the hole it ends in selects it; then that end can go to another hole, and keeps colour and shape.
+        w.Canvas.ClearSelection();
+        w.Click(At("C15"));
+        Assert.Same(Only(), w.Canvas.SelectedWire);
+        w.Snapshot("140-jumper-selected");
+        var bends = Only().Bends.ToList();
+        w.Drag(At("C15"), At("H18"));
+        Assert.Equal("C5-H18", Ends(Only()));
+        Assert.Equal(("Orange", bends.Count), (Only().Color, Only().Bends.Count));
+        Assert.Equal(bends, Only().Bends);
+        Assert.Same(Only(), w.Canvas.SelectedWire);
+        w.Drag(At("C5"), At("B3"));
+        Assert.Equal("B3-H18", Ends(Only()));
+        w.Key(Key.Z, KeyModifiers.Control);
+        Assert.Equal("C5-H18", Ends(Only()));
+
+        // Let go beside the board, or on Escape, it stays where it was.
+        w.Click(At("H18"));
+        w.Drag(At("H18"), w.At(new Point2(board.Bounds.X - 60, board.Bounds.Y - 40)));
+        Assert.Equal("C5-H18", Ends(Only()));
+        w.MouseDown(At("H18"), MouseButton.Left);
+        w.MouseMove(At("H22"));
+        w.Snapshot("141-jumper-in-the-hand");
+        w.Key(Key.Escape);
+        w.MouseUp(At("H22"), MouseButton.Left);
+        Assert.Equal("C5-H18", Ends(Only()));
+
+        // Not selected, a drag from the hole starts another wire there, as before. Clicks then take turns.
+        w.Canvas.ClearSelection();
+        w.Drag(At("H18"), At("J25"));
+        Assert.Equal(["C5-H18", "H18-J25"], w.Circuit().Wires.Select(Ends));
+        w.Canvas.ClearSelection();
+        w.Click(At("H18"));
+        Assert.Equal("H18-J25", Ends(w.Canvas.SelectedWire!));
+        w.Click(At("H18"));
+        Assert.Equal("C5-H18", Ends(w.Canvas.SelectedWire!));
+        // An end cannot go where the same two holes would be joined twice.
+        w.Drag(At("C5"), At("J25"));
+        Assert.Equal(["C5-H18", "H18-J25"], w.Circuit().Wires.Select(Ends).Order());
+
+        w.Key(Key.Delete);
+        Assert.Equal("H18-J25", Ends(Only()));
+    }
+
     [AvaloniaFact]
     public void JumperColourCanBeChangedAndUndone()
     {

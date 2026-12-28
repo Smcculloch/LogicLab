@@ -765,8 +765,8 @@ public partial class MainWindow : Window
         Place a part: drag it from the left panel, or click it then click the workspace (Shift+click places several).
         Wire: drag from one pin to another. Drag the input end of a wire away to remove it.
         Breadboard project: parts plug into the holes under their legs. Drag from hole to hole for a jumper;
-        right-click a jumper to change its colour. Drag a selected jumper to bend it, drag a bend to move it,
-        double-click a bend to remove it. Hover a hole to see which holes its strip joins.
+        click a jumper to select it, then drag an end to another hole. Right-click it to change its colour.
+        Drag a jumper to bend it, drag a bend to move it, double-click a bend to remove it. Hover a hole to see which holes its strip joins.
         Operate: click switches, DIP switches and buttons. Click either half of a potentiometer to turn it.
         Your own chips: File > Make Chip turns a circuit, or the selected parts, into a chip. Double-click a chip to open its inside.
         Program: select an HT46R47 to see its program; double-click it to edit. Ctrl+S in the editor programs the chip.

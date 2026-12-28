@@ -128,7 +128,7 @@ internal static class PhysicalRenderer
 
     /// <summary>
     /// Handles on a selected jumper: a dot on each bend (drag to move, double-click to remove), and a ring halfway
-    /// along each stretch, where dragging adds a bend.
+    /// along each stretch, where dragging adds a bend. The white dots at the ends can be plugged in elsewhere.
     /// </summary>
     public static void DrawBendHandles(DrawingContext ctx, IReadOnlyList<Point> points, double zoom)
     {
@@ -141,6 +141,8 @@ internal static class PhysicalRenderer
         }
         for (int i = 1; i + 1 < points.Count; i++)
             ctx.DrawEllipse(Paint.AccentBrush, new Pen(Brushes.White, 1), points[i], r, r);
+        foreach (var end in new[] { points[0], points[^1] })
+            ctx.DrawEllipse(Brushes.White, new Pen(Paint.AccentBrush, 1.6), end, r * 0.9, r * 0.9);
     }
 
     // ---- Parts ------------------------------------------------------------------------------

@@ -235,7 +235,8 @@ project every `ElectricalPart` is `IsPhysical` and lays itself out at real size 
   `From` to `To`), saved as the link's `color` and `bends`. Bends are drawing only; they never affect connectivity.
   Anything that moves both ends of a jumper (dragging, nudging, pasting with an offset) must move its bends too.
 - The canvas draws boards, then jumpers (straight), then parts (`PhysicalRenderer`), and hit-tests parts (shape-aware
-  `Component.HitTest`) before holes, jumpers and boards. Legs of plugged-in parts are not wire targets.
+  `Component.HitTest`) first, then jumpers where they can be seen, holes, and boards last. A hole a jumper ends in counts as a hole: a
+  drag starts a new wire there and a click selects the jumper, whose ends then move by dragging (`Mode.Rewire`). Legs of plugged-in parts are not wire targets.
 - `ComponentInfo.OnlyIn` limits a part to one style (boards: breadboard; ground and +V rail symbols: schematic). The
   palette shows only the Breadboard group in a breadboard project.
 

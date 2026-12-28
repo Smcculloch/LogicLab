@@ -19,7 +19,7 @@ public sealed partial class CircuitCanvas : Control
     public const double MinZoom = 0.1;
     public const double MaxZoom = 4;
 
-    private enum Mode { None, Pan, Move, RubberBand, Wire, Place, ScrollBar, Bend, Probe }
+    private enum Mode { None, Pan, Move, RubberBand, Wire, Place, ScrollBar, Bend, Rewire, Probe }
 
     internal enum ScrollAxis { None, Horizontal, Vertical }
 
@@ -54,6 +54,7 @@ public sealed partial class CircuitCanvas : Control
     private Pin? wireStart, wireTarget;
     private bool wirePickedUp;
     private Point2 wireEnd, rubberEnd;
+    private bool movesFrom; // while rewiring: which end of the selected jumper is in the hand
     private Component? ghost;
     private bool placementSticky, ghostVisible;
 
@@ -360,6 +361,21 @@ public sealed partial class CircuitCanvas : Control
     /// <summary>A jumper's corners: its two ends and the bends between them.</summary>
     private static List<Point2> Corners(Wire w) => [w.From.WorldPosition, .. w.Bends, w.To.WorldPosition];
 
+    /// <summary>The end of a jumper that is at a point, if either is: true for <see cref="Wire.From"/>.</summary>
+    private bool? EndAt(Wire w, Point2 world)
+    {
+        double reach = Math.Min(5, HandleReach); // no further than the hole it is in
+        double from = (w.From.WorldPosition - world).Length, to = (w.To.WorldPosition - world).Length;
+        return Math.Min(from, to) > reach ? null : from <= to;
+    }
+
+    /// <summary>Where the end in the hand could go: anywhere the other end is not joined to by a wire already.</summary>
+    private bool CanMoveEndTo(Wire w, Pin target)
+    {
+        var (moving, other) = movesFrom ? (w.From, w.To) : (w.To, w.From);
+        return target == moving || Circuit.CanConnect(other, target) && !other.Wires.Any(x => x.From == target || x.To == target);
+    }
+
     /// <summary>Bends snap to half a hole, so a wire can run between rows of holes as well as over them.</summary>
     private static Point2 SnapBend(Point2 p) => new(Math.Round(p.X / 5) * 5, Math.Round(p.Y / 5) * 5);
 
@@ -371,6 +387,7 @@ public sealed partial class CircuitCanvas : Control
         double supply = workspace.Simulator.Electrical.SupplyVoltage;
         foreach (var w in Circuit.Wires)
         {
+            if (interactive && mode == Mode.Rewire && dragged && w == selectedWire) continue; // drawn in the hand instead
             var path = RouteWire(w);
             if (!path.Bounds.Inflate(20).Intersects(visible)) continue;
             if (IsBreadboard && w.IsElectrical)
@@ -404,7 +421,15 @@ public sealed partial class CircuitCanvas : Control
             ctx.DrawRectangle(null, Paint.SelectionPen, r, 7, 7);
         }
 
-        if (BendableWire is { } bendable)
+        if (mode == Mode.Rewire && dragged && BendableWire is { } held)
+        {
+            if (wireTarget?.Owner is Breadboard under) PhysicalRenderer.DrawStrip(ctx, under, wireTarget);
+            else if (wireTarget is not null) DrawPinRing(ctx, wireTarget, 9);
+            var end = ToPoint(wireTarget?.WorldPosition ?? wireEnd);
+            var (from, to) = movesFrom ? (end, ToPoint(held.To.WorldPosition)) : (ToPoint(held.From.WorldPosition), end);
+            PhysicalRenderer.DrawJumper(ctx, WirePath.Jumper(from, held.Bends.Select(ToPoint), to), held.Color, true, false);
+        }
+        else if (BendableWire is { } bendable)
             PhysicalRenderer.DrawBendHandles(ctx, Corners(bendable).Select(ToPoint).ToList(), zoom);
 
         if (mode == Mode.None && hoverComponent is not null && hoverPin is null && !selection.Contains(hoverComponent))
@@ -627,12 +652,15 @@ public sealed partial class CircuitCanvas : Control
 
     /// <summary>
     /// What is under the pointer. On a breadboard a part sitting on the board comes first (its legs fill the holes
-    /// beneath it), then a hole or wire end, then a jumper wire, and the board itself last.
+    /// beneath it), then a jumper wire where it can be seen, then a hole, and the board itself last. A jumper lies over a
+    /// whole row of holes, so if those came first there would be nowhere to take hold of it; the hole it ends in is a hole.
     /// </summary>
     private (Pin? Pin, Component? Component, Wire? Wire) Hit(Point2 world)
     {
         if (IsBreadboard && HitComponent(world, boards: false) is { } part) return (null, part, null);
-        if (HitPin(world) is { } pin) return (pin, pin.Owner, null);
+        var pin = HitPin(world);
+        if (pin is { Owner: Breadboard, IsConnected: false } && HitWire(world, JumperReach) is { } over) return (null, null, over);
+        if (pin is not null) return (pin, pin.Owner, null);
         if (IsBreadboard && HitWire(world) is { } jumper) return (null, null, jumper);
         if (HitComponent(world) is { } component) return (null, component, null);
         return (null, null, HitWire(world));
@@ -682,9 +710,12 @@ public sealed partial class CircuitCanvas : Control
         return null;
     }
 
-    private Wire? HitWire(Point2 world)
+    /// <summary>From the middle of a jumper to just past the edge of its insulation, which leaves room beside it to point at the holes.</summary>
+    private const double JumperReach = 3;
+
+    private Wire? HitWire(Point2 world, double? reach = null)
     {
-        double threshold = Math.Max(4, 6 / zoom);
+        double threshold = reach ?? Math.Max(4, 6 / zoom);
         var p = ToPoint(world);
         Wire? best = null;
         foreach (var w in Circuit.Wires)
@@ -780,6 +811,8 @@ public sealed partial class CircuitCanvas : Control
             SelectionChanged?.Invoke(this, EventArgs.Empty);
             mode = Mode.None;
             InvalidateVisual();
+            // Dragging on bends it at once, without a click to select it first.
+            if (!additive && BendableWire is { } pressed) BeginBend(pressed, world, 1);
             return;
         }
 
@@ -812,8 +845,9 @@ public sealed partial class CircuitCanvas : Control
     }
 
     /// <summary>
-    /// A press on the selected jumper: on a bend, picks it up (a double-click removes it); elsewhere on the wire,
-    /// adds a bend there and picks that up. Returns false when the press missed the wire.
+    /// A press on the selected jumper: on a bend, picks it up (a double-click removes it); on an end, picks that up to
+    /// plug it in elsewhere; anywhere else on the wire, adds a bend there and picks that up. Returns false when the press
+    /// missed the wire.
     /// </summary>
     private bool BeginBend(Wire wire, Point2 world, int clickCount)
     {
@@ -835,6 +869,15 @@ public sealed partial class CircuitCanvas : Control
             bendIndex = i - 1;
             bendInserted = false;
             mode = Mode.Bend;
+            return true;
+        }
+
+        if (EndAt(wire, world) is { } isFrom)
+        {
+            movesFrom = isFrom;
+            wireEnd = world;
+            wireTarget = null;
+            mode = Mode.Rewire;
             return true;
         }
 
@@ -967,6 +1010,12 @@ public sealed partial class CircuitCanvas : Control
                 InvalidateVisual();
                 break;
 
+            case Mode.Rewire when dragged && BendableWire is { } moving:
+                wireEnd = world;
+                wireTarget = HitPin(world, p => CanMoveEndTo(moving, p));
+                InvalidateVisual();
+                break;
+
             case Mode.RubberBand:
                 rubberEnd = world;
                 InvalidateVisual();
@@ -1016,7 +1065,7 @@ public sealed partial class CircuitCanvas : Control
             hoverWire = wire;
             InvalidateVisual();
         }
-        Cursor = spaceDown ? MoveCursor
+        Cursor = spaceDown || BendableWire is { } selected && EndAt(selected, world) is not null ? MoveCursor
             : pin is not null ? CrossCursor
             : component is { IsInteractive: true } ? HandCursor
             : component is not null ? MoveCursor
@@ -1089,7 +1138,22 @@ public sealed partial class CircuitCanvas : Control
                 {
                     workspace.CommitEdit(); // dropped in empty space: the wire is deleted
                 }
+                else if (!dragged && IsBreadboard && wireStart is { IsTerminal: true, IsConnected: true })
+                {
+                    SelectWire(wireStart.Wires[^1]); // a click where a jumper ends
+                }
                 wireStart = wireTarget = null;
+                break;
+
+            case Mode.Rewire when BendableWire is { } wire:
+                if (!dragged)
+                {
+                    // Several wires can end in one place: each click takes the next.
+                    var here = (movesFrom ? wire.From : wire.To).Wires;
+                    SelectWire(here[(here.ToList().IndexOf(wire) + 1) % here.Count]);
+                }
+                else if (wireTarget is not null) MoveWireEnd(wire, movesFrom, wireTarget);
+                wireTarget = null; // dropped beside the holes, it stays where it was
                 break;
 
             case Mode.RubberBand:
@@ -1116,7 +1180,7 @@ public sealed partial class CircuitCanvas : Control
             InvalidateVisual();
             return;
         }
-        if (mode is Mode.Move or Mode.Wire or Mode.RubberBand or Mode.Pan or Mode.Bend)
+        if (mode is Mode.Move or Mode.Wire or Mode.RubberBand or Mode.Pan or Mode.Bend or Mode.Rewire)
         {
             if (mode == Mode.Move && dragged) workspace.CommitEdit();
             if (mode == Mode.Bend)
@@ -1555,6 +1619,27 @@ public sealed partial class CircuitCanvas : Control
         InvalidateVisual();
         var menu = new ContextMenu { ItemsSource = items };
         menu.Open(this);
+    }
+
+    private void SelectWire(Wire wire)
+    {
+        selection.Clear();
+        selectedWire = wire;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    /// <summary>Plugs one end of a jumper in somewhere else. It keeps its colour, its bends and its direction.</summary>
+    private void MoveWireEnd(Wire wire, bool from, Pin target)
+    {
+        if (target == (from ? wire.From : wire.To)) return;
+        workspace.BeginEdit();
+        Circuit.Disconnect(wire);
+        var moved = from ? Circuit.Connect(target, wire.To) : Circuit.Connect(wire.From, target);
+        moved.Color = wire.Color;
+        moved.Bends = wire.Bends;
+        workspace.CommitEdit();
+        SelectWire(moved);
     }
 
     /// <summary>Removes every bend from a jumper wire.</summary>

@@ -220,7 +220,7 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | --- | --- |
 | Place a part | Drag from the left panel, or click it then click the workspace (Shift+click places several) |
 | Wire | Drag from one pin to another. Breadboard terminals connect only to terminals, and take any number of wires |
-| Breadboard project | Ctrl+Shift+N. Drop parts onto a board (their legs plug into the holes); drag from hole to hole for a jumper; right-click a jumper (or select it) to change its colour; drag a selected jumper to bend it, drag a bend to move it, double-click a bend to remove it; hover a hole to see its strip |
+| Breadboard project | Ctrl+Shift+N. Drop parts onto a board (their legs plug into the holes); drag from hole to hole for a jumper; click a jumper to select it, then drag either end to another hole; right-click it to change its colour; drag a jumper to bend it, drag a bend to move it, double-click a bend to remove it; hover a hole to see its strip |
 | Remove a wire | Drag its input end into empty space, or select it and press Del |
 | Operate | Click switches, DIP switches and buttons. Click the left or right half of a potentiometer to turn it |
 | Your own chips | Ctrl+M makes a chip of the circuit, or of the parts selected. Double-click a chip to open its inside, Ctrl+S there to change it. Right-click it in the Chips menu to edit or delete it |

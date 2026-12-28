@@ -698,9 +698,9 @@ public sealed class PropertiesPanel : UserControl
                 {
                     Paragraph(wire.Bends.Count switch
                     {
-                        0 => "Straight. Drag the wire to bend it, e.g. to route it around parts or along the board's edge.",
-                        1 => "Bent once. Drag a bend to move it, drag the wire to add another, double-click a bend to remove it.",
-                        var n => $"Bent {n} times. Drag a bend to move it, drag the wire to add another, double-click a bend to remove it.",
+                        0 => "Straight. Drag an end to another hole to move it. Drag the wire itself to bend it, e.g. to route it around parts or along the board's edge.",
+                        1 => "Bent once. Drag an end to another hole, drag a bend to move it, drag the wire to add another, double-click a bend to remove it.",
+                        var n => $"Bent {n} times. Drag an end to another hole, drag a bend to move it, drag the wire to add another, double-click a bend to remove it.",
                     }),
                 },
             };
@@ -755,7 +755,7 @@ public sealed class PropertiesPanel : UserControl
                     Bullet("New to this? The Library on the left has a course that starts with your first LED."),
                     Bullet("Parts are drawn at real size: one hole is 0.1 inch. Lay it out here, then copy it hole for hole onto a real breadboard."),
                     Bullet("Drag parts from the left onto the board. A leg in a hole is connected to every hole in the same strip; hover a hole to see its strip."),
-                    Bullet("Drag from a hole to another hole to add a jumper wire. Right-click a wire (or select it) to change its colour; drag a selected wire to bend it."),
+                    Bullet("Drag from a hole to another hole to add a jumper wire. Click a wire to select it: then drag an end to another hole, change its colour, or press Del. Drag the wire itself to bend it."),
                     Bullet("The battery holder and multimeter sit beside the board: wire their leads into holes."),
                     Bullet("Select a part to see which holes its legs are in. Resistors and diodes have a lead spacing setting."),
                     Bullet("Drag a breadboard from Breadboards to add another one, or a bigger one."),
