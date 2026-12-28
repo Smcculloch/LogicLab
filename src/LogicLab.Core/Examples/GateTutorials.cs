@@ -9,7 +9,7 @@ public static partial class ExampleCircuits
 {
     private static Lesson[] GateLessons =>
     [
-        new("On and off", "Start here: switches, wires and lights, and how to connect them.", LessonOnAndOff),
+        new("On and off", "Switches, wires and lights, and how to connect them.", LessonOnAndOff),
         new("AND, OR, NOT", "The three gates everything else is built from.", LessonAndOrNot),
         new("NAND, NOR, XOR", "Three more gates: two with a twist, and the one that spots a difference.", LessonNandNorXor),
         new("From words to gates", "Turn a sentence such as \"sound the alarm if...\" into a circuit.", LessonWordsToGates),
@@ -122,7 +122,7 @@ public static partial class ExampleCircuits
         const double x = Page.CircuitX;
 
         double y = p.Step("1. NAND: \"not AND\". Off only when both inputs are on. Spot the circle on its nose, the same as on a NOT.\n\n" +
-                          "It is the easiest gate to make from transistors, so real chips are full of them.", 110);
+                          "It takes only four transistors, two fewer than an AND, so real chips are full of them. The course How a Transistor Works shows why.", 110);
         GateWithLight(b, GateKind.Nand, x, y, "A NAND B");
 
         y = p.Step("2. NOR: \"not OR\". On only when both inputs are off.", 110);

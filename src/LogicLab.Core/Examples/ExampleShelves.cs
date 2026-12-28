@@ -12,22 +12,22 @@ public sealed record Shelf(string Title, bool IsCourse, IReadOnlyList<ShelfPart>
 public static partial class ExampleCircuits
 {
     /// <summary>
-    /// Every example once: the courses first, then the rest by subject. An example belongs where its folder does, or its
-    /// category if it has no folder; one that is not mentioned here gets a shelf of its own at the end.
+    /// Every example once: the courses first, then the rest by subject, in the order in which the courses come to them. An
+    /// example belongs where its folder does, or its category if it has no folder; one that is not mentioned here gets a shelf
+    /// of its own at the end.
     /// </summary>
     public static IReadOnlyList<Shelf> Shelves => field ??= MakeShelves( // on first use: All must exist by then
-        (GateCourse, [GateCourse]),
-        (BreadboardCourse, [BreadboardCourse]),
-        (BlockCourse, [BlockCourse]),
-        (ComputerCourse, [ComputerCourse]),
-        ("Gates, Adders & Memory", [BasicGates, Combinational, Sequential]),
-        (UsingChips, [UsingChips]),
-        ("6502 & Processors", [ComputerFolder, Processor]),
-        (Breadboard, [Breadboard]),
-        ("Gates on a Breadboard", [GatesFolder, ChipsFolder]),
-        ("Ben Eater's Builds", [BenEaterFolder, EightBitFolder]),
-        (KitFolder, [KitFolder]),
-        (NeuronFolder, [NeuronFolder]));
+        [
+            .. Courses.Select(c => (c.Folder, new[] { c.Folder })),
+            ("Gates, Adders & Memory", [BasicGates, Combinational, Sequential]),
+            (UsingChips, [UsingChips]),
+            (Breadboard, [Breadboard]),
+            ("Gates on a Breadboard", [GatesFolder, ChipsFolder]),
+            (KitFolder, [KitFolder]),
+            ("Ben Eater's Builds", [BenEaterFolder, EightBitFolder]),
+            ("6502 & Processors", [ComputerFolder, Processor]),
+            (NeuronFolder, [NeuronFolder]),
+        ]);
 
     /// <summary>
     /// The lesson to go on with after <paramref name="last"/>: that one until it is done, then the first one not done

@@ -5,7 +5,7 @@ multiplexers, flip-flops, registers, counters, RAM), wire them up, and watch sig
 Or build breadboard circuits from batteries, resistors, LEDs, transistors, 7400-series logic chips, a 555
 timer, a programmable HT46R47 microcontroller, or a whole 6502 computer, and watch the voltages.
 
-New to electronics or logic? Start with the courses in the Library, on the left.
+New to electronics or logic? Start with the courses in the Library, on the left: they begin with a single transistor and end with a computer.
 
 Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs on Windows, Linux and macOS.
 
@@ -25,8 +25,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   (My Chips are ordinary `.logic` files in a `chips` folder beside the recent files.)
 - **ROM and RAM**: type a ROM's bytes in hexadecimal in its properties. Both show the bytes around the current address.
 - **Breadboard electronics**: battery, +V rail and ground symbols, resistor (with colour bands; type
-  values like `4.7k`), potentiometer, capacitor, LED, diode, NPN/PNP transistors (S8050/S8550), push
-  button, slide switch and voltmeter. These are real analogue parts, solved like SPICE (modified nodal
+  values like `4.7k`), potentiometer, capacitor, LED, diode, NPN/PNP transistors (S8050/S8550), N- and P-channel MOSFETs, push
+  button, slide switch, two-way switch and voltmeter. A MOSFET or a diode can also be shown as its inside, with electrons and
+  holes that move with the current (*Show as* in its properties, in schematics). These are real analogue parts, solved like SPICE (modified nodal
   analysis with Newton-Raphson). Wires are coloured by voltage, terminals show their voltage on hover,
   capacitors charge over time, and parts warn about mistakes such as an LED with no resistor, a short
   circuit or a reversed supply. Select a part to see its voltages, currents and power. An LED can have a
@@ -101,16 +102,19 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **The Library** (Ctrl+L), beside the parts in the sidebar: every course and example by subject, with a search that looks
   through their descriptions too. Tick lessons off as you go, and it says which one is next, also the next time you start
   LogicLab. An open lesson's notes are shown there in full, with the answer kept back until you ask. Drag the sidebar's edge to make it wider, or hide it (Ctrl+B) to give the circuit more room.
-- **Tutorials** (in the Library): four courses, 44 lessons in all, for a complete beginner. Each lesson
+- **Tutorials** (in the Library): five courses, 52 lessons in all, for a complete beginner, in the order to take them. Each lesson
   is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
   answer is there in small print).
+  - *How a Transistor Works*: what a current is, why silicon is special, where N meets P, the transistor as a switch with no
+    moving parts, its opposite twin, and how a few of them make NOT, NAND, NOR and AND. You see the electrons move, in a
+    simplified picture that follows the circuit
   - *Logic Gates*: switches and lights, AND/OR/NOT, NAND/NOR/XOR, turning a sentence into gates, binary, adding,
     choosing (multiplexers and decoders), remembering (latches), clocks and flip-flops, counters and registers,
     an adding machine, and chips of your own
   - *Breadboard*: how the holes are joined, lighting an LED, volts, amps and ohms, buttons and switches, a dimmer,
     capacitors, the transistor, gates from transistors, gates on a chip, the 555 timer, and a counter you wire
     yourself
-  - *Building Blocks on a Breadboard*: the parts of the first course with real chips, first made of gates and then as the
+  - *Building Blocks on a Breadboard*: the parts of *Logic Gates* with real chips, first made of gates and then as the
     one chip that does the job: the gate chips, an adder, a multiplexer, a decoder, a latch, a flip-flop, a register, a
     counter and an adding machine
   - *Build a 6502 Computer*: Ben Eater's computer chip by chip. A processor that is fed the same byte for ever, stepping

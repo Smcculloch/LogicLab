@@ -60,10 +60,13 @@ public class LibraryUiTests
         w.Snapshot("120-library");
         Assert.Equal(ExampleCircuits.Shelves.Select(s => s.Title), Names(w, "shelf"));
         // Someone new sees the first course, and where to start.
-        Assert.Equal(14, Names(w, "entry").Count);
+        Assert.Equal(8, Names(w, "entry").Count);
         Assert.Contains("NEW HERE? START WITH THIS", Texts(w));
+        Assert.Equal(["1. Silicon"], Names(w, "action"));
+        Assert.Contains("1. How a Transistor Works", Texts(w));
+        Assert.Contains("5. Build a 6502 Computer", Texts(w));
 
-        Press(w, "shelf", "Logic Gates");
+        Press(w, "shelf", "How a Transistor Works");
         Assert.Empty(Names(w, "entry"));
         Press(w, "shelf", "Ben Eater's Builds");
         Assert.Equal(12, Names(w, "entry").Count);
@@ -82,7 +85,8 @@ public class LibraryUiTests
     {
         string store = Ui.TempStorePath();
         var w = Open(new Preferences(store));
-        Press(w, "action", "1. On and off");
+        Press(w, "shelf", "Logic Gates");
+        Press(w, "entry", "1. On and off");
         Assert.Equal("Gates Tutorial: 1. On and off", w.Canvas.Workspace.DisplayName);
         w.Snapshot("122-library-lesson");
 
@@ -125,6 +129,7 @@ public class LibraryUiTests
     public void ChangedAndOpenExamplesKeepTheirTabs()
     {
         var w = Open();
+        Press(w, "shelf", "Logic Gates");
         void Lesson(string name, KeyModifiers modifiers = KeyModifiers.None)
         {
             Press(w, "entry", name, modifiers);
@@ -156,6 +161,7 @@ public class LibraryUiTests
     public void TheNotesFollowTheTab()
     {
         var w = Open();
+        Press(w, "shelf", "Logic Gates");
         Press(w, "entry", "8. Inside a decoder and a mux");
         w.Snapshot("128-library-notes");
         Assert.Contains("8. Inside a decoder and a mux", Texts(w));

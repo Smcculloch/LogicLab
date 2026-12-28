@@ -135,8 +135,12 @@ public static class ComponentRegistry
         Add(CategorySemiconductors, bb, "Diode", "Lets current flow one way only, from A to K (the banded end). Drops about 0.65 V.", () => new Diode());
         Add(CategorySemiconductors, bb, "NPN Transistor", "S8050. A small current into B switches on a bigger current from C to E. On the real part, flat side facing you, the legs are E B C.", () => new Transistor(pnp: false));
         Add(CategorySemiconductors, bb, "PNP Transistor", "S8550. Pulling B below E switches on a current from E to C. On the real part, flat side facing you, the legs are E B C.", () => new Transistor(pnp: true));
+        Add(CategorySemiconductors, bb, "N-Channel MOSFET", "The kind of transistor chips are made of (2N7000). It conducts from D to S while its gate G is high, about 2 V or more above S. Nothing flows into the gate. On the real part, flat side facing you, the legs are S G D.", () => new Mosfet(pChannel: false));
+        Add(CategorySemiconductors, bb, "P-Channel MOSFET", "The opposite kind (BS250): it conducts from S to D while its gate G is low, about 2 V or more below S. On real ones the order of the legs differs between makers: look it up in the datasheet.", () => new Mosfet(pChannel: true));
+        Add(CategorySemiconductors, bb, "Piece of Material", "A cube of copper, glass or silicon, a centimetre each way, with its atoms and electrons drawn large. See which ones let a current through.", () => new MaterialSample(), CircuitStyle.Schematic);
         Add(CategorySwitches, bb, "Push Button", "Tactile button: connects its two terminals only while held down.", () => new TactileButton());
         Add(CategorySwitches, bb, "Slide Switch", "On/off switch. Click to flip it.", () => new SlideSwitch());
+        Add(CategorySwitches, bb, "Two-Way Switch", "Joins its middle contact C to 1 or to 0. Click to flip it. With 1 on + and 0 on −, C is always high or low, never loose.", () => new TwoWaySwitch());
         const string power14 = "VCC is pin 14, GND pin 7.";
         const string power16 = "VCC is pin 16, GND pin 8.";
         Add(CategoryLogicChips, bb, "7400 NAND", $"Four 2-input NAND gates (14-pin DIP): Y is low only when A and B are both high. {power14} Set the family to 74HC or 74LS.", () => new Ic7400());

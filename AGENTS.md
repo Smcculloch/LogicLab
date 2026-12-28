@@ -54,12 +54,13 @@ Don't "unify" them.
   `NeuronExamples.cs` the neural networks (op-amps, and one that learns on the 6502 computer),
   `ComputerExamples.cs` the 6502 computer,
   `ProcessorExamples.cs` the 8-bit processor made of gates, with its little assembler,
-  `Processor6502Examples.cs` the 6502 made of gates, with `Microcode6502.cs` and `Decoders6502.cs`; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`),
+  `Processor6502Examples.cs` the 6502 made of gates, with `Microcode6502.cs` and `Decoders6502.cs`; the class is `partial`). `Tutorials.cs` (page layout: `Lesson`, `Page`; `Courses`, in the order to take them),
+  `TransistorTutorials.cs` (from atoms to gates, with the parts drawn as their insides),
   `GateTutorials.cs`, `BreadboardTutorials.cs`, `BlockTutorials.cs` (adders, muxes, registers and so on from gate chips, then as one chip) and
-  `ComputerTutorials.cs` (the 6502 computer in ten steps) hold the four beginners' courses.
+  `ComputerTutorials.cs` (the 6502 computer in ten steps) hold the five beginners' courses.
   `ExampleShelves.cs` sorts them into the Library's shelves (`Shelves`) and picks the `NextLesson`.
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
-  parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
+  parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `Mosfets` (also `MaterialSample`, and `IInsideView` + `ChargePicture`: see below), `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
   pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips), `RegisterChips` (the 74xx of the 8-bit computer), `SelectorChips` (multiplexer, decoder);
   `Timer555`; `OpAmp` (`Lm324`); `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA"). The 6502 computer's
   chips are `LogicIc`s too: `ComputerChips` (`W65C02Chip`, `W65C22Chip`), `MemoryChips` (`Eeprom28C256`,
@@ -95,7 +96,7 @@ Don't "unify" them.
 - `MainWindow.Chips.cs`, `MakeChipDialog.cs`, `ChipLibrary.cs`: the user's own chips. The library is a folder of `.logic` files
   (`chips`, beside the recent files), each the inside of one chip.
 - `Controls/DocumentTabStrip.cs`: tab strip, shown only when 2+ documents are open.
-- `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `BurnRenderer.cs` draws overheated and burnt LEDs and their smoke (last, over everything). `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
+- `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`; the insides of silicon in `InsideRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `BurnRenderer.cs` draws overheated and burnt LEDs and their smoke (last, over everything). `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
 - `RecentFiles.cs`: MRU list in `%APPDATA%\LogicLab` / `~/.config/LogicLab`. Best effort: it never throws at the user.
 - `Preferences.cs`: settings remembered between sessions (Simulation > Parts Can Burn Out, the sidebar, the lessons done, which are known by course and title without the number: renaming one loses its tick, adding one before it does not), stored the same way.
 - `Dialogs.cs`: minimal message boxes built in code.
@@ -168,8 +169,8 @@ from logic `wires`, so older files load unchanged.
 - `SparseSolver` does the linear algebra. Entries are found by node pair, so parts stamp straight into them
   (`Pin.NetworkNode` is the node number). When the set of entries changes it picks a minimum-degree elimination order and
   lays out the factors once; each Newton iteration then only refactors the numbers. Pivots stay on the diagonal (nodal
-  matrices are diagonally dominant); a pivot that comes out too small falls back to dense elimination with partial
-  pivoting, which is also used outright for networks of 24 nodes or fewer. Keep stamps within a part's own terminals.
+  matrices are diagonally dominant); a pivot that comes out too small falls back to dense elimination with scaled partial
+  pivoting (scaled so that a loose transistor gate is not rounding noise), which is also used outright for networks of 24 nodes or fewer. Keep stamps within a part's own terminals.
 - A part stamps itself in `Stamp(Stamper)` with `Conductance` / `Current` / `Junction`. Parts that depend on time return
   `IsDynamic` and use `BeginStep(dt)` (before the solve) and `Accept(dt)` (after it). With dt = 0 (`SolveStatic`) time
   stands still: capacitors keep their charge and the microcontroller does not run.
@@ -193,6 +194,9 @@ from logic `wires`, so older files load unchanged.
   output per round (as the schematic simulator does) to break symmetric races; a part still changing at the end is
   `Unsettled` and warns. Outputs are stamped as a voltage source behind a resistance, so an LED on a pin draws a
   real current. Capacitors commit their charge once per step, after the loop, so re-solving costs no time.
+- **Inside views.** A part with `IInsideView` can be drawn as its silicon with moving electrons and holes (`InsideRenderer`; the "Show as" property,
+  schematics only). It is a cartoon that follows the solved circuit through its `ChargePicture`, stepped in `Accept`, and never feeds back into it.
+  Such a part is `IsDynamic` while it shows its inside, since the window redraws only when time matters. The gathering of charges is slowed down to be seen.
 - The op-amp (`Lm324`) is analogue: each output is on one of three pieces (low limit, linear at a gain of 100 000, high
   limit), chosen in `Stamp` from the last guess. An output leaves a limit only by way of the linear piece, one output at a
   time, and goes to the opposite limit if the linear piece sends it back: that settles followers, comparators, Schmitt
@@ -315,11 +319,11 @@ processor behind shared pins: `Turns` counts four ticks to a step with one bit c
 nothing on a pin flickers. `TinyProcessorTests` checks the waveform of every step. Gates are slow in a
 debug build (a few hundred cycles a second): keep the runs short.
 
-**Add or change a tutorial lesson.** A lesson is an entry in `GateLessons`, `BreadboardLessons`, `BlockLessons` or `ComputerLessons` (its number is its
+**Add or change a tutorial lesson.** A lesson is an entry in `TransistorLessons`, `GateLessons`, `BreadboardLessons`, `BlockLessons` or `ComputerLessons` (its number is its
 position) and a builder that lays out its notes with `Page`: `Heading`, then `Step` (note left, circuit right) or
 `Columns` (below a board, with `Pointer`s above it, or right of a tall one: `Page.X`), then `Answer`, which also names the next lesson. Notes are for someone
 who has never done this: plain words, one idea at a time, and nothing the simulator doesn't show. Every lesson has a test in
-`TutorialTests.cs`, `BlockTutorialTests.cs` or `ComputerTutorialTests.cs` that does what the notes ask, checks each number they promise, and solves the exercise with the printed
+`TransistorTutorialTests.cs`, `TutorialTests.cs`, `BlockTutorialTests.cs` or `ComputerTutorialTests.cs` that does what the notes ask, checks each number they promise, and solves the exercise with the printed
 answer, hole for hole; change the two together. Chips made for a lesson or example (`Builder.Chip`) have fixed ids. Another test checks that no note covers anything.
 The computer's lessons are made by `BuildComputer` from a `ComputerPlan`: what the machine has so far, how fast its clock is, and which chip select is
 left for the reader to wire. The 6502 notices Reset only at a tick, so at a slow clock the notes say to hold it.

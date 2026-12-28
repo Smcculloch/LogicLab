@@ -103,6 +103,27 @@ public static class Paint
         _ => Color.Parse("#FF3B4E"),
     };
 
+    // ---- Inside the silicon -----------------------------------------------------------------
+
+    public static readonly IBrush Electron = Radial(Color.Parse("#BDE8FF"), Color.Parse("#2FA8F5"));
+    public static readonly IBrush BoundElectron = new ImmutableSolidColorBrush(Color.Parse("#6FA6CC"));
+    public static readonly IPen HolePen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#FFB26B")), 1.7);
+    public static readonly IPen BondPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#66809C"), 0.6), 1);
+    public static readonly ImmutableSolidColorBrush SiliconFill = new(Color.Parse("#2B3340"));
+    public static readonly ImmutableSolidColorBrush NTypeFill = new(Color.Parse("#1D4468"));
+    public static readonly ImmutableSolidColorBrush PTypeFill = new(Color.Parse("#5C3438"));
+    public static readonly ImmutableSolidColorBrush CopperFill = new(Color.Parse("#5A3A28"));
+    public static readonly ImmutableSolidColorBrush GlassFill = new(Color.Parse("#2C4A4C"));
+    public static readonly ImmutableSolidColorBrush GlassSheet = new(Color.Parse("#A9DAD6"));
+    public static readonly ImmutableSolidColorBrush EmptyZone = new(Color.Parse("#2B3340"));
+    public static readonly ImmutableSolidColorBrush ContactMetal = new(Color.Parse("#B4BCC7"));
+    public static readonly ImmutableSolidColorBrush InkBrush = new(Color.Parse("#1A2230"));
+    public static readonly ImmutableSolidColorBrush AtomSilicon = new(Color.Parse("#566378"));
+    public static readonly ImmutableSolidColorBrush AtomOxygen = new(Color.Parse("#8A4450"));
+    public static readonly ImmutableSolidColorBrush AtomCopper = new(Color.Parse("#A4663C"));
+    public static readonly ImmutableSolidColorBrush AtomPhosphorus = new(Color.Parse("#1787C9"));
+    public static readonly ImmutableSolidColorBrush AtomBoron = new(Color.Parse("#C46A1E"));
+
     // ---- Breadboard -------------------------------------------------------------------------
 
     /// <summary>Wires and terminals at 0 V.</summary>

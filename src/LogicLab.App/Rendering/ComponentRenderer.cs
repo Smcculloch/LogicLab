@@ -83,7 +83,7 @@ public static class ComponentRenderer
         {
             var b = c.Bounds;
             // A breadboard part with a lead coming out of its top gets its label at the side, clear of the wire.
-            if (c is ElectricalPart && c.Terminals.Any(t => t.WorldSide == PinSide.Top))
+            if (c is ElectricalPart && !LabelGoesBelow(c) && c.Terminals.Any(t => t.WorldSide == PinSide.Top))
                 TextCache.Draw(ctx, c.Label, new Point(b.Right + 6, b.Center.Y), 11.5, Paint.TextBrush, TextAlign.Left, FontWeight.SemiBold);
             else
                 TextCache.Draw(ctx, c.Label, new Point(b.Center.X, LabelGoesBelow(c) ? b.Bottom + 14 : b.Y - 16), 11.5, Paint.TextBrush, weight: FontWeight.SemiBold);
@@ -109,8 +109,9 @@ public static class ComponentRenderer
         }
     }
 
-    /// <summary>With its inputs along the top, a display's wires would run through a label there.</summary>
-    internal static bool LabelGoesBelow(Component c) => c is NumberDisplay { Inputs: [var first, ..] } && first.WorldSide == PinSide.Top;
+    /// <summary>With its inputs along the top, a display's wires would run through a label there, and so would the wire to the gate of a transistor's picture.</summary>
+    internal static bool LabelGoesBelow(Component c) => c is Mosfet { ShowsInside: true }
+        || c is NumberDisplay { Inputs: [var first, ..] } && first.WorldSide == PinSide.Top;
 
     private static double StubLength(Component c, Pin pin) => c switch
     {

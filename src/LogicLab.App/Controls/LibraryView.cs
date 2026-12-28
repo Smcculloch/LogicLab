@@ -182,7 +182,7 @@ public sealed class LibraryView : UserControl
         list.Children.Clear();
 
         bool? courses = null;
-        foreach (var shelf in ExampleCircuits.Shelves)
+        foreach (var (index, shelf) in ExampleCircuits.Shelves.Index())
         {
             var parts = shelf.Parts
                 .Select(p => p with { Examples = [.. p.Examples.Where(e => !searching || Matches(words, shelf, p, e))] })
@@ -199,7 +199,8 @@ public sealed class LibraryView : UserControl
                 });
             }
             bool open = searching || openShelves.Contains(shelf.Title);
-            list.Children.Add(ShelfTitle(shelf, open, searching ? parts.Sum(p => p.Examples.Count) : null));
+            // The courses come first, and are numbered in the order to take them.
+            list.Children.Add(ShelfTitle(shelf, shelf.IsCourse ? $"{index + 1}. {shelf.Title}" : shelf.Title, open, searching ? parts.Sum(p => p.Examples.Count) : null));
             if (!open) continue;
 
             foreach (var part in parts)
@@ -239,7 +240,7 @@ public sealed class LibraryView : UserControl
         next.Child = button;
     }
 
-    private Button ShelfTitle(Shelf shelf, bool open, int? found)
+    private Button ShelfTitle(Shelf shelf, string text, bool open, int? found)
     {
         int total = shelf.Examples.Count(), done = shelf.Examples.Count(IsDone);
         var count = new TextBlock
@@ -259,7 +260,7 @@ public sealed class LibraryView : UserControl
             Classes = { "shelf" },
             Content = new DockPanel
             {
-                Children = { chevron, count, new TextBlock { Text = shelf.Title, TextTrimming = TextTrimming.CharacterEllipsis } },
+                Children = { chevron, count, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap } },
             },
         };
         AutomationProperties.SetName(title, shelf.Title);

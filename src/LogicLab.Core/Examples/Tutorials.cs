@@ -7,8 +7,8 @@ namespace LogicLab.Core.Examples;
 
 // ---- Tutorials ----------------------------------------------------------------------------------
 //
-// Four courses for someone new to all this: logic gates, breadboard electronics, building blocks and a computer. Every lesson is a working circuit
-// with short notes beside the parts they explain, and ends in an exercise: a circuit with something missing. The answer
+// Five courses for someone new to all this, each building on the ones before: transistors, logic gates, breadboard electronics,
+// building blocks and a computer. Every lesson is a working circuit with short notes beside the parts they explain, and ends in an exercise: a circuit with something missing. The answer
 // is there too, in print small enough that it has to be looked for. The tests do what the answers say.
 
 /// <summary>A lesson's notes as plain paragraphs: what it is about, its steps (indented lines are code) and the answer to its exercise.</summary>
@@ -17,6 +17,7 @@ public sealed record LessonNotes(string Goal, IReadOnlyList<string> Steps, strin
 public static partial class ExampleCircuits
 {
     public const string Tutorials = "Tutorials";
+    public const string TransistorCourse = "How a Transistor Works";
     public const string GateCourse = "Logic Gates";
     public const string BreadboardCourse = "Breadboard";
     public const string BlockCourse = "Building Blocks on a Breadboard";
@@ -24,9 +25,22 @@ public static partial class ExampleCircuits
 
     private sealed record Lesson(string Title, string Description, Func<Circuit> Build);
 
-    /// <summary>The lessons of a course as examples: "Breadboard Tutorial: 2. Lighting an LED", in the course's folder.</summary>
-    private static IEnumerable<Example> Course(string folder, string prefix, Lesson[] lessons) =>
-        lessons.Select((l, i) => new Example($"{prefix}: {i + 1}. {l.Title}", Tutorials, l.Description, l.Build, folder));
+    private sealed record Course(string Folder, string Prefix, Lesson[] Lessons)
+    {
+        /// <summary>The lessons as examples: "Breadboard Tutorial: 2. Lighting an LED", in the course's folder.</summary>
+        public IEnumerable<Example> Examples =>
+            Lessons.Select((l, i) => new Example($"{Prefix}: {i + 1}. {l.Title}", Tutorials, l.Description, l.Build, Folder));
+    }
+
+    /// <summary>The courses in the order to take them. The Library shows them in this order too.</summary>
+    private static Course[] Courses =>
+    [
+        new(TransistorCourse, "Transistor Tutorial", TransistorLessons),
+        new(GateCourse, "Gates Tutorial", GateLessons),
+        new(BreadboardCourse, "Breadboard Tutorial", BreadboardLessons),
+        new(BlockCourse, "Blocks Tutorial", BlockLessons),
+        new(ComputerCourse, "6502 Tutorial", ComputerLessons),
+    ];
 
     // ---- Notes as text --------------------------------------------------------------------------
 
@@ -141,9 +155,14 @@ public static partial class ExampleCircuits
         {
             var next = Text(X, Y, 100, number < course.Length
                 ? $"{Next}lesson {number + 1} in the Library, on the left: {course[number].Title}."
-                : "That was the last lesson. Well done! The other examples are yours to explore and change.");
+                : NextCourse is { } following
+                    ? $"{Next}the course \"{following}\", in the Library on the left. That was the last lesson of this one. Well done!"
+                    : "That was the last lesson of the last course. Well done! The other examples are yours to explore and change.");
             Text(X, next.Y + next.Height + 10, 150, AnswerMark + text, 8);
         }
+
+        /// <summary>The course after this one, or null after the last.</summary>
+        private string? NextCourse => Courses.SkipWhile(c => c.Lessons[0].Title != course[0].Title).Skip(1).FirstOrDefault()?.Folder;
 
         /// <summary>A pointer above the board, saying which note belongs to the parts below it.</summary>
         public void Pointer(Breadboard board, int column, string text)

@@ -116,6 +116,17 @@ internal static class Ui
         (m.HasFlag(KeyModifiers.Shift) ? RawInputModifiers.Shift : 0) |
         (m.HasFlag(KeyModifiers.Alt) ? RawInputModifiers.Alt : 0);
 
+    /// <summary>The same for the whole drawing, larger than it fits in the window.</summary>
+    public static void Drawing(this CircuitCanvas canvas, string name, double scale = 1.5)
+    {
+        var dir = Environment.GetEnvironmentVariable("LOGICLAB_SCREENSHOTS");
+        if (string.IsNullOrEmpty(dir)) return;
+        using var bitmap = canvas.RenderToBitmap(scale);
+        Assert.NotNull(bitmap);
+        Directory.CreateDirectory(dir);
+        bitmap.Save(Path.Combine(dir, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+
     /// <summary>Saves a frame when LOGICLAB_SCREENSHOTS names a folder (for visual review).</summary>
     public static void Snapshot(this Window w, string name)
     {

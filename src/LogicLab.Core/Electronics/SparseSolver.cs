@@ -47,6 +47,7 @@ internal sealed class SparseSolver
     private double[] work = [];
     private double[] dense = [];
     private double[] denseRhs = [];
+    private double[] denseScale = [];
 
     /// <summary>Number of factorisations that fell back to dense elimination (for tests and profiling).</summary>
     internal int DenseFallbacks { get; private set; }
@@ -268,7 +269,9 @@ internal sealed class SparseSolver
 
     /// <summary>
     /// Gaussian elimination with partial pivoting on a dense copy. It copes with any pivot, and for a small network
-    /// (up to <see cref="DenseLimit"/> nodes) it is also the faster way.
+    /// (up to <see cref="DenseLimit"/> nodes) it is also the faster way. Pivots are compared in proportion to the largest
+    /// entry of their row. A loose transistor gate needs that: only the tiny Gmin is in its own equation, but its column also
+    /// has the transistor's gain, and with that as the pivot its voltage would be rounding noise, different every time.
     /// </summary>
     private bool DenseSolve(double[] rhs, double[] x)
     {
@@ -276,30 +279,40 @@ internal sealed class SparseSolver
         {
             dense = new double[n * n];
             denseRhs = new double[n];
+            denseScale = new double[n];
         }
         var a = dense;
         var b = denseRhs;
         Array.Clear(a);
         for (int s = 0; s < slotCount; s++) a[entries[s].Row * n + entries[s].Column] += values[s];
         Array.Copy(rhs, b, n);
+        var scale = denseScale;
+        for (int r = 0; r < n; r++)
+        {
+            double largest = 0;
+            for (int c = 0; c < n; c++) largest = Math.Max(largest, Math.Abs(a[r * n + c]));
+            if (!(largest > 0)) return false;
+            scale[r] = 1 / largest;
+        }
         for (int k = 0; k < n; k++)
         {
             int best = k;
-            double max = Math.Abs(a[k * n + k]);
+            double max = Math.Abs(a[k * n + k]) * scale[k];
             for (int r = k + 1; r < n; r++)
             {
-                double v = Math.Abs(a[r * n + k]);
+                double v = Math.Abs(a[r * n + k]) * scale[r];
                 if (v > max)
                 {
                     max = v;
                     best = r;
                 }
             }
-            if (max < 1e-30) return false;
+            if (Math.Abs(a[best * n + k]) < 1e-30) return false;
             if (best != k)
             {
                 for (int c = 0; c < n; c++) (a[k * n + c], a[best * n + c]) = (a[best * n + c], a[k * n + c]);
                 (b[k], b[best]) = (b[best], b[k]);
+                (scale[k], scale[best]) = (scale[best], scale[k]);
             }
             double pivot = a[k * n + k];
             for (int r = k + 1; r < n; r++)

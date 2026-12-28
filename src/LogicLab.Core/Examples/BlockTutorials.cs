@@ -12,7 +12,7 @@ public static partial class ExampleCircuits
 {
     private static Lesson[] BlockLessons =>
     [
-        new("Six kinds of gate", "Start here: the gate chips side by side, and the one whose pins are the other way round.", LessonGateChips),
+        new("Six kinds of gate", "The gate chips side by side, and the one whose pins are the other way round.", LessonGateChips),
         new("An adder", "XOR, AND and OR add three bits. One chip adds whole numbers.", LessonBlockAdder),
         new("A multiplexer", "Two doors and a NOT choose between two signals. One chip chooses between two numbers.", LessonBlockMux),
         new("A decoder", "One gate waits for each number. The chip version answers with a low instead of a high.", LessonBlockDecoder),

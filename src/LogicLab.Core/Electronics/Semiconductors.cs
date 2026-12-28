@@ -108,8 +108,10 @@ public abstract class DiodeBase : ElectricalPart
 }
 
 /// <summary>Small signal silicon diode (1N4148): about 0.65 V forward drop.</summary>
-public sealed class Diode : DiodeBase
+public sealed class Diode : DiodeBase, IInsideView
 {
+    private bool showsInside;
+
     public Diode() : base("DIODE")
     {
         Width = 60;
@@ -131,10 +133,51 @@ public sealed class Diode : DiodeBase
             LayOutTwoLeads();
             return;
         }
-        Width = 60;
-        Height = 20;
-        PlacePin(Anode, 0, 10, PinSide.Left);
-        PlacePin(Cathode, 60, 10, PinSide.Right);
+        Width = showsInside ? 240 : 60;
+        Height = showsInside ? 120 : 20;
+        PlacePin(Anode, 0, Height / 2, PinSide.Left);
+        PlacePin(Cathode, Width, Height / 2, PinSide.Right);
+    }
+
+    public ChargePicture Charges { get; } = new();
+
+    public bool ShowsInside
+    {
+        get => showsInside && !IsPhysical;
+        set
+        {
+            showsInside = value;
+            LayOut();
+        }
+    }
+
+    internal override bool IsDynamic => ShowsInside;
+
+    internal override void Accept(double dt)
+    {
+        base.Accept(dt);
+        Charges.Step(dt, Current, Across(Anode, Cathode));
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Charges.Reset();
+    }
+
+    public override IEnumerable<PropertyDescriptor> GetProperties()
+    {
+        foreach (var p in base.GetProperties()) yield return p;
+        if (!IsPhysical) yield return InsideProperty.Descriptor;
+    }
+
+    public override string GetProperty(string name) =>
+        name == InsideProperty.Descriptor.Name ? InsideProperty.Format(showsInside) : base.GetProperty(name);
+
+    public override void SetProperty(string name, string value)
+    {
+        if (name == InsideProperty.Descriptor.Name) ShowsInside = InsideProperty.Parse(value);
+        else base.SetProperty(name, value);
     }
 
     protected override Rect2 PhysicalBody

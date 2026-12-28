@@ -766,7 +766,7 @@ public sealed class PropertiesPanel : UserControl
             Spacing = 8,
             Children =
             {
-                Bullet("New to this? The Library on the left has a course that starts with a switch and a light."),
+                Bullet("New to this? The Library on the left has five courses, from how a transistor works to a computer of your own."),
                 Bullet("Drag gates or chips from the left onto the workspace (or click one, then click the workspace)."),
                 Bullet("Drag from any pin to another pin to connect a wire. Wires carry 1 (green) or 0."),
                 Bullet("Drag the input end of a wire away to disconnect it."),

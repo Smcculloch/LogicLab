@@ -154,9 +154,11 @@ internal static class PhysicalRenderer
             case LightEmittingDiode l: DrawLed(ctx, l); break;
             case Capacitor c: DrawCapacitor(ctx, c); break;
             case Potentiometer p: DrawPot(ctx, p); break;
-            case Transistor t: DrawTransistor(ctx, t, flip); break;
+            case Transistor t: DrawTransistor(ctx, t, t.IsPnp ? "8550" : "8050", t.IsConducting, flip); break;
+            case Mosfet m: DrawTransistor(ctx, m, m.IsPChannel ? "BS250" : "2N7000", m.IsOn, flip); break;
             case TactileButton b: DrawButton(ctx, b); break;
-            case SlideSwitch s: DrawSlideSwitch(ctx, s); break;
+            case SlideSwitch s: DrawSlideSwitch(ctx, s, s.IsOn); break;
+            case TwoWaySwitch s: DrawSlideSwitch(ctx, s, s.IsUp); break;
             case Lcd1602 lcd: LcdRenderer.DrawModule(ctx, lcd, flip); break;
             case DipPart chip: DrawDip(ctx, chip, flip); break;
             case Battery b: DrawBatteryHolder(ctx, b, flip); break;
@@ -266,7 +268,7 @@ internal static class PhysicalRenderer
         ctx.DrawLine(Pen(Color.Parse("#5A6270"), 2), center - dir * 6, center + dir * 6);
     }
 
-    private static void DrawTransistor(DrawingContext ctx, Transistor t, bool flip)
+    private static void DrawTransistor(DrawingContext ctx, ElectricalPart t, string print, bool isOn, bool flip)
     {
         var body = ToRect(t.Body);
         // TO-92 from above: round at the back, flat face to the front.
@@ -277,8 +279,8 @@ internal static class PhysicalRenderer
             sc.ArcTo(new Point(body.Right, body.Bottom), new Size(body.Width / 2, body.Height), 0, false, SweepDirection.Clockwise);
             sc.EndFigure(true);
         }
-        ctx.DrawGeometry(Paint.DarkBody, t.IsConducting ? Pen(Paint.High, 1) : Paint.ThinOutlinePen, shape);
-        TextCache.Draw(ctx, t.IsPnp ? "8550" : "8050", new Point(body.Center.X, body.Bottom - 4), 4.5, Paint.ChipPrint, flip: flip);
+        ctx.DrawGeometry(Paint.DarkBody, isOn ? Pen(Paint.High, 1) : Paint.ThinOutlinePen, shape);
+        TextCache.Draw(ctx, print, new Point(body.Center.X, body.Bottom - 4), print.Length > 4 ? 3.8 : 4.5, Paint.ChipPrint, flip: flip);
         DrawLegTips(ctx, t);
     }
 
@@ -299,15 +301,15 @@ internal static class PhysicalRenderer
         ctx.DrawEllipse(Paint.ButtonCap, Paint.ThinOutlinePen, center, b.IsPressed ? 6.2 : 7, b.IsPressed ? 6.2 : 7);
     }
 
-    private static void DrawSlideSwitch(DrawingContext ctx, SlideSwitch s)
+    private static void DrawSlideSwitch(DrawingContext ctx, ElectricalPart s, bool isLeft)
     {
         DrawLegTips(ctx, s);
         var body = ToRect(s.Body);
         ctx.DrawRectangle(Paint.DarkBody, Paint.ThinOutlinePen, body, 2, 2, Paint.ComponentShadow);
         var slot = body.Deflate(new Thickness(3, 4));
         ctx.DrawRectangle(Solid(Color.Parse("#0E0F11")), null, slot, 1, 1);
-        // On: the slider is towards legs 1 and 2 (left), which it joins.
-        var knob = s.IsOn ? new Rect(slot.X, slot.Y, slot.Width / 2, slot.Height) : new Rect(slot.Center.X, slot.Y, slot.Width / 2, slot.Height);
+        // On (or up): the slider is towards legs 1 and 2 (left), which it joins.
+        var knob = isLeft ? new Rect(slot.X, slot.Y, slot.Width / 2, slot.Height) : new Rect(slot.Center.X, slot.Y, slot.Width / 2, slot.Height);
         ctx.DrawRectangle(Paint.KnobWhite, null, knob.Deflate(0.5), 1, 1);
     }
 

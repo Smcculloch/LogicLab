@@ -9,7 +9,7 @@ public static partial class ExampleCircuits
 {
     private static Lesson[] BreadboardLessons =>
     [
-        new("How a breadboard works", "Start here: which holes are joined together, and how to run a wire.", LessonBreadboard),
+        new("How a breadboard works", "Which holes are joined together, and how to run a wire.", LessonBreadboard),
         new("Lighting an LED", "Why an LED needs a resistor, and which way round it goes.", LessonLed),
         new("Volts, amps and ohms", "Measure a circuit with a multimeter, and work out what it should say.", LessonOhm),
         new("Buttons and switches", "Two buttons in a row make AND; side by side they make OR.", LessonButtons),
@@ -289,7 +289,9 @@ public static partial class ExampleCircuits
         [
             "YOUR TURN. Q2 and its light are ready, and so is the button, but nothing joins them. Add one wire so the button works the light.\n\n" +
             "Hint: the button's far side is the bottom of column 25. Which strip leads to Q2's base, through its 10 kΩ?",
-            "Why the 10 kΩ? From base to emitter a transistor is a diode, like an LED: with nothing to limit it, far too much current would flow.",
+            "Why the 10 kΩ? From base to emitter a transistor is a diode, like an LED: with nothing to limit it, far too much current would flow.\n\n" +
+            "The transistors in the course How a Transistor Works do without. That kind, the MOSFET, listens to a voltage, and nothing flows into its gate. " +
+            "This older kind, called bipolar, listens to a current.",
         ]);
         p.Answer("G25 to G18: the bottom of column 18 leads up through the 10 kΩ to the base in the top of column 18.");
         return b.Circuit;
@@ -351,7 +353,7 @@ public static partial class ExampleCircuits
         [
             "YOUR TURN: OR. Two transistors side by side, so that either can let the current through. OR A works already. OR B does turn Q5 on, but Q5 is not in the light's loop yet. One wire will do it.\n\n" +
             "Hint: Q4 and Q5 both have their left legs on −. What about their right legs?",
-            "A real chip holds the same circuits, only smaller. In the next lesson you use one. To compare the two, open the folder Transistors vs Chip.",
+            "A real chip holds circuits like these, only smaller, and mostly made of MOSFETs. In the next lesson you use one. To compare the two, open the folder Transistors vs Chip.",
         ]);
         p.Answer("join the right legs (the collectors): D39 to D45. Either transistor can now complete the loop.");
         return b.Circuit;

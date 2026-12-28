@@ -14,7 +14,7 @@ public static partial class ExampleCircuits
 {
     private static Lesson[] ComputerLessons =>
     [
-        new("A processor that does nothing", "Start here: a 6502, eight switches in place of a memory, and the address it asks for in lights.", LessonNothing),
+        new("A processor that does nothing", "A 6502, eight switches in place of a memory, and the address it asks for in lights.", LessonNothing),
         new("One step at a time", "Give the clock's ticks yourself, and find out how a processor knows where to start.", LessonStep),
         new("Its first memory", "A ROM holds the program, and one gate decides when it may answer.", LessonRom),
         new("Your first program", "Write a sum in assembly language, and watch the processor do it.", LessonProgram),

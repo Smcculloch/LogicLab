@@ -34,6 +34,7 @@ public class TutorialUiTests
         Run(w, 0.3);
         Assert.NotEmpty(w.Circuit().Components);
         w.Snapshot($"90-tutorial-{index + 1:00}");
+        w.Canvas.Drawing($"91-lesson-{index + 1:00}", 1);
     }
 
     /// <summary>The second breadboard lesson's exercise: pressing R twice turns the LED round, still in the same two holes.</summary>

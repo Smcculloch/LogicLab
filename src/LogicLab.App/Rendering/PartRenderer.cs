@@ -26,10 +26,15 @@ internal static class PartRenderer
             case Potentiometer p: DrawPot(ctx, p, flip); break;
             case Capacitor c: DrawCapacitor(ctx, c, flip); break;
             case LightEmittingDiode l: DrawLed(ctx, l); break;
+            case Diode { ShowsInside: true } d: InsideRenderer.Draw(ctx, d, flip); break;
             case Diode: DrawDiode(ctx); break;
+            case MaterialSample m: InsideRenderer.Draw(ctx, m, flip); break;
+            case Mosfet { ShowsInside: true } m: InsideRenderer.Draw(ctx, m, flip); break;
+            case Mosfet m: DrawMosfet(ctx, m); break;
             case Transistor t: DrawTransistor(ctx, t); break;
             case TactileButton b: DrawButton(ctx, b); break;
             case SlideSwitch s: DrawSlideSwitch(ctx, s, flip); break;
+            case TwoWaySwitch s: DrawTwoWaySwitch(ctx, s, flip); break;
             case Voltmeter m: DrawVoltmeter(ctx, m, flip); break;
             case Lcd1602 lcd: LcdRenderer.DrawSchematic(ctx, lcd, settings, flip); break;
             case DipPart chip: DrawDipSchematic(ctx, chip, settings, flip); break;
@@ -187,6 +192,23 @@ internal static class PartRenderer
         ctx.DrawGeometry(t.IsConducting ? Paint.HighBrush : Paint.TextBrush, null, Poly(tip, back + normal * 4, back - normal * 4));
     }
 
+    /// <summary>The usual logic symbol: a plate beside a bar, and for a P-channel one a circle, since a low switches it on.</summary>
+    private static void DrawMosfet(DrawingContext ctx, Mosfet m)
+    {
+        var pen = m.IsOn ? Paint.ActiveSymbolPen : Paint.SymbolPen;
+        ctx.DrawEllipse(Paint.PlateFill, Paint.ThinOutlinePen, new Point(32, 30), 21, 21);
+        Lead(ctx, 0, 30, m.IsPChannel ? 13 : 20, 30);
+        if (m.IsPChannel) ctx.DrawEllipse(null, Paint.SymbolPen, new Point(16.5, 30), 3, 3);
+        ctx.DrawLine(Paint.SymbolPen, new Point(21, 19), new Point(21, 41));
+        // The bar is whole only while there is a channel.
+        if (m.IsOn) ctx.DrawLine(pen, new Point(27, 17), new Point(27, 43));
+        else foreach (double y in new[] { 17, 27, 37 }) ctx.DrawLine(pen, new Point(27, y), new Point(27, y + 6));
+        ctx.DrawLine(pen, new Point(27, 20), new Point(40, 20));
+        ctx.DrawLine(pen, new Point(27, 40), new Point(40, 40));
+        Lead(ctx, 40, 20, 40, 0);
+        Lead(ctx, 40, 40, 40, 60);
+    }
+
     // ---- Switches ---------------------------------------------------------------------------
 
     private static void DrawButton(DrawingContext ctx, TactileButton b)
@@ -210,6 +232,17 @@ internal static class PartRenderer
         ctx.DrawEllipse(Paint.TextBrush, null, new Point(46, 20), 2.5, 2.5);
         ctx.DrawLine(s.IsOn ? Paint.ActiveSymbolPen : Paint.SymbolPen, new Point(14, 20), s.IsOn ? new Point(45, 19) : new Point(42, 6));
         TextCache.Draw(ctx, s.IsOn ? "ON" : "OFF", new Point(30, 33), 8, s.IsOn ? Paint.HighBrush : Paint.TextDimBrush, weight: FontWeight.SemiBold, flip: flip);
+    }
+
+    private static void DrawTwoWaySwitch(DrawingContext ctx, TwoWaySwitch s, bool flip)
+    {
+        Lead(ctx, 0, 10, 14, 10);
+        Lead(ctx, 0, 50, 14, 50);
+        Lead(ctx, 46, 30, 60, 30);
+        foreach (var at in new[] { new Point(14, 10), new Point(14, 50), new Point(46, 30) }) ctx.DrawEllipse(Paint.TextBrush, null, at, 2.5, 2.5);
+        ctx.DrawLine(s.IsUp ? Paint.ActiveSymbolPen : Paint.SymbolPen, new Point(46, 30), new Point(15, s.IsUp ? 11 : 49));
+        TextCache.Draw(ctx, "1", new Point(27, 7), 9, s.IsUp ? Paint.HighBrush : Paint.TextDimBrush, weight: FontWeight.SemiBold, flip: flip);
+        TextCache.Draw(ctx, "0", new Point(27, 53), 9, s.IsUp ? Paint.TextDimBrush : Paint.TextBrush, weight: FontWeight.SemiBold, flip: flip);
     }
 
     // ---- Meters -----------------------------------------------------------------------------

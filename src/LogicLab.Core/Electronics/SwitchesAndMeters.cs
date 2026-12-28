@@ -123,6 +123,64 @@ public sealed class SlideSwitch : SwitchPart
     public override void LoadState(IReadOnlyDictionary<string, string> state) => IsOn = ReadFlag(state, "on");
 }
 
+/// <summary>Two-way switch (single pole, double throw): joins the middle contact to either of the others. Click to flip it.</summary>
+public sealed class TwoWaySwitch : ElectricalPart
+{
+    private const double OnResistance = 0.05;
+
+    public TwoWaySwitch() : base("BB_SWITCH2")
+    {
+        AddTerminal("C", 60, 30, PinSide.Right);
+        AddTerminal("1", 0, 10, PinSide.Left);
+        AddTerminal("0", 0, 50, PinSide.Left);
+        LayOut();
+    }
+
+    public Pin Common => Terminals[0];
+    public Pin Up => Terminals[1];
+    public Pin Down => Terminals[2];
+
+    /// <summary>True when the middle contact is joined to <see cref="Up"/>.</summary>
+    public bool IsUp { get; set; }
+
+    // The same miniature slide switch as the on/off one, with all three legs in use.
+    protected override void LayOut()
+    {
+        if (IsPhysical)
+        {
+            Width = 40;
+            Height = 20;
+            PlacePin(Up, 10, 10, PinSide.Bottom);
+            PlacePin(Common, 20, 10, PinSide.Bottom);
+            PlacePin(Down, 30, 10, PinSide.Bottom);
+            return;
+        }
+        Width = 60;
+        Height = 60;
+        PlacePin(Common, 60, 30, PinSide.Right);
+        PlacePin(Up, 0, 10, PinSide.Left);
+        PlacePin(Down, 0, 50, PinSide.Left);
+    }
+
+    protected override Rect2 PhysicalBody => new(3, 3, 34, 14);
+
+    internal override void Stamp(Stamper s) => s.Conductance(Common, IsUp ? Up : Down, 1 / OnResistance);
+
+    public override bool IsInteractive => true;
+
+    public override bool Interact(InteractionKind kind, Point2 local)
+    {
+        if (kind != InteractionKind.Click) return false;
+        IsUp = !IsUp;
+        return true;
+    }
+
+    public override IEnumerable<Reading> Readings => [new("Joined to", IsUp ? "1" : "0")];
+
+    public override void SaveState(IDictionary<string, string> state) => state["up"] = Flag(IsUp);
+    public override void LoadState(IReadOnlyDictionary<string, string> state) => IsUp = ReadFlag(state, "up");
+}
+
 /// <summary>Digital voltmeter: shows the voltage of its red (+) probe relative to its black (COM) probe. 10 MΩ input.</summary>
 public sealed class Voltmeter : ElectricalPart
 {
