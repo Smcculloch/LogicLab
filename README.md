@@ -41,7 +41,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   reference. *Program chip* writes the program into the chip, and can be undone.
 - **Logic chips on the breadboard**: the 7400 (NAND), 7402 (NOR), 7404 (NOT), 7408 (AND), 7432 (OR) and
   7486 (XOR) gate chips, the 7474 dual D and 7476 dual JK flip-flops, the 74161 4-bit counter, the 74283 4-bit
-  adder, the 74173 and 74273 registers, the 74245 bus transceiver, the 74595 shift register and the NE555 timer, each a real DIP with the datasheet pinout. They need power on their VCC and GND pins and work
+  adder, the 74157 multiplexer, the 74139 decoder, the 74173 and 74273 registers, the 74245 bus transceiver, the 74595 shift register and the NE555 timer, each a real DIP with the datasheet pinout. They need power on their VCC and GND pins and work
   from the voltages on their pins, so they share the breadboard with resistors, LEDs and transistors. Pick
   the *Logic family*: 74HC (CMOS, 2-6 V; an input left unconnected is flagged) or 74LS (TTL, as in Ben
   Eater's builds: 5 V, an open input reads high, and an output can only pull an LED up to about 2 V). The 555
@@ -101,7 +101,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **The Library** (Ctrl+L), beside the parts in the sidebar: every course and example by subject, with a search that looks
   through their descriptions too. Tick lessons off as you go, and it says which one is next, also the next time you start
   LogicLab. An open lesson's notes are shown there in full, with the answer kept back until you ask. Drag the sidebar's edge to make it wider, or hide it (Ctrl+B) to give the circuit more room.
-- **Tutorials** (in the Library): three courses, 35 lessons in all, for a complete beginner. Each lesson
+- **Tutorials** (in the Library): four courses, 44 lessons in all, for a complete beginner. Each lesson
   is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
   answer is there in small print).
   - *Logic Gates*: switches and lights, AND/OR/NOT, NAND/NOR/XOR, turning a sentence into gates, binary, adding,
@@ -110,6 +110,9 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   - *Breadboard*: how the holes are joined, lighting an LED, volts, amps and ohms, buttons and switches, a dimmer,
     capacitors, the transistor, gates from transistors, gates on a chip, the 555 timer, and a counter you wire
     yourself
+  - *Building Blocks on a Breadboard*: the parts of the first course with real chips, first made of gates and then as the
+    one chip that does the job: the gate chips, an adder, a multiplexer, a decoder, a latch, a flip-flop, a register, a
+    counter and an adding machine
   - *Build a 6502 Computer*: Ben Eater's computer chip by chip. A processor that is fed the same byte for ever, stepping
     its clock by hand, a ROM, a first program in assembly language, lights, loops, a letter on a display, RAM and the
     stack, a whole message, and a button that interrupts

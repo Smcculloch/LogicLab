@@ -7,7 +7,7 @@ namespace LogicLab.Core.Examples;
 
 // ---- Tutorials ----------------------------------------------------------------------------------
 //
-// Three courses for someone new to all this: logic gates, breadboard electronics, and a computer. Every lesson is a working circuit
+// Four courses for someone new to all this: logic gates, breadboard electronics, building blocks and a computer. Every lesson is a working circuit
 // with short notes beside the parts they explain, and ends in an exercise: a circuit with something missing. The answer
 // is there too, in print small enough that it has to be looked for. The tests do what the answers say.
 
@@ -19,6 +19,7 @@ public static partial class ExampleCircuits
     public const string Tutorials = "Tutorials";
     public const string GateCourse = "Logic Gates";
     public const string BreadboardCourse = "Breadboard";
+    public const string BlockCourse = "Building Blocks on a Breadboard";
     public const string ComputerCourse = "Build a 6502 Computer";
 
     private sealed record Lesson(string Title, string Description, Func<Circuit> Build);

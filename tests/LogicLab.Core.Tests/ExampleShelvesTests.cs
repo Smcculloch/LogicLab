@@ -19,12 +19,12 @@ public class ExampleShelvesTests
     public void CoursesComeFirstWithTheirLessonsInOrder()
     {
         var shelves = ExampleCircuits.Shelves;
-        Assert.Equal(["Logic Gates", "Breadboard", "Build a 6502 Computer"], shelves.TakeWhile(s => s.IsCourse).Select(s => s.Title));
-        Assert.All(shelves.Skip(3), s => Assert.False(s.IsCourse));
-        Assert.All(shelves.Take(3), s => Assert.All(s.Examples.Select((e, i) => (e, i)), x => Assert.StartsWith($"{x.i + 1}. ", x.e.ShortName)));
+        Assert.Equal(["Logic Gates", "Breadboard", "Building Blocks on a Breadboard", "Build a 6502 Computer"], shelves.TakeWhile(s => s.IsCourse).Select(s => s.Title));
+        Assert.All(shelves.Skip(4), s => Assert.False(s.IsCourse));
+        Assert.All(shelves.Take(4), s => Assert.All(s.Examples.Select((e, i) => (e, i)), x => Assert.StartsWith($"{x.i + 1}. ", x.e.ShortName)));
         // A place that is not in the plan would get a shelf of its own at the end.
         Assert.Equal(["Gates, Adders & Memory", "Using Chips", "6502 & Processors", "Breadboard Electronics", "Gates on a Breadboard",
-            "Ben Eater's Builds", "HT46R47 Kit", "Neural Networks"], shelves.Skip(3).Select(s => s.Title));
+            "Ben Eater's Builds", "HT46R47 Kit", "Neural Networks"], shelves.Skip(4).Select(s => s.Title));
     }
 
     [Fact]
@@ -52,6 +52,10 @@ public class ExampleShelvesTests
         var last = Lesson("Gates Tutorial: 14.");
         done.Add(last);
         Assert.Equal(Lesson("Breadboard Tutorial: 1."), Next(last));
+
+        last = Lesson("Breadboard Tutorial: 11.");
+        done.Add(last);
+        Assert.Equal(Lesson("Blocks Tutorial: 1."), Next(last));
 
         // After the very last, the first one that was missed; and nothing once all are done.
         var end = Lesson("6502 Tutorial: 10.");

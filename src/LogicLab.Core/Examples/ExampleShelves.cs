@@ -18,6 +18,7 @@ public static partial class ExampleCircuits
     public static IReadOnlyList<Shelf> Shelves => field ??= MakeShelves( // on first use: All must exist by then
         (GateCourse, [GateCourse]),
         (BreadboardCourse, [BreadboardCourse]),
+        (BlockCourse, [BlockCourse]),
         (ComputerCourse, [ComputerCourse]),
         ("Gates, Adders & Memory", [BasicGates, Combinational, Sequential]),
         (UsingChips, [UsingChips]),

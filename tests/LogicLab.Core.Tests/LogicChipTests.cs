@@ -446,6 +446,51 @@ public class LogicChipTests
     }
 
     [Fact]
+    public void MultiplexerPassesOneOfTwoNumbers()
+    {
+        var bench = new Bench();
+        var mux = bench.Chip(new Ic74157());
+        // From the datasheet, on purpose not from the chip's own lists.
+        SlideSwitch[] a = [.. new[] { 2, 5, 11, 14 }.Select(p => bench.Switch(mux.PinNumber(p)))];
+        SlideSwitch[] b = [.. new[] { 3, 6, 10, 13 }.Select(p => bench.Switch(mux.PinNumber(p)))];
+        var select = bench.Switch(mux.PinNumber(1));
+        var off = bench.Switch(mux.PinNumber(15));
+        for (int n = 0; n < 1024; n++)
+        {
+            SlideSwitch[] all = [.. a, .. b, select, off];
+            for (int i = 0; i < 10; i++)
+            {
+                all[i].IsOn = (n >> i & 1) != 0;
+                bench.B.Circuit.MarkDirty(all[i]);
+            }
+            bench.B.Solve();
+            int y = new[] { 4, 7, 9, 12 }.Select((p, i) => Bench.High(mux.PinNumber(p)) ? 1 << i : 0).Sum();
+            Assert.Equal(off.IsOn ? 0 : select.IsOn ? n >> 4 & 15 : n & 15, y);
+        }
+        Assert.Null(mux.Warning);
+    }
+
+    [Fact]
+    public void DecoderPullsTheChosenOutputLow()
+    {
+        var bench = new Bench();
+        var decoder = bench.Chip(new Ic74139());
+        foreach (var (g, a, b, y) in new[] { (1, 2, 3, new[] { 4, 5, 6, 7 }), (15, 14, 13, new[] { 12, 11, 10, 9 }) })
+        {
+            var (enable, low, high) = (bench.Switch(decoder.PinNumber(g)), bench.Switch(decoder.PinNumber(a)), bench.Switch(decoder.PinNumber(b)));
+            for (int n = 0; n < 8; n++)
+            {
+                bench.Set(low, (n & 1) != 0);
+                bench.Set(high, (n & 2) != 0);
+                bench.Set(enable, (n & 4) != 0);
+                for (int i = 0; i < 4; i++)
+                    Assert.True(n == i ? Bench.Low(decoder.PinNumber(y[i])) : Bench.High(decoder.PinNumber(y[i])), $"{n}: output {i}");
+            }
+        }
+        Assert.Null(decoder.Warning);
+    }
+
+    [Fact]
     public void BusRegisterLoadsWhenEnabledAndLetsGoOfItsOutputs()
     {
         var bench = new Bench();

@@ -152,10 +152,11 @@ public class TutorialTests
     public void TheCoursesComeFirstWithNumberedLessons()
     {
         var lessons = ExampleCircuits.All.TakeWhile(e => e.Category == ExampleCircuits.Tutorials).ToList();
-        Assert.Equal(35, lessons.Count);
-        Assert.Equal(35, ExampleCircuits.All.Count(e => e.Category == ExampleCircuits.Tutorials));
+        Assert.Equal(44, lessons.Count);
+        Assert.Equal(44, ExampleCircuits.All.Count(e => e.Category == ExampleCircuits.Tutorials));
         var courses = lessons.GroupBy(e => e.Folder).ToList();
-        Assert.Equal([(ExampleCircuits.GateCourse, 14), (ExampleCircuits.BreadboardCourse, 11), (ExampleCircuits.ComputerCourse, 10)], courses.Select(c => (c.Key!, c.Count())));
+        Assert.Equal([(ExampleCircuits.GateCourse, 14), (ExampleCircuits.BreadboardCourse, 11), (ExampleCircuits.BlockCourse, 9), (ExampleCircuits.ComputerCourse, 10)],
+            courses.Select(c => (c.Key!, c.Count())));
         foreach (var course in courses) Assert.Equal(Enumerable.Range(1, course.Count()), course.Select(e => int.Parse(e.ShortName.Split('.')[0])));
     }
 
