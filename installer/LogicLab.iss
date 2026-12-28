@@ -59,7 +59,6 @@ Name: "fileassoc"; Description: "Open .logic circuit files with LogicLab"; Group
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
 
 [Icons]
 Name: "{autoprograms}\LogicLab"; Filename: "{app}\LogicLab.exe"

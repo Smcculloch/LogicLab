@@ -14,7 +14,7 @@
     <ApplicationIcon>Assets\LogicLab.ico</ApplicationIcon>
 
     <!-- Release builds override Version from the git tag (v1.2.3 -> 1.2.3). -->
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>LogicLab</Product>
     <Company>Stephen McCulloch</Company>
     <Authors>Stephen McCulloch</Authors>
@@ -35,6 +35,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LogicLab.Core\LogicLab.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The licences go with every copy, beside the program even when it is a single file. -->
+  <ItemGroup>
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
 </Project>
