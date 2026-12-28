@@ -99,6 +99,7 @@ Don't "unify" them.
 - `Rendering/ComponentRenderer.cs`: draws every component type (breadboard parts in `PartRenderer.cs`; in breadboard projects, boards and real-size parts in `PhysicalRenderer.cs`; the insides of silicon in `InsideRenderer.cs`). `WireRouting.cs` routes curved/orthogonal wires and loops feedback wires around parts. `BurnRenderer.cs` draws overheated and burnt LEDs and their smoke (last, over everything). `Paint.cs` holds colours and brushes; `TextCache.cs` caches text.
 - `RecentFiles.cs`: MRU list in `%APPDATA%\LogicLab` / `~/.config/LogicLab`. Best effort: it never throws at the user.
 - `Preferences.cs`: settings remembered between sessions (Simulation > Parts Can Burn Out, the sidebar, the lessons done, which are known by course and title without the number: renaming one loses its tick, adding one before it does not), stored the same way.
+- `ScreenFit.cs`: keeps the main window and the program editor within the screen, title bar included, whatever its size and scaling.
 - `Dialogs.cs`: minimal message boxes built in code.
 
 ## Core concepts and invariants

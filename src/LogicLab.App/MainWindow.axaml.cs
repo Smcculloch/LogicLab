@@ -87,6 +87,7 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnTabSwitchKeyDown, RoutingStrategies.Tunnel);
         Closing += OnWindowClosing;
         Opened += OnOpened;
+        ScreenFit.Keep(this);
 
         timer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, OnTick);
         timer.Start();

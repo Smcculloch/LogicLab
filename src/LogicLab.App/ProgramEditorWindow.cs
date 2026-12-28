@@ -161,6 +161,7 @@ public sealed class ProgramEditorWindow : Window
             editor.Focus();
             editor.CaretIndex = 0;
         };
+        ScreenFit.Keep(this);
         Recompile();
         UpdateCaret();
     }
