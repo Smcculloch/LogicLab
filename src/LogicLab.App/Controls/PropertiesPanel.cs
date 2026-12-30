@@ -131,6 +131,7 @@ public sealed class PropertiesPanel : UserControl
         if (c is Eeprom28C256 rom) ShowRom(rom);
         if (c is W65C02Chip cpu) ShowProcessor(cpu);
         if (c is SerialTerminal terminal) ShowTerminal(terminal);
+        if (c is Multimeter multimeter) stack.Children.Add(MeterGuideCard(multimeter));
 
         var editors = new StackPanel { Spacing = 12 };
         foreach (var property in c.GetProperties())
@@ -333,15 +334,52 @@ public sealed class PropertiesPanel : UserControl
             replace = ActionButton("Replace LED", () => canvas!.ReplaceBurntLeds());
             ((StackPanel)card.Child).Children.Add(replace);
         }
+        else if (part is Multimeter)
+        {
+            replace = ActionButton("Replace fuse", () => canvas!.ReplaceFuses());
+            ((StackPanel)card.Child).Children.Add(replace);
+        }
         void Update()
         {
-            if (replace is not null) replace.IsVisible = part is LightEmittingDiode { IsBurnt: true };
+            if (replace is not null) replace.IsVisible = part is LightEmittingDiode { IsBurnt: true } or Multimeter { IsFuseBlown: true };
             card.IsVisible = part.Warning is not null;
             if (text.Text != part.Warning) text.Text = part.Warning;
         }
         Update();
         liveUpdates.Add(Update);
         return card;
+    }
+
+    /// <summary>How to measure with the dial where it is now, in numbered steps.</summary>
+    private Control MeterGuideCard(Multimeter meter)
+    {
+        var title = new TextBlock { Classes = { "section" } };
+        var steps = new StackPanel { Spacing = 6 };
+        (MeterDial, bool)? shown = null;
+        void Update()
+        {
+            if (shown == (meter.Dial, meter.IsSecond)) return;
+            shown = (meter.Dial, meter.IsSecond);
+            title.Text = meter.Dial switch
+            {
+                MeterDial.Off => "THE LEADS",
+                MeterDial.DcVolts or MeterDial.AcVolts => "MEASURING VOLTS",
+                MeterDial.Ohms => "MEASURING OHMS",
+                MeterDial.Diode => meter.IsSecond ? "THE BEEPER" : "TESTING A DIODE",
+                MeterDial.Gain => "TRANSISTORS",
+                _ => "MEASURING CURRENT",
+            };
+            steps.Children.Clear();
+            foreach (var (text, i) in meter.Guide.Select((t, i) => (t, i)))
+            {
+                var number = new TextBlock { Text = $"{i + 1}.", Width = 18, FontSize = 12.5, Classes = { "dim" } };
+                DockPanel.SetDock(number, Dock.Left);
+                steps.Children.Add(new DockPanel { Children = { number, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12.5 } } });
+            }
+        }
+        Update();
+        liveUpdates.Add(Update);
+        return new Border { Classes = { "card" }, Child = new StackPanel { Spacing = 8, Children = { title, steps } } };
     }
 
     private Control ReadingList(ElectricalPart part)
@@ -894,6 +932,12 @@ public sealed class PropertiesPanel : UserControl
                 {
                     if (combo.SelectedItem is string value) Apply(c, p.Name, value);
                 };
+                // A dial can be turned on the part itself too.
+                if (c is Multimeter)
+                    liveUpdates.Add(() =>
+                    {
+                        if (!combo.IsDropDownOpen && combo.SelectedItem as string != c.GetProperty(p.Name)) combo.SelectedItem = c.GetProperty(p.Name);
+                    });
                 return combo;
             }
 

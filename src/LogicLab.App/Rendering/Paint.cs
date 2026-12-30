@@ -210,6 +210,19 @@ public static class Paint
     public static readonly IBrush MeterYellow = Vertical("#F2C431", "#C99A14");
     public static readonly IBrush MeterLcd = Vertical("#B7C79F", "#93A57C");
     public static readonly ImmutableSolidColorBrush MeterLcdText = new(Color.Parse("#1F2A18"));
+    // The multimeter with a dial.
+    public static readonly IBrush MeterRed = Vertical("#D9342F", "#B3211F");
+    public static readonly IBrush MeterPanel = Vertical("#565A61", "#44484E");
+    public static readonly IBrush MeterKnob = new ImmutableSolidColorBrush(Color.Parse("#24262A"));
+    public static readonly IBrush MeterGrip = new ImmutableSolidColorBrush(Color.Parse("#3A3D43"));
+    public static readonly IBrush MeterSocketBlue = Vertical("#7FB6E6", "#5A93C8");
+    public static readonly IBrush MeterSocketRing = new ImmutableSolidColorBrush(Color.Parse("#0E0F11"));
+    public static readonly IBrush MeterPrint = new ImmutableSolidColorBrush(Color.Parse("#ECEEF1"));
+    public static readonly IBrush MeterYellowPrint = new ImmutableSolidColorBrush(Color.Parse("#F0C04A"));
+    public static readonly IBrush MeterShadow = new ImmutableSolidColorBrush(Color.FromArgb(90, 0, 0, 0));
+    public static readonly IPen MeterEdgePen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#5E1210")), 1.2);
+    public static readonly IPen MeterPointerPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#F4F5F7")), 2.6, lineCap: PenLineCap.Round);
+    public static readonly IPen MeterEmptyPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(110, 0, 0, 0)), 1.6);
     public static readonly ImmutableSolidColorBrush ChipPrint = new(Color.Parse("#D5D9DF"));
 
     // The 16x2 LCD module: green circuit board, metal bezel, yellow-green glass lit by the backlight, dark dots.

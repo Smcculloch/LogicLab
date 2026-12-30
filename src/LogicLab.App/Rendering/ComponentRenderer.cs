@@ -384,7 +384,7 @@ public static class ComponentRenderer
     }
 
     /// <summary>Seven-segment pattern for a hex digit, a minus sign or a blank.</summary>
-    private static int GlyphPattern(char c) => c switch
+    internal static int GlyphPattern(char c) => c switch
     {
         >= '0' and <= '9' => SevenSegmentDisplay.DigitPatterns[c - '0'],
         >= 'A' and <= 'F' => SevenSegmentDisplay.DigitPatterns[c - 'A' + 10],
@@ -422,7 +422,7 @@ public static class ComponentRenderer
     }
 
     /// <summary>Slanted hexagonal segments a-g filling <paramref name="box"/>.</summary>
-    private static StreamGeometry[] SegmentGeometries(Rect box)
+    internal static StreamGeometry[] SegmentGeometries(Rect box)
     {
         if (SegmentCache.TryGetValue(box, out var cached)) return cached;
         double t = Math.Max(4, box.Width * 0.19);

@@ -12,6 +12,7 @@ public static partial class ExampleCircuits
         new("How a breadboard works", "Which holes are joined together, and how to run a wire.", LessonBreadboard, CheckBreadboard),
         new("Lighting an LED", "Why an LED needs a resistor, and which way round it goes.", LessonLed, CheckLed),
         new("Volts, amps and ohms", "Measure a circuit with a multimeter, and work out what it should say.", LessonOhm, CheckOhm),
+        new("A real multimeter", "Turn the dial, place the probes: volts across, ohms with the power off, and current through the meter.", LessonMultimeter, CheckMultimeter),
         new("Buttons and switches", "Two buttons in a row make AND; side by side they make OR.", LessonButtons, CheckButtons),
         new("A dimmer", "Turn a knob to choose any voltage between 0 and 5 V.", LessonDimmer, CheckDimmer),
         new("Capacitors and time", "A part that fills up and empties, and so makes things happen slowly.", LessonCapacitor, CheckCapacitor),
@@ -132,7 +133,7 @@ public static partial class ExampleCircuits
         [
             "1. Two resistors in a row. The same current flows through both, since it has nowhere else to go: 5 V ÷ 2000 Ω = 2.5 mA. Click each one to check.",
             "2. The multimeter's black lead is on −, and the red one on the point between them. It shows 2.5 V: two equal resistors share the 5 V equally.\n\n" +
-            "This pair is called a voltage divider. You will meet it again as a knob in lesson 5.",
+            "This pair is called a voltage divider. You will meet it again as a knob in lesson 6. First, lesson 4 is about a real multimeter and how to hold it.",
         ],
         [
             "YOUR TURN. Change R2, the right-hand one, so the meter shows about 3.3 V. That is a common supply for small computers.\n\n" +
@@ -143,9 +144,57 @@ public static partial class ExampleCircuits
         return b.Circuit;
     }
 
+    private static Circuit LessonMultimeter()
+    {
+        var (b, p, board) = BreadboardPage(4, BreadboardSize.Half,
+            "This meter looks and works like a real one, the UNI-T UT33A. Others have the same signs on them in other places. What you do here, you can do with the one in your hand.");
+        b.Jumper(board.Hole("Z4")!, board.Hole("J4")!, "Red");
+        b.Plug(new SlideSwitch { IsOn = true }, board, "F4", label: "Power");
+        b.Plug(new Resistor { Resistance = 1e3 }, board, "H5", spacing: 6, label: "R1");
+        b.Plug(new Resistor { Resistance = 1e3 }, board, "G11", spacing: 6, label: "R2");
+        b.Jumper(board.Hole("J17")!, board.Hole("Y17")!, "Black");
+        // A light whose loop has a gap, from column 21 to 23, that the meter has to close.
+        b.Jumper(board.Hole("Z21")!, board.Hole("J21")!, "Red");
+        b.Plug(new Resistor { Resistance = 330 }, board, "H23", spacing: 4, label: "R3");
+        b.Plug(new LightEmittingDiode { Color = "Red" }, board, "J27", rotation: 1, spacing: 2);
+        p.Pointer(board, 8, "2, 3 and 4");
+        p.Pointer(board, 23, "YOUR TURN");
+
+        var meter = b.At(new Multimeter(), board.X + board.Width + 60, 90, "Multimeter");
+        double left = meter.X - 20, below = meter.Y + meter.Height;
+        b.Jumper(meter.Red, board.Hole("J11")!, "Red", new Point2(meter.Red.WorldPosition.X, below + 15), new Point2(left, below + 15), new Point2(left, 212), new Point2(board.Hole("J11")!.WorldPosition.X, 212));
+        b.Jumper(meter.Common, board.Hole("Y19")!, "Black", new Point2(meter.Common.WorldPosition.X, below + 25), new Point2(left - 10, below + 25), new Point2(left - 10, 204), new Point2(board.Hole("Y19")!.WorldPosition.X, 204));
+
+        p.Text(0, BelowBoard, 46,
+            "1. The leads. Black goes in COM and stays there. Red goes in VΩmA for all you do here; 10A is only for large currents, such as a motor's.\n\n" +
+            "The probes at the other ends go into the holes, as wires do. To move one, click its wire and drag the white dot at its end to another hole.\n\n" +
+            "To turn the dial, click one of the words around it. Click the meter, and the panel on the right says how to measure with the dial where it is.");
+        p.Y = below + 45;
+        p.Columns(
+        [
+            "2. VOLTS, across. Turn the dial to V⎓: volts that stay the same, as from a battery. V~ is for volts that swing, as in a wall socket.\n\n" +
+            "The power stays on, and nothing has to come loose: one probe on each side. Black is on − and red between R1 and R2, so it shows R2's share, 2.500 V.",
+            "3. OHMS, with the power off. Click the Power switch, then turn the dial to Ω. The meter now sends a tiny current of its own, and any other current would spoil the count.\n\n" +
+            "It shows R2: 1.000 kΩ. OL means too much to show: nothing joins the probes.",
+        ],
+        [
+            "4. CURRENT, through. Volts are between two places, but current has to flow through the meter to be counted. So you open the loop, and the meter closes it.\n\n" +
+            "Leave the Power switch off: it is the gap. Turn the dial to mA. Move red to column 4 (I4), and black to column 5 (I5). It shows 2.50 mA: 5 V ÷ 2000 Ω.",
+            "5. The mistake everyone makes once. On mA the meter is almost a plain wire. Touch + and − with it, and all the current the battery has goes through. The fuse inside blows to save the meter: it still shows volts, but every current is 0.\n\n" +
+            "So turn the dial back to V⎓ as soon as you are done. Try it here, where a new fuse is free: click the meter, then Replace fuse.",
+        ],
+        [
+            "YOUR TURN. How much current does the red light get? It is dark, because there is a gap between column 21 and column 23.\n\n" +
+            "Measure it: dial on mA, and the meter in the gap, red on the side towards +. The light comes on, because its current now goes through your meter.",
+            "Then check it with the rule from lesson 3. Turn the dial to V⎓, close the gap with a wire, and measure the volts across R3, 330 Ω. Volts ÷ ohms gives the same current.",
+        ]);
+        p.Answer("dial on mA, red to I21, black to I23. It shows about 9.2 mA. Across R3 there are about 3.06 V, and 3.06 V ÷ 330 Ω is 9.3 mA, as good as the same.");
+        return b.Circuit;
+    }
+
     private static Circuit LessonButtons()
     {
-        var (b, p, board) = BreadboardPage(4, BreadboardSize.Full,
+        var (b, p, board) = BreadboardPage(5, BreadboardSize.Full,
             "A switch is a gap in the loop that you can close. Put two of them in the loop and you have your first logic.");
         void Wire(string from, string to, string color) => b.Jumper(board.Hole(from)!, board.Hole(to)!, color);
         void Button(int column, string label) => b.Plug(new TactileButton(), board, $"E{column}", leg: 2, rotation: 1, label: label);
@@ -183,7 +232,7 @@ public static partial class ExampleCircuits
             "YOUR TURN. Rebuild number 3 so that either button lights it: A OR B. Now each button needs its own way round the other.\n\n" +
             "1. Click the orange wire and press Del.\n2. Give B its own power: red rail to the top of column 36.\n" +
             "3. Join A's other side, the bottom of column 32, to B's other side, the bottom of column 38.\n\nTry each button.",
-            "In a row (engineers say in series) is AND. Side by side (in parallel) is OR. All of a computer's logic comes down to these two, as lesson 8 shows.",
+            "In a row (engineers say in series) is AND. Side by side (in parallel) is OR. All of a computer's logic comes down to these two, as lesson 9 shows.",
         ]);
         p.Answer("delete the orange wire, then add W36 to A36 and G32 to G38.");
         return b.Circuit;
@@ -191,7 +240,7 @@ public static partial class ExampleCircuits
 
     private static Circuit LessonDimmer()
     {
-        var (b, p, board) = BreadboardPage(5, BreadboardSize.Half,
+        var (b, p, board) = BreadboardPage(6, BreadboardSize.Half,
             "A potentiometer is a voltage divider you can turn: one long resistor with a contact, the wiper, that slides along it.");
         p.Y = BelowMeter;
         b.Plug(new Potentiometer { Resistance = 1e3, Position = 60 }, board, "F7", label: "Knob");
@@ -219,7 +268,7 @@ public static partial class ExampleCircuits
 
     private static Circuit LessonCapacitor()
     {
-        var (b, p, board) = BreadboardPage(6, BreadboardSize.Half,
+        var (b, p, board) = BreadboardPage(7, BreadboardSize.Half,
             "A capacitor stores charge, like a bucket stores water. Filling and emptying it takes time, and that is how circuits measure time.");
         p.Y = BelowMeter;
         p.Pointer(board, 6, "1, YOUR TURN");
@@ -255,7 +304,7 @@ public static partial class ExampleCircuits
 
     private static Circuit LessonTransistor()
     {
-        var (b, p, board) = BreadboardPage(7, BreadboardSize.Half,
+        var (b, p, board) = BreadboardPage(8, BreadboardSize.Half,
             "A transistor is a switch with no moving parts. A tiny current into its middle leg lets a big one through. Your computer has billions of them.");
         void Wire(string from, string to, string color) => b.Jumper(board.Hole(from)!, board.Hole(to)!, color);
         void SwitchedLight(int column, string label, string color)
@@ -299,7 +348,7 @@ public static partial class ExampleCircuits
 
     private static Circuit LessonTransistorGates()
     {
-        var (b, p, board) = BreadboardPage(8, BreadboardSize.Full,
+        var (b, p, board) = BreadboardPage(9, BreadboardSize.Full,
             "Switches worked by other switches: that is all a logic gate is. Here are the three from the logic gates course, made from transistors.");
         void Wire(string from, string to, string color) => b.Jumper(board.Hole(from)!, board.Hole(to)!, color);
         void Input(int column, int baseColumn, string row, string label, string color)
@@ -348,7 +397,7 @@ public static partial class ExampleCircuits
         p.Columns(
         [
             "1. NOT. The light is on by itself, fed through 470 Ω. When the switch turns Q1 on, Q1 gives the current an easier way to −, past the light, which goes out. On becomes off.",
-            "2. AND. The light's current must go through Q2 and then through Q3, just like the two buttons in a row in lesson 4. Follow the orange wire between them.",
+            "2. AND. The light's current must go through Q2 and then through Q3, just like the two buttons in a row in lesson 5. Follow the orange wire between them.",
         ],
         [
             "YOUR TURN: OR. Two transistors side by side, so that either can let the current through. OR A works already. OR B does turn Q5 on, but Q5 is not in the light's loop yet. One wire will do it.\n\n" +
@@ -361,7 +410,7 @@ public static partial class ExampleCircuits
 
     private static Circuit LessonChip()
     {
-        var (b, p, board) = BreadboardPage(9, BreadboardSize.Full,
+        var (b, p, board) = BreadboardPage(10, BreadboardSize.Full,
             "The 74HC08 holds four AND gates, ready made. A chip needs power of its own, and every input it uses must be told what it is: high or low.");
         var r = new Router(b);
         var a = Button(b, r, board, 3, "A");
@@ -400,7 +449,7 @@ public static partial class ExampleCircuits
 
     private static Circuit LessonTimer()
     {
-        var (b, p, board) = BreadboardPage(10, BreadboardSize.Half,
+        var (b, p, board) = BreadboardPage(11, BreadboardSize.Half,
             "The 555 is one of the best-selling chips ever made. Give it two resistors and a capacitor, and it switches on and off for ever.");
         p.Y = BelowMeter;
         ClockModule(b, board, 7);
@@ -409,7 +458,7 @@ public static partial class ExampleCircuits
 
         p.Columns(
         [
-            "1. It is lesson 6 on repeat. The capacitor fills through the resistors. At two thirds of the supply the 555 notices, turns its output off and starts to empty the capacitor. " +
+            "1. It is lesson 7 on repeat. The capacitor fills through the resistors. At two thirds of the supply the 555 notices, turns its output off and starts to empty the capacitor. " +
             "At one third it turns on again and lets it fill.",
             "2. Watch it: the meter is on the capacitor. It swings between about 1.7 V and 3.3 V while the light blinks. Slow down the simulation with Speed, in the toolbar, to see it better.",
         ],
@@ -424,7 +473,7 @@ public static partial class ExampleCircuits
 
     private static Circuit LessonCounter()
     {
-        var (b, p, board) = BreadboardPage(11, BreadboardSize.Full,
+        var (b, p, board) = BreadboardPage(12, BreadboardSize.Full,
             "Time to build something. A 555 ticks, a 74HC161 counts the ticks, and four lights show the number in binary. The parts are in; the wiring is yours.");
         void Wire(string from, string to, string color) => b.Jumper(board.Hole(from)!, board.Hole(to)!, color);
         ClockModule(b, board, 4);
@@ -447,7 +496,7 @@ public static partial class ExampleCircuits
 
         p.Columns(
         [
-            "What is there. The clock from lesson 10, already blinking. The counter chip, with its power and the pins this circuit does not use tied to + or −. " +
+            "What is there. The clock from lesson 11, already blinking. The counter chip, with its power and the pins this circuit does not use tied to + or −. " +
             "And four lights, worth 8, 4, 2 and 1, which have their resistors built in.",
             "STEP 1. The clock's output is pin 3 of the 555: the bottom of column 6. Take it to the counter's clock input, pin 2: the bottom of column 31. " +
             "Click the counter. You can already see it counting in the pin list.",

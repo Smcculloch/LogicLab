@@ -46,7 +46,7 @@ public class ReadmePictures
     [AvaloniaFact]
     public void Breadboard()
     {
-        if (Open("Breadboard Tutorial: 10.", library: true) is not { } w) return;
+        if (Open("Breadboard Tutorial: 11.", library: true) is not { } w) return;
         Run(w, 1.5);
         var light = w.Circuit().Components.OfType<LightEmittingDiode>().Single();
         for (int i = 0; i < 100 && !light.IsLit; i++) Run(w, 0.015); // it blinks

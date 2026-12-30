@@ -1534,6 +1534,16 @@ public sealed partial class CircuitCanvas : Control
         }
     });
 
+    /// <summary>Puts a new fuse in the selected multimeters whose fuse has blown.</summary>
+    public void ReplaceFuses() => workspace.Edit(() =>
+    {
+        foreach (var meter in selection.OfType<Multimeter>().Where(m => m.IsFuseBlown))
+        {
+            meter.ReplaceFuse();
+            Circuit.MarkDirty(meter);
+        }
+    });
+
     public void Nudge(double dx, double dy)
     {
         if (selection.Count == 0) return;
@@ -1614,6 +1624,11 @@ public sealed partial class CircuitCanvas : Control
             if (selection.Any(c => c is LightEmittingDiode { IsBurnt: true }))
             {
                 items.Add(Item("Replace Burnt LED", null, ReplaceBurntLeds));
+                items.Add(new Separator());
+            }
+            if (selection.Any(c => c is Multimeter { IsFuseBlown: true }))
+            {
+                items.Add(Item("Replace Fuse", null, ReplaceFuses));
                 items.Add(new Separator());
             }
             if (selection.Count == 1 && component is CustomChip chip && ChipCommands is not null)

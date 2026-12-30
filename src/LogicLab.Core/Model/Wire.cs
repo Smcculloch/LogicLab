@@ -45,6 +45,7 @@ public static class JumperColors
     {
         Electronics.Battery battery => pin == battery.Positive ? "Red" : "Black",
         Electronics.Voltmeter => pin.Index == 0 ? "Red" : "Black",
+        Electronics.Multimeter meter => pin == meter.Common ? "Black" : "Red",
         _ => null,
     };
 }

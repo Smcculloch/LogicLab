@@ -171,6 +171,7 @@ public static class ComponentRegistry
         Add(CategoryComputer, bb, "Crystal", "Rings at one exact frequency, which a chip keeps time by. 1.8432 MHz is the one for serial ports.", () => new Crystal());
         Add(CategoryComputer, bb, "Serial Terminal", "Screen and keyboard at the end of a serial line: a computer with a USB serial adapter for 5 V. Double-click it to type. TXD goes to the chip's RxD, RXD to its TxD, GND to −.", () => new SerialTerminal());
         Add(CategoryMeters, bb, "Voltmeter", "Shows the voltage of its + probe relative to COM.", () => new Voltmeter());
+        Add(CategoryMeters, bb, "Multimeter", "Volts, ohms, amps and a beeper, with a dial, sockets and a fuse like the real one (a UNI-T UT33A).", () => new Multimeter());
 
         return list;
     }

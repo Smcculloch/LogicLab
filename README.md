@@ -32,7 +32,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
 - **ROM and RAM**: type a ROM's bytes in hexadecimal in its properties. Both show the bytes around the current address.
 - **Breadboard electronics**: battery, +V rail and ground symbols, resistor (with colour bands; type
   values like `4.7k`), potentiometer, capacitor, LED, diode, NPN/PNP transistors (S8050/S8550), N- and P-channel MOSFETs, push
-  button, slide switch, two-way switch and voltmeter. A MOSFET or a diode can also be shown as its inside, with electrons and
+  button, slide switch, two-way switch, voltmeter and multimeter. A MOSFET or a diode can also be shown as its inside, with electrons and
   holes that move with the current (*Show as* in its properties, in schematics). These are real analogue parts, solved like SPICE (modified nodal
   analysis with Newton-Raphson). Wires are coloured by voltage, terminals show their voltage on hover,
   capacitors charge over time, and parts warn about mistakes such as an LED with no resistor, a short
@@ -120,13 +120,16 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   pins, the description, and a test that compares the finished layout with what LogicLab does.
 - **Tabs**: open several projects at once; the tab strip appears as soon as a second one is open.
   Each tab keeps its own undo history and view; only the visible tab's clocks run.
+- **A multimeter like the one in your hand**: the UNI-T UT33A, with its dial, sockets, ranges and fuse. Turn the dial and
+  the panel says how to measure: volts across a part, ohms with the power off, current through the meter. Put it across the
+  battery on mA and its fuse blows, here at no cost.
 - **Burnt-out LEDs**: give an LED too much current and it overheats, glowing hotter and hotter, then pops in a puff of
   smoke and stops working, as a real one does. Fix the circuit, then click *Replace LED* in the panel (or right-click
   the LED). Brief spikes do no harm. Untick Simulation > Parts Can Burn Out to get a warning only.
 - **The Library** (Ctrl+L), beside the parts in the sidebar: every course and example by subject, with a search that looks
   through their descriptions too. Tick lessons off as you go, and it says which one is next, also the next time you start
   LogicLab. An open lesson's notes are shown there in full, with the answer kept back until you ask. Drag the sidebar's edge to make it wider, or hide it (Ctrl+B) to give the circuit more room.
-- **Tutorials** (in the Library): five courses, 52 lessons in all, for a complete beginner, in the order to take them. Each lesson
+- **Tutorials** (in the Library): five courses, 53 lessons in all, for a complete beginner, in the order to take them. Each lesson
   is a working circuit with notes beside the parts they explain, and ends in an exercise to finish yourself (the
   answer is there in small print). *Check my work* tries your circuit out and says what is right, or what is not right yet
   and where to look. It goes by what the circuit does, so any wiring that works will do.
@@ -136,7 +139,7 @@ Written in C# on .NET 10 with [Avalonia UI](https://avaloniaui.net/), so it runs
   - *Logic Gates*: switches and lights, AND/OR/NOT, NAND/NOR/XOR, turning a sentence into gates, binary, adding,
     choosing (multiplexers and decoders), remembering (latches), clocks and flip-flops, counters and registers,
     an adding machine, and chips of your own
-  - *Breadboard*: how the holes are joined, lighting an LED, volts, amps and ohms, buttons and switches, a dimmer,
+  - *Breadboard*: how the holes are joined, lighting an LED, volts, amps and ohms, using a real multimeter, buttons and switches, a dimmer,
     capacitors, the transistor, gates from transistors, gates on a chip, the 555 timer, and a counter you wire
     yourself
   - *Building Blocks on a Breadboard*: the parts of *Logic Gates* with real chips, first made of gates and then as the
@@ -256,7 +259,7 @@ Use `linux-arm64`, `osx-arm64` or `osx-x64` for other platforms.
 | Wire | Drag from one pin to another. Breadboard terminals connect only to terminals, and take any number of wires |
 | Breadboard project | Ctrl+Shift+N. Drop parts onto a board (their legs plug into the holes); drag from hole to hole for a jumper; click a jumper to select it, then drag either end to another hole; right-click it to change its colour; drag a jumper to bend it, drag a bend to move it, double-click a bend to remove it; a part that moves takes its jumpers along, or hold Alt to move it alone; hover a hole to see its strip |
 | Remove a wire | Select it and press Del. Between gates and chips you can also drag its input end into empty space |
-| Operate | Click switches, DIP switches and buttons. Click the left or right half of a potentiometer to turn it |
+| Operate | Click switches, DIP switches and buttons. Click the left or right half of a potentiometer to turn it, or a position on the multimeter's dial |
 | Your own chips | Ctrl+M makes a chip of the circuit, or of the parts selected. Double-click a chip to open its inside, Ctrl+S there to change it. Right-click it in the Chips menu to edit or delete it |
 | Truth table | Ctrl+T shows the one of the circuit, or of the gates and chips selected. Click a row to set the switches so |
 | Type to a computer | Double-click a serial terminal to open its screen, and type there. Ctrl+V pastes; Ctrl with another letter sends that signal |

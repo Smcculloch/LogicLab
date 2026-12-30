@@ -58,7 +58,7 @@ public class ExampleShelvesTests
         done.Add(last);
         Assert.Equal(Lesson("Breadboard Tutorial: 1."), Next(last));
 
-        last = Lesson("Breadboard Tutorial: 11.");
+        last = Lesson("Breadboard Tutorial: 12.");
         done.Add(last);
         Assert.Equal(Lesson("Blocks Tutorial: 1."), Next(last));
 

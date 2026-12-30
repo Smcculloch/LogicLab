@@ -152,10 +152,10 @@ public class TutorialTests
     public void TheCoursesComeFirstWithNumberedLessons()
     {
         var lessons = ExampleCircuits.All.TakeWhile(e => e.Category == ExampleCircuits.Tutorials).ToList();
-        Assert.Equal(52, lessons.Count);
-        Assert.Equal(52, ExampleCircuits.All.Count(e => e.Category == ExampleCircuits.Tutorials));
+        Assert.Equal(53, lessons.Count);
+        Assert.Equal(53, ExampleCircuits.All.Count(e => e.Category == ExampleCircuits.Tutorials));
         var courses = lessons.GroupBy(e => e.Folder).ToList();
-        Assert.Equal([(ExampleCircuits.TransistorCourse, 8), (ExampleCircuits.GateCourse, 14), (ExampleCircuits.BreadboardCourse, 11), (ExampleCircuits.BlockCourse, 9), (ExampleCircuits.ComputerCourse, 10)],
+        Assert.Equal([(ExampleCircuits.TransistorCourse, 8), (ExampleCircuits.GateCourse, 14), (ExampleCircuits.BreadboardCourse, 12), (ExampleCircuits.BlockCourse, 9), (ExampleCircuits.ComputerCourse, 10)],
             courses.Select(c => (c.Key!, c.Count())));
         foreach (var course in courses) Assert.Equal(Enumerable.Range(1, course.Count()), course.Select(e => int.Parse(e.ShortName.Split('.')[0])));
     }
@@ -692,9 +692,78 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Breadboard4Buttons()
+    public void Breadboard4Multimeter()
     {
         var s = new Student("Breadboard Tutorial: 4");
+        var meter = s.Part<Multimeter>();
+        void Turn(string dial) => s.Set(meter, "Dial", dial);
+        string Shown()
+        {
+            s.Run(0.03);
+            return $"{meter.Display.Digits} {meter.Display.Unit}";
+        }
+        void Probe(Pin lead, string hole)
+        {
+            foreach (var wire in lead.Wires.ToList()) s.Circuit.Disconnect(wire);
+            s.Circuit.Connect(lead, s.Board.Hole(hole)!);
+        }
+        Assert.Equal(" ", Shown());
+
+        // Volts, with the power on.
+        Turn("V⎓");
+        Assert.Equal("2.500 V", Shown());
+        s.AssertNoWarnings();
+
+        // Ohms, with it off.
+        Turn("Ω");
+        Shown();
+        Assert.Contains("Switch the circuit off first", meter.Warning);
+        s.Slide("Power", false);
+        Assert.Equal("1.000 kΩ", Shown());
+        s.AssertNoWarnings();
+
+        // Current, across the switch that is off.
+        Turn("mA");
+        Probe(meter.Red, "I4");
+        Probe(meter.Common, "I5");
+        Assert.Equal("2.50 mA", Shown());
+        s.AssertNoWarnings();
+
+        // The mistake: from + to −.
+        Probe(meter.Common, "Y19");
+        s.Run(0.5);
+        Assert.True(meter.IsFuseBlown);
+        Assert.Equal("0.00 mA", Shown());
+        Turn("V⎓");
+        Assert.Equal("5.00 V", Shown());
+        meter.ReplaceFuse();
+
+        // The red light's current.
+        Assert.False(s.Glows("Red"));
+        Turn("mA");
+        Probe(meter.Red, "I21");
+        Probe(meter.Common, "I23");
+        Assert.True(s.Glows("Red"));
+        string current = Shown();
+        double through = double.Parse(meter.Display.Digits, System.Globalization.CultureInfo.InvariantCulture);
+        s.AssertNoWarnings();
+
+        // By the rule: the volts across R3, with the gap closed.
+        Turn("V⎓");
+        s.Jumper("G21", "G23");
+        Probe(meter.Red, "I23");
+        Probe(meter.Common, "I27");
+        string volts = Shown();
+        Assert.Equal(through, double.Parse(meter.Display.Digits, System.Globalization.CultureInfo.InvariantCulture) / 330 * 1000, 0.1);
+
+        string answer = ExampleCircuits.NotesOf(ExampleCircuits.All.Single(e => e.Name.StartsWith("Breadboard Tutorial: 4."))).Answer;
+        Assert.True(answer.Contains(FormattableString.Invariant($"about {through:0.0} mA")) && answer.Contains($"about {volts[..4]} V"), $"{current}, {volts}: {answer}");
+    }
+
+    [Fact]
+    public void Breadboard5Buttons()
+    {
+        var s = new Student("Breadboard Tutorial: 5");
         Assert.False(s.Glows("Green"));
         s.Push("Push", true);
         Assert.True(s.Glows("Green"));
@@ -720,9 +789,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Breadboard5Dimmer()
+    public void Breadboard6Dimmer()
     {
-        var s = new Student("Breadboard Tutorial: 5");
+        var s = new Student("Breadboard Tutorial: 6");
         var knob = s.Part<Potentiometer>();
         int FirstLit(string color)
         {
@@ -745,9 +814,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Breadboard6Capacitors()
+    public void Breadboard7Capacitors()
     {
-        var s = new Student("Breadboard Tutorial: 6");
+        var s = new Student("Breadboard Tutorial: 7");
         double Fade()
         {
             s.Push("Fill", true);
@@ -775,9 +844,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Breadboard7Transistor()
+    public void Breadboard8Transistor()
     {
-        var s = new Student("Breadboard Tutorial: 7");
+        var s = new Student("Breadboard Tutorial: 8");
         Assert.False(s.Glows("Red"));
         s.Slide("Switch", true);
         Assert.True(s.Glows("Red"));
@@ -795,9 +864,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Breadboard8TransistorGates()
+    public void Breadboard9TransistorGates()
     {
-        var s = new Student("Breadboard Tutorial: 8");
+        var s = new Student("Breadboard Tutorial: 9");
         Assert.True(s.Glows("Red"));
         s.Slide("NOT in", true);
         Assert.False(s.Glows("Red"));
@@ -819,9 +888,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Breadboard9Chip()
+    public void Breadboard10Chip()
     {
-        var s = new Student("Breadboard Tutorial: 9");
+        var s = new Student("Breadboard Tutorial: 10");
         void Hold(bool a, bool b, bool c)
         {
             s.Push("A", a);
@@ -850,9 +919,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Breadboard10Timer()
+    public void Breadboard11Timer()
     {
-        var s = new Student("Breadboard Tutorial: 10");
+        var s = new Student("Breadboard Tutorial: 11");
         double low = 0, high = 0;
         double Blinks()
         {
@@ -883,9 +952,9 @@ public class TutorialTests
     }
 
     [Fact]
-    public void Breadboard11Counter()
+    public void Breadboard12Counter()
     {
-        var s = new Student("Breadboard Tutorial: 11");
+        var s = new Student("Breadboard Tutorial: 12");
         var counter = s.Part<Ic74161>();
         s.Run(2);
         Assert.Equal(0, counter.Count);

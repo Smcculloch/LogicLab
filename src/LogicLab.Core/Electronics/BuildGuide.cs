@@ -85,7 +85,7 @@ public sealed class BuildGuide
         LightEmittingDiode => 7,
         Diode => 8,
         Transistor or Mosfet => 9,
-        Voltmeter or SerialTerminal => 11,
+        Voltmeter or Multimeter or SerialTerminal => 11,
         _ => 10,
     };
 
@@ -107,7 +107,7 @@ public sealed class BuildGuide
         SlideSwitch or TwoWaySwitch => ("Slide switch", "small, with three legs in a row"),
         Crystal c => ($"Crystal {c.FrequencyText}", null),
         SerialTerminal t => ("USB serial adapter for 5 V", $"with a terminal program on your computer, set to {t.Baud} baud, 8 bits, no parity, 1 stop bit"),
-        Voltmeter => ("Multimeter", "one is enough: measure one place at a time"),
+        Voltmeter or Multimeter => ("Multimeter", "one is enough: measure one place at a time"),
         _ => (Describe(part), null),
     };
 
@@ -128,7 +128,7 @@ public sealed class BuildGuide
         {
             Breadboard b => boards.Count > 1 ? $"board {boards.IndexOf(b) + 1}" : "the breadboard",
             Battery => "battery",
-            Voltmeter => "multimeter",
+            Voltmeter or Multimeter => "multimeter",
             SerialTerminal => "serial adapter",
             LightEmittingDiode l => $"{l.Color.ToLowerInvariant()} LED",
             DipPart d when IsChip(d) => d.PartNumber,

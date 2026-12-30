@@ -221,16 +221,25 @@ public class ExerciseTests(ITestOutputHelper output)
         ["Breadboard Tutorial: 3"] = p => p.Set(p.Part<Resistor>("R2"), "Resistance", "2k"),
         ["Breadboard Tutorial: 4"] = p =>
         {
+            var meter = p.Part<Multimeter>();
+            foreach (var wire in new[] { meter.Red, meter.Common }.SelectMany(t => t.Wires).ToList()) p.Circuit.Disconnect(wire);
+            var board = p.Part<Board>();
+            p.Wire(meter.Red, board.Hole("I21")!);
+            p.Wire(meter.Common, board.Hole("I23")!);
+            p.Set(meter, "Dial", "mA");
+        },
+        ["Breadboard Tutorial: 5"] = p =>
+        {
             p.Remove("1:G32", "Orange");
             p.Jumpers("1:W36-1:A36", "1:G32-1:G38");
         },
-        ["Breadboard Tutorial: 5"] = p => p.Set(p.Part<LightEmittingDiode>(), "Color", "Blue"),
-        ["Breadboard Tutorial: 6"] = p => p.Set(p.Part<Capacitor>("C1"), "Capacitance", "2000u"),
-        ["Breadboard Tutorial: 7"] = p => p.Jumpers("1:G25-1:G18"),
-        ["Breadboard Tutorial: 8"] = p => p.Jumpers("1:D39-1:D45"),
-        ["Breadboard Tutorial: 9"] = p => p.Jumpers("1:H26-1:H27", "1:G17-1:G28", "1:G29-1:G42"),
-        ["Breadboard Tutorial: 10"] = p => p.Set(p.Circuit.Components.OfType<Resistor>().Single(r => r.Resistance == 47e3), "Resistance", "22k"),
-        ["Breadboard Tutorial: 11"] = p => p.Jumpers("1:G6-1:G31", "1:B35-1:B42", "1:C34-1:C47", "1:D33-1:D52", "1:B32-1:B57"),
+        ["Breadboard Tutorial: 6"] = p => p.Set(p.Part<LightEmittingDiode>(), "Color", "Blue"),
+        ["Breadboard Tutorial: 7"] = p => p.Set(p.Part<Capacitor>("C1"), "Capacitance", "2000u"),
+        ["Breadboard Tutorial: 8"] = p => p.Jumpers("1:G25-1:G18"),
+        ["Breadboard Tutorial: 9"] = p => p.Jumpers("1:D39-1:D45"),
+        ["Breadboard Tutorial: 10"] = p => p.Jumpers("1:H26-1:H27", "1:G17-1:G28", "1:G29-1:G42"),
+        ["Breadboard Tutorial: 11"] = p => p.Set(p.Circuit.Components.OfType<Resistor>().Single(r => r.Resistance == 47e3), "Resistance", "22k"),
+        ["Breadboard Tutorial: 12"] = p => p.Jumpers("1:G6-1:G31", "1:B35-1:B42", "1:C34-1:C47", "1:D33-1:D52", "1:B32-1:B57"),
 
         ["Blocks Tutorial: 1"] = p => p.Jumpers("2:H15-2:H30", "2:I16-2:I31", "2:G29-2:D37"),
         ["Blocks Tutorial: 2"] = p => p.Jumpers("2:G36-2:D57", "2:G33-2:D53", "2:C36-2:C49", "2:D39-2:D45"),
@@ -305,7 +314,7 @@ public class ExerciseTests(ITestOutputHelper output)
 
     [Theory]
     [InlineData("Gates Tutorial: 7")]
-    [InlineData("Breadboard Tutorial: 5")]
+    [InlineData("Breadboard Tutorial: 6")]
     [InlineData("Blocks Tutorial: 7")]
     public void CheckingLeavesTheCircuitAlone(string lesson)
     {
@@ -321,7 +330,7 @@ public class ExerciseTests(ITestOutputHelper output)
     [Fact]
     public void OtherWaysToSolveItAreRightToo()
     {
-        var timer = new Pupil("Breadboard Tutorial: 10");
+        var timer = new Pupil("Breadboard Tutorial: 11");
         timer.Set(timer.Circuit.Components.OfType<Capacitor>().Single(c => c.Capacitance > 1e-6), "Capacitance", "4.7u");
         timer.AssertSolved();
 
@@ -348,7 +357,7 @@ public class ExerciseTests(ITestOutputHelper output)
     public void TheHintsSayWhereToLook()
     {
         // Two wires the wrong way round.
-        var counter = new Pupil("Breadboard Tutorial: 11");
+        var counter = new Pupil("Breadboard Tutorial: 12");
         counter.Jumpers("1:G6-1:G31", "1:B35-1:B42", "1:C34-1:C47", "1:D33-1:D57", "1:B32-1:B52");
         Assert.Contains("one at a time from 0 to 15, but went ", counter.AssertUnsolved().Message);
 

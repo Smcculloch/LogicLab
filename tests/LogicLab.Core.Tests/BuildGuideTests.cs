@@ -100,7 +100,7 @@ public class BuildGuideTests(ITestOutputHelper output)
     [Fact]
     public void ThePageHoldsEverythingAndNoMarkupFromLabels()
     {
-        var guide = Guide("Breadboard Tutorial: 9.", out var circuit);
+        var guide = Guide("Breadboard Tutorial: 10.", out var circuit);
         circuit.Components.OfType<LightEmittingDiode>().First().Label = "<b>\"x\"</b>";
         guide = BuildGuide.For(circuit);
         string html = guide.ToHtml("Mine & yours", [1, 2, 3]);

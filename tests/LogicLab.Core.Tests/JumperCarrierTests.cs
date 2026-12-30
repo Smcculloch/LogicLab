@@ -124,7 +124,7 @@ public class JumperCarrierTests
     [Fact]
     public void AChipMovesWithAllItsWiresAndStillWorks()
     {
-        var lesson = ExampleCircuits.All.Single(e => e.Name.StartsWith("Breadboard Tutorial: 9.")).Build();
+        var lesson = ExampleCircuits.All.Single(e => e.Name.StartsWith("Breadboard Tutorial: 10.")).Build();
         var chip = lesson.Components.OfType<Ic7408>().Single();
         var sim = new Simulator(lesson);
         sim.Settle();

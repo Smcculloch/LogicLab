@@ -298,6 +298,8 @@ internal sealed class Attempt
         {
             if (part is LightEmittingDiode { IsBurnt: true })
                 found.Add((0, part, $"{Name(part, true)} has burnt out. Click it and choose Replace LED."));
+            if (part is Multimeter { IsFuseBlown: true })
+                found.Add((0, part, $"{Name(part, true)} has a blown fuse. Click it and choose Replace fuse."));
             if (part.PlugWarning is { } badlyPlugged) found.Add((0, part, $"{Name(part, true)}: {badlyPlugged}"));
             // The junction lesson has a diode that is backwards on purpose.
             if (part is DiodeBase diode && (part is LightEmittingDiode || part.Label.StartsWith("My ", StringComparison.Ordinal)) && diode.Anode.IsJoined && diode.Cathode.IsJoined && diode.Anode.Voltage < diode.Cathode.Voltage - 0.5)

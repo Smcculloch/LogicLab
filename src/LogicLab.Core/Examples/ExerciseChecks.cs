@@ -260,6 +260,22 @@ public static partial class ExampleCircuits
         return $"The meter shows {Units.Format(a.Meter, "V")}.";
     }
 
+    private static string CheckMultimeter(Attempt a)
+    {
+        var (meter, light) = (a.Part<Multimeter>(), a.Part<LightEmittingDiode>());
+        a.Run(0.3);
+        Attempt.Expect(!meter.IsFuseBlown, "The meter's fuse has blown. Click the meter and choose Replace fuse. Then put it in the gap of the red light's loop.", meter);
+        Attempt.Expect(meter.Dial is MeterDial.MilliAmps or MeterDial.Amps, "Current is measured with the dial on mA. Click mA on the meter.", meter);
+        Attempt.Expect(!meter.IsSecond, "The meter shows AC, for currents that swing. Click its yellow SELECT button to go back to DC.", meter);
+        Attempt.Expect(a.IsLit(light), "The red light is still dark: its loop is open between column 21 and column 23. Put one probe on each side of that gap.", light);
+        double through = Math.Abs(meter.Dial == MeterDial.Amps ? meter.LargeCurrent : meter.Current);
+        Attempt.Expect(Math.Abs(through - light.Current) < 0.02 * light.Current,
+            "The light is on, but its current does not go through the meter. The meter has to be the only way across the gap.", meter);
+        var shown = meter.Display;
+        return $"The meter shows {shown.Digits} {shown.Unit}, and that is what goes through the light."
+            + (shown.Digits.StartsWith('-') ? " The minus sign says that the current comes in at the black lead: swap the two, and it is gone." : "");
+    }
+
     private static string CheckButtons(Attempt a)
     {
         a.ExpectRule(a.Light("Red"), on => on[0] || on[1], ["A", "B"]);

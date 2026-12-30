@@ -786,7 +786,7 @@ public partial class MainWindow : Window
         click a jumper to select it, then drag an end to another hole. Right-click it to change its colour.
         A part that moves to other holes takes its jumpers along; hold Alt to leave them where they are.
         Drag a jumper to bend it, drag a bend to move it, double-click a bend to remove it. Hover a hole to see which holes its strip joins.
-        Operate: click switches, DIP switches and buttons. Click either half of a potentiometer to turn it.
+        Operate: click switches, DIP switches and buttons. Click either half of a potentiometer to turn it, or a position on the multimeter's dial.
         Serial terminal: double-click it to open its screen, and type there.
         Your own chips: File > Make Chip turns a circuit, or the selected parts, into a chip. Double-click a chip to open its inside.
         Program: select an HT46R47 to see its program; double-click it to edit. Ctrl+S in the editor programs the chip.

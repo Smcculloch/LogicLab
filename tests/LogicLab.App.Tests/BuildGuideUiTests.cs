@@ -13,7 +13,7 @@ public class BuildGuideUiTests
     {
         var w = Ui.Open();
         Assert.False(w.BuildGuideMenu.IsEnabled);
-        w.OpenExample(ExampleCircuits.All.Single(e => e.Name.StartsWith("Breadboard Tutorial: 9.", StringComparison.Ordinal)));
+        w.OpenExample(ExampleCircuits.All.Single(e => e.Name.StartsWith("Breadboard Tutorial: 10.", StringComparison.Ordinal)));
         Ui.Pump();
         Assert.True(w.BuildGuideMenu.IsEnabled);
         var guide = w.OpenBuildGuide();

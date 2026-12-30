@@ -67,7 +67,7 @@ Don't "unify" them.
   `ExampleShelves.cs` sorts them into the Library's shelves (`Shelves`) and picks the `NextLesson`.
 - `Electronics/`: the analogue breadboard side. `ElectricalPart` (base) + `Stamper`; `Breadboard` (the boards); `ElectricalNetwork` (the solver) + `SparseSolver`;
   `BuildGuide` (what to buy and what to do to build a project for real: a new part needs its name in `ItemOf` and, if its legs matter, a sentence in `PartStep`);
-  parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `Mosfets` (also `MaterialSample`, and `IInsideView` + `ChargePicture`: see below), `SwitchesAndMeters`; `DipPart` (base of every DIP chip:
+  parts in `PowerParts`, `PassiveParts`, `Semiconductors`, `Mosfets` (also `MaterialSample`, and `IInsideView` + `ChargePicture`: see below), `SwitchesAndMeters`, `Multimeter` (see below); `DipPart` (base of every DIP chip:
   pin numbering, real-size layout, `Supply`/`Ground`, `PinStates`); `LogicChips` (`LogicIc` and the 74xx chips), `RegisterChips` (the 74xx of the 8-bit computer), `SelectorChips` (multiplexer, decoder);
   `Timer555`; `OpAmp` (`Lm324`); `Ht46r47` (microcontroller); `Units` (parse/format "4.7k", "100n", "13.2 mA"). The 6502 computer's
   chips are `LogicIc`s too: `ComputerChips` (`W65C02Chip`, `W65C22Chip`), `MemoryChips` (`Eeprom28C256`,
@@ -206,6 +206,10 @@ from logic `wires`, so older files load unchanged.
   overloaded. An LED above `MaxCurrent` gains `Heat` and at 1 is `IsBurnt`: an open circuit, saved with the part, that
   `Reset()` does not mend, only `Replace()` (or undo). Everything about it runs on simulated time, the smoke included. No
   example may overload its LEDs (`BurnOutTests` presses everything).
+- The `Multimeter` follows the manual of a real one, the UNI-T UT33A: change its ranges, positions or sockets only to match that better. What the dial
+  says decides what it stamps between its sockets (10 MΩ, a small source, or a shunt), so wrong use has its real consequences: the fuse behind
+  VΩmA blows in `Wear` (`IsFuseBlown`, saved, mended by `ReplaceFuse()`), and 10A is always joined to COM. `Guide` is the panel's how-to for the dial's position.
+  `MultimeterRenderer` draws it, the same in both styles, from the places in the part (`AngleOf`, `SelectButton`), which `Interact` uses too.
 - The `Ht46r47` runs its `ChipCpu` inside `BeginStep`, so pins change at step boundaries. Inputs read the
   voltages of the previous solve. When the program changes a pin's drive and then reads an input, the CPU ends its
   time slice early (`IChipIo.IsStale`) and catches up afterwards, so reads always see the hardware's response.
